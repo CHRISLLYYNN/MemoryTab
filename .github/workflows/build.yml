@@ -1,0 +1,56 @@
+name: Build Memory Tab unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild \
+            -project Encantar.xcodeproj \
+            -scheme Encantar \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Verify bundled web app
+        run: |
+          find build/Build/Products/Release-iphoneos/Encantar.app -name index.html -print
+
+      - name: Verify app icon
+        run: |
+          APP=build/Build/Products/Release-iphoneos/Encantar.app
+          test -f "$APP/Assets.car" && echo "Assets.car present"
+          test -f "$APP/AppIcon60x60@2x.png" && echo "App icon present"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$APP/Info.plist"
+
+      - name: Package unsigned IPA
+        run: |
+          rm -rf Payload MemoryTab-unsigned.ipa
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Encantar.app Payload/Encantar.app
+          zip -qry MemoryTab-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: MemoryTab-unsigned-ipa
+          path: MemoryTab-unsigned.ipa
