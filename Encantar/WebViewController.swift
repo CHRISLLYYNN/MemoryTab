@@ -1,0 +1,299 @@
+import UIKit
+import WebKit
+import Photos
+import AVFoundation
+
+final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDelegate, UIPrintInteractionControllerDelegate {
+
+    private var webView: WKWebView!
+    private var printController: UIPrintInteractionController?
+    private var pendingPrintPaperSize: CGSize?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        LocalServer.shared.start()
+
+        let configuration = WKWebViewConfiguration()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.userContentController.add(self, name: "boothNative")
+        configuration.userContentController.add(self, name: "boothBle")
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        let nativeInfo = "window.boothNativeInfo = { systemVersion: '\(UIDevice.current.systemVersion)', appVersion: '\(version)', appBuild: '\(build)', isNative: true };"
+        let injected = nativeInfo + "\n" + BlePolyfill.source + "\n" + NativeBridge.source
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: injected, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+        )
+
+        let webView = WKWebView(frame: view.bounds, configuration: configuration)
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView.scrollView.bounces = false
+        webView.scrollView.alwaysBounceVertical = false
+        // Portrait pages (especially Admin) can be taller than the screen.
+        webView.scrollView.isScrollEnabled = true
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.backgroundColor = .black
+        webView.isOpaque = false
+        webView.isUserInteractionEnabled = true
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        view.isUserInteractionEnabled = true
+        view.addSubview(webView)
+        view.bringSubviewToFront(webView)
+        self.webView = webView
+        BleBridge.shared.webView = webView
+
+        if let url = URL(string: "http://127.0.0.1:8080/index.html") {
+            webView.load(URLRequest(url: url))
+        }
+    }
+
+    // MARK: - Kiosk chrome
+
+    override var prefersStatusBarHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
+    }
+
+    // MARK: - WKUIDelegate
+
+    @available(iOS 15.0, *)
+    func webView(
+        _ webView: WKWebView,
+        decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+        initiatedBy frame: WKFrameInfo,
+        type: WKMediaCaptureType
+    ) async -> WKPermissionDecision {
+        // The app serves trusted bundled content from localhost and needs camera access for the photobooth.
+        return .grant
+    }
+
+    // MARK: - WKScriptMessageHandler
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any] else { return }
+        if message.name == "boothBle" {
+            BleBridge.shared.handle(body)
+        } else if message.name == "boothNative" {
+            handleNative(body)
+        }
+    }
+
+    private func handleNative(_ body: [String: Any]) {
+        guard let id = body["id"] as? String, let command = body["cmd"] as? String else { return }
+        let payload = body["payload"] as? [String: Any] ?? [:]
+
+        switch command {
+        case "warmPrinter":
+            warmSelphy()
+            respond(id: id, ok: true, value: nil)
+
+        case "print":
+            let dataUrl = payload["dataUrl"] as? String ?? ""
+            let widthMm = payload["widthMm"] as? Double ?? 101.6
+            let heightMm = payload["heightMm"] as? Double ?? 152.4
+            printPhoto(dataUrl: dataUrl, widthMm: widthMm, heightMm: heightMm) { [weak self] ok, message in
+                self?.respond(id: id, ok: ok, value: message)
+            }
+
+        case "saveImage":
+            let dataUrl = payload["dataUrl"] as? String ?? ""
+            saveImage(dataUrl: dataUrl) { [weak self] ok, message in
+                self?.respond(id: id, ok: ok, value: message)
+            }
+
+        case "startCamera":
+            requestCameraAccess { [weak self] ok, message in
+                self?.respond(id: id, ok: ok, value: message)
+            }
+
+        case "forgetPrinter":
+            UserDefaults.standard.removeObject(forKey: "selphyPrinterID")
+            respond(id: id, ok: true, value: nil)
+
+        default:
+            respond(id: id, ok: false, value: "Unknown command")
+        }
+    }
+
+    private func respond(id: String, ok: Bool, value: Any?) {
+        let detail: [String: Any] = [
+            "id": id,
+            "ok": ok,
+            "value": value ?? NSNull()
+        ]
+        guard let json = try? JSONSerialization.data(withJSONObject: detail, options: []),
+              let jsonString = String(data: json, encoding: .utf8) else { return }
+        webView.evaluateJavaScript(
+            "window.dispatchEvent(new CustomEvent('boothNativeResponse', {detail: \(jsonString)}));",
+            completionHandler: nil
+        )
+    }
+
+    // MARK: - Camera permission
+
+    /// Asks iOS for camera access. This triggers the system prompt and makes the
+    /// Camera toggle appear under Settings > Privacy & Security > Camera.
+    private func requestCameraAccess(completion: @escaping (Bool, String?) -> Void) {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            DispatchQueue.main.async { completion(true, nil) }
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                DispatchQueue.main.async {
+                    completion(granted, granted ? nil : "Camera access was denied.")
+                }
+            }
+        case .denied, .restricted:
+            DispatchQueue.main.async {
+                completion(false, "Camera access is turned off for this app. Enable it in Settings > Privacy & Security > Camera.")
+            }
+        @unknown default:
+            DispatchQueue.main.async { completion(false, "Camera access is unavailable.") }
+        }
+    }
+
+    // MARK: - AirPrint (Canon SELPHY CP1500)
+
+    /// Wakes the saved SELPHY early (when the guest starts) so it is ready when the photo is sent.
+    private func warmSelphy() {
+        guard let printerID = UserDefaults.standard.string(forKey: "selphyPrinterID"),
+              let printerURL = URL(string: printerID) else { return }
+        UIPrinter(url: printerURL).contactPrinter { _ in }
+    }
+
+    private func printPhoto(
+        dataUrl: String,
+        widthMm: Double,
+        heightMm: Double,
+        completion: @escaping (Bool, String?) -> Void
+    ) {
+        guard let data = decodeDataURL(dataUrl), let image = UIImage(data: data) else {
+            completion(false, "The print image could not be read.")
+            return
+        }
+
+        let controller = UIPrintInteractionController.shared
+        controller.printingItem = image
+        let info = UIPrintInfo(dictionary: nil)
+        info.outputType = .photo
+        let isThermal = abs(widthMm - 80.0) < 5.0
+        info.jobName = isThermal ? "Encantar Receipt" : "Encantar 4x6"
+        info.orientation = widthMm > heightMm ? .landscape : .portrait
+        info.duplex = .none
+        // skip the extra copies and paper screens so the job goes out straight away
+        controller.showsNumberOfCopies = false
+        controller.showsPaperSelectionForLoadedPapers = false
+        controller.printInfo = info
+        controller.delegate = self
+        printController = controller
+
+        // Convert requested paper size (mm) to points (72pt/in). Used for paper selection.
+        let targetW = CGFloat(max(1.0, widthMm) / 25.4 * 72.0)
+        let targetH = CGFloat(max(1.0, heightMm) / 25.4 * 72.0)
+        pendingPrintPaperSize = CGSize(width: targetW, height: targetH)
+
+        // After the first AirPrint job we remember the SELPHY and print straight to it.
+        if let printerID = UserDefaults.standard.string(forKey: "selphyPrinterID"),
+           let printerURL = URL(string: printerID) {
+            let printer = UIPrinter(url: printerURL)
+            controller.print(to: printer) { _, completed, error in
+                if (error != nil) { UserDefaults.standard.removeObject(forKey: "selphyPrinterID") }
+                DispatchQueue.main.async { completion(completed, error?.localizedDescription) }
+            }
+            return
+        }
+
+        controller.present(from: view.frame, in: view, animated: true) { _, completed, error in
+            DispatchQueue.main.async { completion(completed, error?.localizedDescription) }
+        }
+    }
+
+    func printInteractionController(
+        _ printInteractionController: UIPrintInteractionController,
+        choosePaper paperList: [UIPrintPaper]
+    ) -> UIPrintPaper {
+        if let printerID = printInteractionController.printInfo?.printerID {
+            UserDefaults.standard.set(printerID, forKey: "selphyPrinterID")
+        }
+
+        // Pick paper by the actual requested print size (supports 4x6, 4x6 landscape, 2x6, and thermal receipts).
+        if let target = pendingPrintPaperSize {
+            return UIPrintPaper.bestPaper(forPageSize: target, withPapersFrom: paperList)
+        }
+        let orientation = printInteractionController.printInfo?.orientation ?? .portrait
+        let target = (orientation == .landscape) ? CGSize(width: 432, height: 288) : CGSize(width: 288, height: 432)
+        return UIPrintPaper.bestPaper(forPageSize: target, withPapersFrom: paperList)
+    }
+
+    // MARK: - Save to Photos
+
+    private func saveImage(dataUrl: String, completion: @escaping (Bool, String?) -> Void) {
+        func finish(_ ok: Bool, _ message: String?) {
+            DispatchQueue.main.async { completion(ok, message) }
+        }
+
+        guard let data = decodeDataURL(dataUrl), let image = UIImage(data: data) else {
+            finish(false, "The image could not be read.")
+            return
+        }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+                finish(false, "Photo library access is turned off for this app. Enable it in Settings > Privacy & Security > Photos > Memory Tab.")
+                return
+            }
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetChangeRequest.creationRequestForAsset(from: image)
+            }) { success, error in
+                finish(success, error?.localizedDescription)
+            }
+        }
+    }
+
+    private func decodeDataURL(_ value: String) -> Data? {
+        guard let comma = value.firstIndex(of: ",") else { return nil }
+        let encoded = String(value[value.index(after: comma)...])
+        return Data(base64Encoded: encoded)
+    }
+}
+
+extension WebViewController: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, didReceive response: URLResponse,
+                 navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
+            showLoadError("Server returned error \(http.statusCode). The bundled www folder may be missing.")
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        view.subviews.filter { $0.tag == 999 }.forEach { $0.removeFromSuperview() }
+        webView.becomeFirstResponder()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        showLoadError(error.localizedDescription)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        showLoadError(error.localizedDescription)
+    }
+
+    private func showLoadError(_ message: String) {
+        view.subviews.filter { $0.tag == 999 }.forEach { $0.removeFromSuperview() }
+        let label = UILabel(frame: view.bounds.insetBy(dx: 24, dy: 80))
+        label.tag = 999
+        label.textColor = .white
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.font = .systemFont(ofSize: 16, weight: .semibold)
+        label.text = "Could not load the photobooth.\n\n\(message)"
+        view.addSubview(label)
+    }
+}

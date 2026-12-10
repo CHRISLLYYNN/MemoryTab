@@ -1,0 +1,494 @@
+package com.memorytab.photobooth
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.print.PrintHelper
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var webView: WebView
+    private lateinit var bleBridge: BleBridge
+
+    private var pendingPermCallback: ((Boolean) -> Unit)? = null
+    private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val allGranted = results.values.all { it }
+        val cb = pendingPermCallback
+        pendingPermCallback = null
+        cb?.invoke(allGranted)
+    }
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val cb = fileUploadCallback
+        fileUploadCallback = null
+        if (cb == null) return@registerForActivityResult
+        if (result.resultCode == RESULT_OK) {
+            val data = result.data
+            val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)
+            cb.onReceiveValue(uris)
+        } else {
+            cb.onReceiveValue(null)
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyImmersiveMode()
+
+        bleBridge = BleBridge(this) { perms, cb ->
+            requestPermissionsSequential(perms, cb)
+        }
+
+        val assetLoader = WebViewAssetLoader.Builder()
+            .setDomain("appassets.androidplatform.net")
+            .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        webView = WebView(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(Color.BLACK)
+        }
+        setContentView(webView)
+        bleBridge.webView = webView
+
+        val settings = webView.settings
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.databaseEnabled = true
+        settings.mediaPlaybackRequiresUserGesture = false
+        settings.allowFileAccess = true
+        settings.allowContentAccess = true
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = true
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        settings.cacheMode = WebSettings.LOAD_DEFAULT
+
+        val pkgInfo = try {
+            packageManager.getPackageInfo(packageName, 0)
+        } catch (_: Exception) {
+            null
+        }
+        val appVersion = pkgInfo?.versionName ?: "1.4"
+        val appBuild = if (pkgInfo != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkgInfo.longVersionCode.toString()
+            else @Suppress("DEPRECATION") pkgInfo.versionCode.toString()
+        } else "1"
+
+        val nativeInfoScript =
+            "window.boothNativeInfo = { platform: 'android', systemVersion: '${Build.VERSION.RELEASE}', appVersion: '$appVersion', appBuild: '$appBuild', isNative: true };"
+        val startupScript = "$nativeInfoScript\n${BlePolyfill.source}\n${NativeBridge.source}"
+
+        webView.addJavascriptInterface(AndroidBoothInterface(), "_androidBooth")
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(
+                webView,
+                startupScript,
+                setOf("https://appassets.androidplatform.net")
+            )
+        }
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? {
+                return assetLoader.shouldInterceptRequest(request.url)
+            }
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                view.evaluateJavascript(startupScript, null)
+            }
+        }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val resources = request.resources ?: emptyArray()
+                val wantsCamera = resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                val wantsAudio = resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                if (!wantsCamera && !wantsAudio) {
+                    request.grant(resources)
+                    return
+                }
+                val perms = mutableListOf<String>()
+                if (wantsCamera) perms.add(Manifest.permission.CAMERA)
+                if (wantsAudio) perms.add(Manifest.permission.RECORD_AUDIO)
+
+                runOnUiThread {
+                    ensurePermissionsGranted(perms.toTypedArray()) { granted ->
+                        if (granted) {
+                            request.grant(resources)
+                        } else {
+                            request.deny()
+                        }
+                    }
+                }
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView,
+                filePathCallback: ValueCallback<Array<Uri>>,
+                fileChooserParams: FileChooserParams
+            ): Boolean {
+                fileUploadCallback?.onReceiveValue(null)
+                fileUploadCallback = filePathCallback
+                return try {
+                    val intent = fileChooserParams.createIntent()
+                    fileChooserLauncher.launch(intent)
+                    true
+                } catch (_: Exception) {
+                    fileUploadCallback = null
+                    false
+                }
+            }
+        }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                webView.evaluateJavascript(
+                    "(function(){ if (typeof guestBack === 'function' && typeof isAdminOpen !== 'undefined' && !isAdminOpen && typeof currentStep !== 'undefined' && currentStep !== 'start') { guestBack(); return 'handled'; } return 'ignore'; })()"
+                ) { res ->
+                    if (res == "\"ignore\"" && webView.canGoBack()) {
+                        webView.goBack()
+                    }
+                }
+            }
+        })
+
+        webView.loadUrl("https://appassets.androidplatform.net/index.html")
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersiveMode()
+    }
+
+    override fun onDestroy() {
+        bleBridge.cleanup()
+        webView.destroy()
+        super.onDestroy()
+    }
+
+    private fun applyImmersiveMode() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    private fun ensurePermissionsGranted(perms: Array<String>, onResult: (Boolean) -> Unit) {
+        val missing = perms.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            onResult(true)
+        } else {
+            requestPermissionsSequential(missing.toTypedArray(), onResult)
+        }
+    }
+
+    private fun requestPermissionsSequential(perms: Array<String>, onResult: (Boolean) -> Unit) {
+        val missing = perms.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            onResult(true)
+            return
+        }
+        runOnUiThread {
+            pendingPermCallback = onResult
+            permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    inner class AndroidBoothInterface {
+        @JavascriptInterface
+        fun postBle(jsonString: String) {
+            bleBridge.handle(jsonString)
+        }
+
+        @JavascriptInterface
+        fun postNative(jsonString: String) {
+            val obj = try {
+                JSONObject(jsonString)
+            } catch (_: Exception) {
+                return
+            }
+            val id = obj.optString("id", "")
+            val cmd = obj.optString("cmd", "")
+            val payload = obj.optJSONObject("payload") ?: JSONObject()
+            if (id.isEmpty() || cmd.isEmpty()) return
+
+            runOnUiThread {
+                handleNativeCommand(id, cmd, payload)
+            }
+        }
+    }
+
+    private fun handleNativeCommand(id: String, cmd: String, payload: JSONObject) {
+        when (cmd) {
+            "startCamera" -> {
+                ensurePermissionsGranted(arrayOf(Manifest.permission.CAMERA)) { granted ->
+                    if (granted) {
+                        respondNative(id, true, null)
+                    } else {
+                        respondNative(
+                            id,
+                            false,
+                            "Camera access is turned off. Enable Camera in Android Settings > Apps > Memory Tab > Permissions."
+                        )
+                    }
+                }
+            }
+
+            "print" -> {
+                val dataUrl = payload.optString("dataUrl", "")
+                val widthMm = payload.optDouble("widthMm", 101.6)
+                val heightMm = payload.optDouble("heightMm", 152.4)
+                printPhoto(id, dataUrl, widthMm, heightMm)
+            }
+
+            "saveImage" -> {
+                val dataUrl = payload.optString("dataUrl", "")
+                val filename = payload.optString("filename", "memorytab-${System.currentTimeMillis()}.png")
+                saveImageToGallery(id, dataUrl, filename)
+            }
+
+            "saveFile" -> {
+                val dataUrl = payload.optString("dataUrl", "")
+                val filename = payload.optString("filename", "memorytab-backup.json")
+                saveFileToDownloads(id, dataUrl, filename)
+            }
+
+            "forgetPrinter" -> {
+                getSharedPreferences("encantar_prefs", MODE_PRIVATE)
+                    .edit()
+                    .remove("encantarPrinterAddress")
+                    .remove("encantarPrinterName")
+                    .apply()
+                respondNative(id, true, null)
+            }
+
+            else -> respondNative(id, false, "Unknown native command: $cmd")
+        }
+    }
+
+    private fun printPhoto(id: String, dataUrl: String, widthMm: Double, heightMm: Double) {
+        val decoded = decodeDataUrl(dataUrl)
+        if (decoded == null) {
+            respondNative(id, false, "The print image could not be read.")
+            return
+        }
+        val bitmap = BitmapFactory.decodeByteArray(decoded.bytes, 0, decoded.bytes.size)
+        if (bitmap == null) {
+            respondNative(id, false, "Could not decode the print image.")
+            return
+        }
+        try {
+            val helper = PrintHelper(this)
+            helper.scaleMode = PrintHelper.SCALE_MODE_FIT
+            helper.colorMode = PrintHelper.COLOR_MODE_COLOR
+            helper.orientation = if (widthMm > heightMm) {
+                PrintHelper.ORIENTATION_LANDSCAPE
+            } else {
+                PrintHelper.ORIENTATION_PORTRAIT
+            }
+            helper.printBitmap("MemoryTab 4x6", bitmap) {
+                runOnUiThread {
+                    respondNative(id, true, null)
+                }
+            }
+        } catch (e: Exception) {
+            respondNative(id, false, e.localizedMessage ?: "Print failed.")
+        }
+    }
+
+    private fun saveImageToGallery(id: String, dataUrl: String, rawFilename: String) {
+        val decoded = decodeDataUrl(dataUrl)
+        if (decoded == null) {
+            respondNative(id, false, "The image could not be read.")
+            return
+        }
+        val writeSave: () -> Unit = {
+            try {
+                val mime = decoded.mime.ifBlank { "image/png" }
+                val ext = when {
+                    mime.contains("gif") -> "gif"
+                    mime.contains("jpeg") || mime.contains("jpg") -> "jpg"
+                    else -> "png"
+                }
+                val safeName = sanitizeFilename(rawFilename, "memorytab-${System.currentTimeMillis()}.$ext")
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, safeName)
+                        put(MediaStore.Images.Media.MIME_TYPE, mime)
+                        put(
+                            MediaStore.Images.Media.RELATIVE_PATH,
+                            Environment.DIRECTORY_PICTURES + "/MemoryTab"
+                        )
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Could not create gallery entry.")
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(decoded.bytes)
+                    } ?: throw IllegalStateException("Could not write gallery file.")
+                    values.clear()
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                    contentResolver.update(uri, values, null, null)
+                } else {
+                    @Suppress("DEPRECATION")
+                    val dir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                        "MemoryTab"
+                    )
+                    if (!dir.exists()) dir.mkdirs()
+                    val file = File(dir, safeName)
+                    FileOutputStream(file).use { it.write(decoded.bytes) }
+                    @Suppress("DEPRECATION")
+                    sendBroadcast(Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, Uri.fromFile(file)))
+                }
+                respondNative(id, true, null)
+            } catch (e: Exception) {
+                respondNative(id, false, e.localizedMessage ?: "Could not save image.")
+            }
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            ensurePermissionsGranted(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)) { granted ->
+                if (granted) writeSave()
+                else respondNative(id, false, "Storage permission was denied.")
+            }
+        } else {
+            writeSave()
+        }
+    }
+
+    private fun saveFileToDownloads(id: String, dataUrl: String, rawFilename: String) {
+        val decoded = decodeDataUrl(dataUrl)
+        if (decoded == null) {
+            respondNative(id, false, "Could not read file data.")
+            return
+        }
+        val safeName = sanitizeFilename(rawFilename, "memorytab-backup.json")
+        val saveAction: () -> Unit = {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                        put(MediaStore.Downloads.MIME_TYPE, decoded.mime.ifBlank { "application/json" })
+                        put(
+                            MediaStore.Downloads.RELATIVE_PATH,
+                            Environment.DIRECTORY_DOWNLOADS + "/MemoryTab"
+                        )
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Could not create download entry.")
+                    contentResolver.openOutputStream(uri)?.use { it.write(decoded.bytes) }
+                } else {
+                    @Suppress("DEPRECATION")
+                    val dir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "MemoryTab"
+                    )
+                    if (!dir.exists()) dir.mkdirs()
+                    FileOutputStream(File(dir, safeName)).use { it.write(decoded.bytes) }
+                }
+                respondNative(id, true, null)
+            } catch (e: Exception) {
+                respondNative(id, false, e.localizedMessage ?: "Could not save file.")
+            }
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            ensurePermissionsGranted(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)) { granted ->
+                if (granted) saveAction()
+                else respondNative(id, false, "Storage permission was denied.")
+            }
+        } else {
+            saveAction()
+        }
+    }
+
+    private fun respondNative(id: String, ok: Boolean, value: Any?) {
+        val detail = JSONObject()
+            .put("id", id)
+            .put("ok", ok)
+            .put("value", value ?: JSONObject.NULL)
+        val script = "window.dispatchEvent(new CustomEvent('boothNativeResponse', {detail: $detail}));"
+        webView.post {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
+    private data class DecodedDataUrl(val mime: String, val bytes: ByteArray)
+
+    private fun decodeDataUrl(value: String): DecodedDataUrl? {
+        val comma = value.indexOf(',')
+        if (comma < 0) return null
+        val header = value.substring(0, comma)
+        val mime = header.removePrefix("data:").substringBefore(';').trim()
+        val encoded = value.substring(comma + 1)
+        return try {
+            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+            DecodedDataUrl(mime, bytes)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun sanitizeFilename(raw: String, fallback: String): String {
+        val cleaned = raw.trim().replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        return cleaned.ifBlank { fallback }
+    }
+}
