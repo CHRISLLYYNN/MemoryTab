@@ -1,0 +1,1619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
+  <title>MEMORY TAB</title>
+  
+  <!-- Fonts and the QR generator are bundled so the booth works with no internet. -->
+  <link rel="stylesheet" href="css/fonts.css">
+
+  <!-- QR Code Generator Library (bundled, not from a CDN) -->
+  <script src="vendor/qrcode.min.js"></script>
+
+  <!-- Modular Stylesheet -->
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- Full-screen start background (landscape / portrait picked automatically) -->
+  <div id="start-bg"></div>
+  <video id="start-fullscreen-video" class="start-fullscreen-video" muted loop playsinline preload="auto"></video>
+
+  <header>
+    <div id="printer-pill" class="printer-pill state-off" onclick="onPrinterPillTap()" title="Printer status">
+      <span class="dot"></span><span id="printer-pill-text">Printer not connected</span>
+    </div>
+    <div class="brand-title" id="brand-hotspot" title="Hold to open settings">
+      <p id="header-subtitle">Select your style template and take your receipt memory</p>
+    </div>
+    <button class="admin-nav-btn" onclick="toggleAdminPanel()" aria-hidden="true" tabindex="-1">
+      ⚙️ <span id="admin-btn-label">Settings</span>
+    </button>
+  </header>
+
+  <!-- Guest navigation: always available after the start screen -->
+  <nav id="guest-nav" class="guest-nav" aria-label="Guest navigation">
+    <button type="button" class="guest-nav-btn" onclick="guestBack()">← <span data-i18n="nav.back">Back</span></button>
+    <button type="button" class="guest-nav-btn" onclick="goHomeWithConfirm()">⌂ <span data-i18n="nav.home">Home</span></button>
+  </nav>
+
+  <!-- Progress indicator for the guest flow (hidden in admin) -->
+  <nav id="stepper" class="stepper" aria-label="Photo booth progress">
+    <div class="step" data-step="start"><span>1</span> <em data-i18n="step.start">Start</em></div>
+    <div class="step" data-step="style"><span>2</span> <em data-i18n="step.style">Style</em></div>
+    <div class="step" data-step="layout"><span>3</span> <em data-i18n="step.layout">Layout</em></div>
+    <div class="step" data-step="pay" id="stepper-pay" hidden><span>4</span> <em data-i18n="step.pay">Pay</em></div>
+    <div class="step" data-step="capture"><span>4</span> <em data-i18n="step.photos">Photos</em></div>
+    <div class="step" data-step="print"><span>5</span> <em data-i18n="step.print">Print</em></div>
+    <div class="step" data-step="qr"><span>6</span> <em data-i18n="step.done">Done</em></div>
+  </nav>
+
+  <!-- PAGE 0: CUSTOMER START SCREEN -->
+
+  <div id="page-start" class="page active">
+    <div class="start-card" id="start-classic" onclick="beginGuestSession()">
+      <img id="display-start-photo" class="start-photo-preview" alt="Start Screen Photo" />
+      <h2 id="display-event-title">MEMORY TAB</h2>
+      <div class="cta-btn cta-doodle cta-anim-pulse" id="display-cta-btn">TAP HERE TO START</div>
+      <p class="start-steps">1. Pick a look &nbsp;·&nbsp; 2. Smile for the photos &nbsp;·&nbsp; 3. Print &amp; scan your QR</p>
+      <p class="brand-footer" id="start-brand-footer" hidden></p>
+    </div>
+
+    <!-- Editorial start layout (Admin > Start Screen Layout). Hidden unless body.layout-editorial -->
+    <div class="start-editorial" id="start-editorial" onclick="beginGuestSession()">
+      <div class="ed-top">
+        <p class="ed-spec"><span>80MM THERMAL</span><span class="ed-dot">•</span><span>4-CUT STRIP</span></p>
+        <h2 class="ed-title" id="ed-title">Memory Tab</h2>
+      </div>
+      <div class="ed-middle">
+        <div class="ed-frame">
+          <video id="start-cam-src" class="ed-src" muted playsinline autoplay></video>
+          <canvas id="start-cam-preview"></canvas>
+          <div class="ed-ph" id="start-cam-ph" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" stroke="#F2EDE2" stroke-width="1.5">
+              <circle cx="32" cy="24" r="10"/>
+              <path d="M12 58c2-11 10-17 20-17s18 6 20 17"/>
+            </svg>
+          </div>
+          <span class="ed-crop tl"></span><span class="ed-crop tr"></span>
+          <span class="ed-crop bl"></span><span class="ed-crop br"></span>
+        </div>
+        <div class="ed-feed" aria-hidden="true"><div class="ed-strip" id="ed-strip"></div></div>
+      </div>
+      <div class="ed-bottom">
+        <div class="ed-cta-wrap"><div class="cta-btn" id="ed-cta-btn">TAP HERE TO START</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 1: CHOOSE PRINT STYLE (colour photo or receipt strip) -->
+  <div id="page-style" class="page">
+    <div class="card style-card">
+      <div class="layout-title" data-i18n="style.title">How would you like your photo?</div>
+      <p class="layout-subtitle" data-i18n="style.sub">Pick one, then choose your favourite look.</p>
+      <div class="style-choices">
+        <button type="button" class="style-choice" data-mode="photo4r" onclick="choosePrintStyle('photo4r')">
+          <span class="style-choice-emoji">🌈</span>
+          <span class="style-choice-title" data-i18n="style.photo">Colour Photo</span>
+          <span class="style-choice-sub" data-i18n="style.photoSub">A 4 × 6 inch print from our template gallery, including cut-and-keep strips. Pick colour or black &amp; white at print time.</span>
+          <span class="style-choice-cta" data-i18n="style.select">Select</span>
+        </button>
+        <button type="button" class="style-choice" data-mode="thermal" onclick="choosePrintStyle('thermal')">
+          <span class="style-choice-emoji">🧾</span>
+          <span class="style-choice-title" data-i18n="style.receipt">Receipt Strip</span>
+          <span class="style-choice-sub" data-i18n="style.receiptSub">The classic little thermal memory strip you can take home.</span>
+          <span class="style-choice-cta" data-i18n="style.select">Select</span>
+        </button>
+      </div>
+      <div class="controls">
+        <button class="btn-secondary" onclick="goHomeWithConfirm()">🏠 <span data-i18n="nav.home">Home</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 2: CHOOSE LAYOUT (tiles are generated from js/templates.js) -->
+  <div id="page-layout" class="page">
+    <div class="card layout-card">
+      <div class="layout-title" id="layout-title">Choose your layout</div>
+      <p class="layout-subtitle" id="layout-subtitle">Tap a style to preview it, then hit Start!</p>
+      <div id="layout-filter-bar" class="layout-filter-bar" role="tablist" aria-label="Filter layouts"></div>
+      <div class="layout-carousel">
+        <button id="layout-prev" class="carousel-arrow left" onclick="scrollLayouts(-1)" aria-label="Previous layouts">&#8249;</button>
+        <div id="layout-grid" class="layout-grid"></div>
+        <button id="layout-next" class="carousel-arrow right" onclick="scrollLayouts(1)" aria-label="More layouts">&#8250;</button>
+      </div>
+      <div class="layout-pager-row">
+        <div id="layout-dots" class="layout-dots"></div>
+        <div id="layout-counter" class="layout-counter" hidden></div>
+      </div>
+      <div id="layout-confirm-bar" class="layout-confirm-bar">
+        <div class="layout-confirm-info">
+          <span class="layout-confirm-name" id="layout-confirm-name">—</span>
+          <span class="layout-confirm-meta" id="layout-confirm-meta"></span>
+        </div>
+        <div class="layout-confirm-actions">
+          <button type="button" class="btn-secondary layout-inspect-btn" onclick="openLayoutInspect()" title="Zoom preview">🔍 <span data-i18n="layout.preview">Preview</span></button>
+          <button type="button" class="btn-primary layout-go-btn" id="layout-go-btn" onclick="confirmSelectedLayout()">📷 <span data-i18n="layout.useThis">Use This Layout</span> →</button>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="btn-secondary" onclick="goHomeWithConfirm()">🏠 <span data-i18n="nav.home">Home</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 3: PAYMENT & VOUCHER GATE -->
+  <div id="page-pay" class="page">
+    <div class="card pay-card">
+      <div class="pay-summary-bar">
+        <div class="pay-summary-meta">
+          <span class="pay-format-badge" id="pay-summary-format">4R Colour Photo</span>
+          <h2 class="pay-summary-title" id="pay-summary-layout">—</h2>
+        </div>
+        <div class="pay-amount-box">
+          <span class="pay-amount-label" data-i18n="pay.totalDue">Total Due</span>
+          <strong class="pay-amount-value tabular-num" id="pay-summary-amount">₱150</strong>
+        </div>
+      </div>
+
+      <div id="pay-checkout-grid" class="pay-checkout-grid">
+        <!-- QRPh PANEL -->
+        <section id="pay-qr-panel" class="pay-method-panel">
+          <div class="pay-panel-head">
+            <h3 data-i18n="pay.qrTitle">Scan to Pay via QRPh</h3>
+            <span class="pay-wallet-tags">GCash · Maya · QRPh Banks</span>
+          </div>
+
+          <div class="pay-qr-stage">
+            <div id="pay-qr-canvas-host" class="pay-qr-canvas-host"></div>
+            <img id="pay-static-qr-img" class="pay-qr-rendered-img" alt="Merchant QRPh Code" hidden />
+            <div id="pay-no-qr-box" class="pay-no-qr-box" hidden>
+              <span>📲</span>
+              <p>No QR image uploaded yet. Ask the booth attendant to verify payment.</p>
+            </div>
+          </div>
+
+          <div id="pay-recipient-box" class="pay-recipient-box" hidden>
+            <div class="pay-rec-row">
+              <span class="pay-rec-provider" id="pay-rec-provider">GCash</span>
+              <strong id="pay-rec-name"></strong>
+              <span id="pay-rec-number" class="tabular-num"></span>
+            </div>
+            <p id="pay-rec-note" class="pay-rec-note"></p>
+          </div>
+
+          <div id="pay-status-pill" class="pay-status-pill pending" data-i18n="pay.generatingQr">Generating QRPh code…</div>
+          <div id="pay-mode-note" class="pay-mode-note"></div>
+          <div id="pay-expiry-timer" class="pay-expiry-timer tabular-num"></div>
+
+          <div class="pay-qr-actions">
+            <button type="button" id="pay-cam-verify-btn" class="btn-primary" onclick="openReceiptCameraModal()">📷 <span data-i18n="pay.scanReceiptBtn">Show Receipt on Camera</span></button>
+            <button type="button" class="btn-secondary" onclick="initiateQrphPayment(false)">↻ <span data-i18n="pay.refreshQr">Refresh QR</span></button>
+            <button type="button" id="pay-use-static-btn" class="btn-secondary" onclick="initiateQrphPayment(true)" hidden data-i18n="pay.useStatic">Use Static QR</button>
+          </div>
+        </section>
+
+        <!-- VOUCHER PANEL -->
+        <section id="pay-voucher-panel" class="pay-method-panel">
+          <div class="pay-panel-head">
+            <h3 data-i18n="pay.voucherTitle">Have a Voucher Code?</h3>
+            <span class="pay-wallet-tags" data-i18n="pay.voucherBadge">Single-Use or Event VIP</span>
+          </div>
+          <p class="pay-voucher-copy" data-i18n="pay.voucherDesc">Enter your pre-paid ticket or promo code below to unlock the camera right away.</p>
+          <div class="pay-voucher-form">
+            <input type="text" id="pay-voucher-input" maxlength="32" autocomplete="off" autocapitalize="characters"
+                   placeholder="e.g. SNAP-8K4M2P" onkeydown="if(event.key==='Enter')redeemGuestVoucher()" />
+            <button type="button" id="pay-voucher-btn" class="btn-primary pay-voucher-submit" onclick="redeemGuestVoucher()">
+              🎟️ <span data-i18n="pay.applyVoucher">Apply Voucher</span>
+            </button>
+          </div>
+          <button type="button" class="btn-secondary pay-voucher-scan" onclick="openVoucherScanner()">📷 Scan voucher QR</button>
+          <div id="pay-voucher-msg" class="pay-msg" role="status" aria-live="polite"></div>
+
+          <div class="pay-help-box">
+            <strong data-i18n="pay.needHelp">Need help?</strong>
+            <p data-i18n="pay.helpDesc">Already paid by cash or bank transfer? Tap Staff Verify on the left and our attendant will unlock your session.</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="controls">
+        <button class="btn-secondary" onclick="guestBack()">← <span data-i18n="capture.changeLayout">Change Layout</span></button>
+        <button class="btn-secondary" onclick="goHomeWithConfirm()">🏠 <span data-i18n="nav.home">Home</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 4: TAKE PICTURES (camera only) -->
+  <div id="page-capture" class="page">
+    <div class="capture-stage">
+      <div class="capture-chip">
+        <b id="capture-layout-name">-</b> &middot; <b id="capture-photo-count">0</b> <span data-i18n="capture.photos">photos</span>
+      </div>
+
+      <div class="video-wrapper" id="capture-video-wrapper">
+        <video id="webcam" autoplay playsinline muted></video>
+        <canvas id="camera-preview" class="camera-preview" aria-hidden="true"></canvas>
+        <div class="camera-placeholder" id="camera-placeholder">
+          <div class="camera-placeholder-icon">📷</div>
+          <strong data-i18n="capture.warming">Warming up the camera…</strong>
+          <span data-i18n="capture.ready">Get ready to smile!</span>
+        </div>
+        <div class="camera-guide" id="camera-guide"></div>
+        <div id="countdown" class="countdown-overlay"></div>
+        <div id="flash-effect" class="flash-overlay"></div>
+      </div>
+
+      <div id="filter-row" class="filter-row" aria-label="Photo filter"></div>
+
+      <div id="capture-dots" class="capture-dots"></div>
+      <div id="capture-progress" class="capture-progress" data-i18n="capture.getReady">Get ready!</div>
+
+      <div class="controls">
+        <button id="capture-back-btn" class="btn-secondary" onclick="guestBack()">← <span data-i18n="capture.changeLayout">Change Layout</span></button>
+        <button id="cancel-retake-btn" class="btn-secondary" onclick="cancelRetake()" hidden>✖ <span data-i18n="capture.cancelRetake">Cancel Retake</span></button>
+        <button id="start-btn" class="btn-primary" onclick="startPhotoSession()">📸 <span data-i18n="capture.take">Take Photo</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 3: PRINT PICTURES -->
+  <div id="page-print" class="page">
+    <div class="card print-card">
+      <div class="print-main">
+        <div class="print-preview">
+          <div class="step-label" id="print-preview-label">YOUR RECEIPT</div>
+          <div id="canvas-slot-print" class="canvas-slot">
+            <div class="strip-wrapper" id="strip-wrapper">
+              <canvas id="booth-strip-canvas" width="576" height="600"></canvas>
+              <div id="guest-sticker-overlay" class="guest-sticker-overlay" aria-label="Placed stickers"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="print-actions">
+          <div class="print-qty-row">
+            <span class="qty-label" data-i18n="print.copies">Copies</span>
+            <button type="button" onclick="adjustPrintQty(-1)" aria-label="Fewer copies">-</button>
+            <span id="print-qty-display">1</span>
+            <button type="button" onclick="adjustPrintQty(1)" aria-label="More copies">+</button>
+          </div>
+
+          <div class="thumbs-head"><span data-i18n="print.retakeHint">Made a face? Tap a photo to retake just that one.</span></div>
+          <div id="photo-thumbs" class="photo-thumbs" aria-label="Tap a photo to retake it"></div>
+
+          <div id="guest-filter-row" class="guest-filter-row">
+            <div class="guest-filter-head">
+              <span class="guest-filter-label">🎨 <span data-i18n="print.filters">Photo Filter</span> · <b id="guest-filter-active-name">Original</b></span>
+              <button type="button" id="guest-filter-reset-btn" class="gs-tool-btn" onclick="resetGuestPhotoPolish()" hidden data-i18n="print.reset">Reset</button>
+            </div>
+            <div id="guest-filter-tray" class="guest-filter-tray" role="group" aria-label="Photo filters"></div>
+            <div class="guest-bright-row">
+              <span class="guest-bright-label">☀️ <span data-i18n="print.brightness">Brightness</span></span>
+              <input id="guest-bright-slider" type="range" min="-25" max="35" value="0" step="1" oninput="setGuestBrightness(this.value)" onchange="renderPrintThumbs()" aria-label="Adjust photo brightness" />
+              <span id="guest-bright-val" class="guest-bright-val">0%</span>
+            </div>
+          </div>
+
+          <div id="guest-sticker-row" class="guest-sticker-row">
+            <div class="guest-sticker-head">
+              <span class="guest-sticker-label">✨ <span data-i18n="print.stickers">Add Stickers</span></span>
+              <div class="guest-sticker-tools" id="guest-sticker-tools" hidden>
+                <button type="button" class="gs-tool-btn" onclick="resizeSelectedGuestSticker(0.85)" title="Smaller" aria-label="Smaller sticker">−</button>
+                <button type="button" class="gs-tool-btn" onclick="resizeSelectedGuestSticker(1.18)" title="Larger" aria-label="Larger sticker">+</button>
+                <button type="button" class="gs-tool-btn" onclick="rotateSelectedGuestSticker(15)" title="Rotate" aria-label="Rotate sticker">↻</button>
+                <button type="button" class="gs-tool-btn" onclick="deleteSelectedGuestSticker()" title="Remove selected" aria-label="Remove selected sticker">✕</button>
+              </div>
+              <div class="guest-sticker-actions" id="guest-sticker-actions" hidden>
+                <button type="button" class="gs-tool-btn" onclick="undoGuestSticker()" title="Undo last sticker">↩ Undo</button>
+                <button type="button" class="gs-tool-btn" onclick="clearGuestStickers()" title="Clear all stickers">Clear</button>
+              </div>
+            </div>
+            <div id="guest-sticker-tray" class="guest-sticker-tray" role="group" aria-label="Event stickers"></div>
+          </div>
+
+          <div id="text-editor-row" class="text-editor-row" hidden>
+            <button type="button" class="editor-toggle" onclick="toggleTextEditor()">✏️ <span data-i18n="print.editWords">Edit the words on your photo</span> <span>▾</span></button>
+            <div id="text-editor-panel" class="text-editor-panel">
+              <label><span data-i18n="print.headline">Headline</span> <input id="guest-4r-title" type="text" maxlength="34" oninput="updateGuest4RText()" /></label>
+              <label><span data-i18n="print.subtitle">Subtitle / date</span> <input id="guest-4r-sub" type="text" maxlength="34" oninput="updateGuest4RText()" /></label>
+              <label><span data-i18n="print.note">Short note</span> <input id="guest-4r-note" type="text" maxlength="46" oninput="updateGuest4RText()" /></label>
+            </div>
+          </div>
+
+          <div id="color-mode-row" class="color-mode-row" hidden>
+            <span class="qty-label" data-i18n="print.style">Print style</span>
+            <div class="segmented" role="group" aria-label="Print colour">
+              <button type="button" class="seg active" data-color="color" onclick="setColorMode('color')">🌈 <span data-i18n="print.color">Color</span></button>
+              <button type="button" class="seg" data-color="bw" onclick="setColorMode('bw')">⚫ <span data-i18n="print.bw">Black &amp; white</span></button>
+            </div>
+          </div>
+
+          <button id="print-btn" class="btn-print" onclick="printStrip()">🖨️ Print my receipt</button>
+
+          <div id="print-status" class="print-status"></div>
+          <div id="print-limit-note" class="print-limit-note"></div>
+          <div id="print-error-box" class="print-error-box" style="display: none;">
+            <div id="print-error-text"></div>
+            <div class="controls" style="margin-top: 8px;">
+              <button class="btn-secondary" onclick="getDigitalCopy()">📱 <span data-i18n="print.digital">Get my digital copy</span></button>
+            </div>
+          </div>
+
+          <div class="print-secondary">
+            <button id="retake-btn" class="btn-secondary" onclick="retakeAll()">🔄 <span data-i18n="print.retakeAll">Retake All</span></button>
+            <button id="mirror-btn" class="btn-secondary" onclick="mirrorPhotos()">🪞 <span data-i18n="print.mirror">Mirror</span></button>
+            <button id="save-device-btn" class="btn-secondary" onclick="savePhotoToDevice()">📥 <span data-i18n="print.save">Save Color</span></button>
+            <button id="save-gif-btn" class="btn-secondary" onclick="saveGifToDevice()">🎞️ <span data-i18n="print.saveGif">Save GIF</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 4: QR CODE -->
+  <div id="page-qr" class="page">
+    <div class="start-card">
+      <h2 data-i18n="qr.title">All done! 🎉</h2>
+      <p class="qr-intro" id="qr-intro" data-i18n="qr.intro">Your photos are printing. Grab all three digital versions too!</p>
+      <p id="qr-status-pill" class="qr-status-pill" role="status" hidden></p>
+      <div id="post-print-qr-container" class="post-print-qr-box">
+        <p data-i18n="qr.scan">✨ Scan QR Code for Color + Animated GIF + Black &amp; White ✨</p>
+        <div class="qr-frame">
+          <div id="qrcode-display-target"></div>
+          <span class="qr-scanline"></span>
+        </div>
+      </div>
+      <div id="qr-offline" class="qr-offline" hidden>
+        <p class="qr-offline-title" id="qr-offline-title">📴 No internet connection</p>
+        <p class="qr-offline-text" id="qr-offline-text">The QR digital copy needs internet, but your photos are safe. Save them to this iPad before you go.</p>
+        <div class="controls">
+          <button class="btn-secondary" onclick="savePhotoToDevice()">📥 Save Color</button>
+          <button class="btn-secondary" onclick="saveGifToDevice()">🎞️ Save GIF</button>
+        </div>
+      </div>
+      <div class="tap-btn" onclick="goToStartPage()" data-i18n="qr.done">DONE</div>
+      <p id="qr-auto-return" style="color: var(--text-muted); font-size: 12px;"></p>
+      <p class="brand-footer" id="qr-brand-footer" hidden></p>
+    </div>
+  </div>
+
+  <!-- PAGE 2: ADMIN PANEL & SETTINGS -->
+  <div id="page-admin" class="page">
+    <div class="admin-intro">
+      <div class="admin-intro-head">
+        <div>
+          <h2>System Configuration &amp; Management</h2>
+          <p>Customize event themes, start screens, printer connections, and aesthetic font styles.</p>
+        </div>
+        <button class="btn-secondary admin-exit-btn" onclick="exitAdmin()">← Exit Admin</button>
+      </div>
+      <p id="build-info" class="hint" style="margin-top:6px;"></p>
+      <p id="admin-studio-line" class="hint" style="margin-top:4px;" hidden></p>
+      <p id="admin-pass-warning" class="admin-pass-warning" hidden>⚠️ The admin password is still the default “admin”. Change it below so guests cannot open settings.</p>
+    </div>
+
+    <div class="admin-save-bar">
+      <span class="hint" style="margin: 0;">Changes apply when you save.</span>
+      <button type="button" class="btn-primary" onclick="saveAllSettings()">💾 Save all settings</button>
+    </div>
+
+    <nav class="admin-tabs" aria-label="Settings sections">
+      <button class="admin-tab active" data-tab="printer" onclick="switchAdminTab('printer')">🖨️ Printers &amp; Camera</button>
+      <button class="admin-tab" data-tab="print" onclick="switchAdminTab('print')">🎚️ Printing</button>
+      <button class="admin-tab" data-tab="style" onclick="switchAdminTab('style')">🎨 Style</button>
+      <button class="admin-tab" data-tab="branding" onclick="switchAdminTab('branding')">🏷️ Branding</button>
+      <button class="admin-tab" data-tab="designs" onclick="switchAdminTab('designs')">🖼️ Layout Designs</button>
+      <button class="admin-tab" data-tab="builder" onclick="switchAdminTab('builder')">✨ Create Layout</button>
+      <button class="admin-tab" data-tab="payments" onclick="switchAdminTab('payments')">💳 Payments &amp; Vouchers</button>
+      <button class="admin-tab" data-tab="display" onclick="switchAdminTab('display')">🎨 Display</button>
+      <button class="admin-tab" data-tab="stats" onclick="switchAdminTab('stats')">📊 Stats</button>
+      <button class="admin-tab" data-tab="setup" onclick="switchAdminTab('setup')">🚀 Setup</button>
+    </nav>
+
+    <div class="admin-grid" id="admin-grid">
+      <!-- BLUETOOTH PRINTER MANAGEMENT PANEL -->
+      <div class="admin-card printer-top-bar" data-group="printer">
+        <div class="printer-top-row">
+          <div>
+            <div class="hint">Receipt printer</div>
+            <b id="printer-top-name">No printer selected</b>
+            <span id="printer-top-status" style="margin-left: 8px; font-weight: 600;">Disconnected</span>
+          </div>
+          <button class="btn-secondary" style="padding: 8px 12px;" onclick="testPrint()">🧪 Test print</button>
+        </div>
+      </div>
+      <div class="admin-card" data-group="printer">
+        <h3>🧾 Thermal Receipts</h3>
+        <p class="hint">This card is for Bluetooth thermal printers (58 mm or 80 mm). If you only use the Canon SELPHY for 4 × 6 photos, you can ignore it.</p>
+        <div class="bt-status-box">
+          <div>Status: <b id="admin-bt-status" style="color: #ff4757;">Disconnected</b></div>
+          <div id="admin-bt-device-name" style="color: var(--text-muted); font-size: 12px; margin-top: 4px;">No device paired</div>
+        </div>
+        <div class="form-group">
+          <button class="btn-bt" style="width: 100%; padding: 12px;" onclick="findBluetoothPrinters()">🔍 Find printers</button>
+          <div id="admin-printer-list"></div>
+          <button class="btn-bt" style="width: 100%; padding: 12px; margin-top: 8px;" onclick="connectBluetoothPrinter()">🔌 Connect default printer</button>
+          <button class="btn-danger" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="disconnectBluetoothPrinter()">❌ Disconnect Printer</button>
+          <button class="btn-secondary" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="testPrint()">⚡ Send Thermal Test Print</button>
+        </div>
+      </div>
+
+      <!-- CANON SELPHY (AIRPRINT) -->
+      <div class="admin-card" data-group="printer">
+        <h3>📷 Canon SELPHY CP1500 — 4 × 6 Photos</h3>
+        <p class="hint">Colour photos print through Apple AirPrint over Wi-Fi. There is no Bluetooth pairing and no live status to manage — just keep the SELPHY and the iPad on the same Wi-Fi network.</p>
+        <div class="bt-status-box">
+          <div>Connection type: <b style="color: #4facfe;">AirPrint (Wi-Fi)</b></div>
+          <div id="admin-selphy-status" style="color: var(--text-muted); font-size: 12px; margin-top: 4px;">The first 4 × 6 print opens the iPad print dialog.</div>
+        </div>
+        <div class="form-group">
+          <button class="btn-secondary" style="width: 100%; padding: 10px;" onclick="testAirPrint()">🖨️ Send 4 × 6 Test Print</button>
+          <button class="btn-secondary" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="forgetSelphy()">🔁 Forget Saved SELPHY</button>
+        </div>
+        <p class="hint" style="margin-top: 10px;">First time: print a colour photo, choose <b>Canon SELPHY CP1500</b> in the AirPrint sheet and pick <b>4 × 6 in / 10 × 15 cm</b> paper. The app remembers it for later guests. To hide colour photos from guests, turn off <b>Colour Photo (4R)</b> in the Style tab.</p>
+      </div>
+
+      <!-- CAMERA -->
+      <div class="admin-card" data-group="printer">
+        <h3>📷 Camera</h3>
+        <p class="hint">The iPad's front camera is an ultra-wide lens, so it fits in a lot of background. Zoom in to crop to the middle so guests fill the frame. Start the preview and slide until it looks right, then save.</p>
+        <div class="form-group">
+          <label>Camera zoom: <b id="lbl-camera-zoom">1.5</b>×</label>
+          <input type="range" id="cfg-camera-zoom" min="1" max="3" step="0.1" value="1.5" oninput="updateCameraZoomPreview()" />
+        </div>
+        <div class="form-group">
+          <label>Camera rotation</label>
+          <select id="cfg-camera-rotation">
+            <option value="auto">Auto (recommended)</option>
+            <option value="0">0° - normal</option>
+            <option value="90">90° clockwise</option>
+            <option value="-90">90° counter-clockwise</option>
+            <option value="180">180°</option>
+          </select>
+          <p class="hint">If the preview is sideways, try 90° clockwise and then 90° counter-clockwise.</p>
+        </div>
+        <div class="form-group">
+          <label>Which camera</label>
+          <select id="cfg-camera-facing">
+            <option value="user">Front camera (selfie)</option>
+            <option value="environment">Rear camera (sharper)</option>
+          </select>
+          <p class="hint">The rear camera usually takes much sharper photos. Mount the iPad so the rear lens faces the guest.</p>
+        </div>
+        <div class="form-group">
+          <label>Photo filter (guest can change it before taking photos)</label>
+          <select id="cfg-photo-filter">
+            <option value="none">Original</option>
+            <option value="warm">Warm</option>
+            <option value="cool">Cool</option>
+            <option value="mono">Black &amp; white</option>
+            <option value="vintage">Vintage</option>
+          </select>
+        </div>
+        <div class="cam-preview-wrap"><video id="admin-cam" autoplay playsinline muted></video><canvas id="admin-cam-preview" class="camera-preview" aria-hidden="true"></canvas></div>
+        <button id="admin-cam-btn" class="btn-secondary" style="width: 100%;" onclick="toggleAdminCamera()">📷 Start camera preview</button>
+        <button class="btn-primary" style="width: 100%; margin-top: 8px;" onclick="saveAdminSettings()">💾 Save Camera Settings</button>
+      </div>
+
+      <!-- STYLE OPTIONS -->
+      <div class="admin-card" data-group="style">
+        <h3>🎨 Style Options</h3>
+        <p class="hint">Choose which print styles guests see after tapping Start. Turn one off to hide it from the Style screen. At least one must stay on; with only one enabled, guests go straight to its layout screen.</p>
+        <div class="form-group">
+          <label class="check-row"><input type="checkbox" id="cfg-enable-color-photo" checked /> 🌈 Colour Photo (4R)</label>
+          <label class="check-row"><input type="checkbox" id="cfg-enable-receipt-strip" checked /> 🧾 Receipt Strip (thermal)</label>
+        </div>
+        <button class="btn-primary" style="width: 100%;" onclick="saveAdminSettings()">💾 Save Style Settings</button>
+      </div>
+
+      <!-- PRINT QUALITY -->
+      <div class="admin-card" data-group="print">
+        <h3>🎚️ Print Output &amp; Quality</h3>
+        <p class="hint">Guests choose Colour Photo or Receipt Strip on the first screen after Start. This sets which one is highlighted first. Thermal prints black dots on 80 mm paper; 4R Photo makes a full-colour 4 × 6 inch picture through the iPad print dialog (AirPrint), where guests pick Color or Black &amp; white.</p>
+        <div class="form-group">
+          <label>Default print output</label>
+          <select id="cfg-print-mode" onchange="toggle4RSettings()">
+            <option value="thermal">Thermal receipt (Bluetooth / 80 mm)</option>
+            <option value="photo4r">4R Photo — 4 × 6 inch colour print</option>
+          </select>
+        </div>
+        <div class="form-group four-r-only" id="cfg-4r-style-group">
+          <label>Default 4R template</label>
+          <select id="cfg-photo4r-style"></select>
+        </div>
+        <div class="four-r-only">
+          <label class="check-row"><input type="checkbox" id="cfg-4r-use-theme" checked /> Follow the kiosk theme colours</label>
+          <div class="form-group">
+            <label>Or set 4R colours manually</label>
+            <div class="color-row">
+              <label>Accent <input type="color" id="cfg-4r-accent" value="#0d0c0b" /></label>
+              <label>Paper <input type="color" id="cfg-4r-paper" value="#fffdf6" /></label>
+            </div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Quick presets</label>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="applyPrintPreset('photo')">📷 Photos &amp; faces</button>
+            <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="applyPrintPreset('text')">🔤 Sharp text &amp; logos</button>
+            <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="applyPrintPreset('dark')">🌗 Too dark fix</button>
+          </div>
+          <span class="hint">Tap a preset, then tap Print test to check it. You can fine-tune the sliders after.</span>
+        </div>
+        <div class="form-group">
+          <label>Brightness: <b id="lbl-print-brightness">0</b></label>
+          <span class="hint">Higher is lighter, lower is darker. Use a negative value if prints are too dark.</span>
+          <input type="range" id="cfg-print-brightness" min="-60" max="60" value="0" oninput="updateDitherPreview()" />
+        </div>
+        <div class="form-group">
+          <label>Contrast: <b id="lbl-print-contrast">130</b>%</label>
+          <span class="hint">Higher makes blacks and whites stronger. Lower gives softer, greyer prints.</span>
+          <input type="range" id="cfg-print-contrast" min="60" max="220" value="130" oninput="updateDitherPreview()" />
+        </div>
+        <div class="form-group">
+          <label>Print Style</label>
+          <span class="hint">Smooth is best for photos with gradients. Crisp is best for faces. Sharp has no dot pattern and suits text and logos.</span>
+          <select id="cfg-print-dither" onchange="updateDitherPreview()">
+            <option value="floyd">Smooth (Floyd-Steinberg)</option>
+            <option value="atkinson">Crisp - great for faces (Atkinson)</option>
+            <option value="ordered">Even pattern (Ordered)</option>
+            <option value="threshold">Sharp, no dots (Threshold)</option>
+          </select>
+        </div>
+        <label class="check-row"><input type="checkbox" id="cfg-print-sharpen" onchange="updateDitherPreview()" /> Sharpen details</label>
+        <div class="form-group">
+          <label>Printer preview (tap to zoom to real dots)</label>
+          <div class="dither-preview-wrap"><canvas id="dither-preview" onclick="toggleDitherZoom()"></canvas></div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn-secondary" style="flex: 1;" onclick="resetPrintDefaults()">↺ Reset</button>
+          <button class="btn-secondary" style="flex: 1;" onclick="testPrint()">⚡ Test Print</button>
+        </div>
+        <button class="btn-primary" style="width: 100%; margin-top: 8px;" onclick="saveAdminSettings()">💾 Save Print Settings</button>
+      </div>
+
+      <!-- CLIENT BRANDING -->
+      <div class="admin-card" data-group="branding">
+        <h3>🏷️ Client Branding on Prints</h3>
+        <label class="check-row"><input type="checkbox" id="cfg-brand-enabled" onchange="refreshAdminBrandPreview()" /> Show event logo &amp; tagline on prints</label>
+        <div class="brand-admin-grid">
+          <div class="brand-admin-fields">
+            <div class="form-group">
+              <label>Event Name</label>
+              <input type="text" id="cfg-print-event-name" placeholder="e.g. Maria &amp; Jon's Wedding" oninput="refreshAdminBrandPreview()" />
+            </div>
+            <div class="form-group">
+              <label>Event Date</label>
+              <input type="text" id="cfg-print-event-date" placeholder="e.g. June 14, 2026" oninput="refreshAdminBrandPreview()" />
+              <span class="hint">Populates the title and date slots inside every layout cleanly (never repeated below).</span>
+            </div>
+            <div class="form-group">
+              <label>Client Logo</label>
+              <div class="brand-logo-row">
+                <div class="brand-logo-thumb-box" id="brand-logo-thumb-box">
+                  <img id="brand-logo-thumb" alt="Uploaded client logo preview" hidden />
+                  <span id="brand-logo-empty" class="brand-logo-empty">No logo</span>
+                </div>
+                <div class="brand-logo-actions">
+                  <input type="file" id="cfg-print-logo" accept="image/*" onchange="setPrintLogo(event)" />
+                  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="clearPrintLogo()">Remove Logo</button>
+                    <span class="hint" style="margin:0;">High-contrast PNG prints cleanest.</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Logo Size (%)</label>
+              <input type="number" id="cfg-brand-logo-scale" min="30" max="300" step="5" value="100" style="width: 120px;" />
+              <span class="hint">100 = normal. Try 150 or 200 for a bigger logo on the receipt.</span>
+              <label>Logo Placement</label>
+              <input type="hidden" id="cfg-brand-placement" value="auto" />
+              <div class="brand-placement-bar" id="brand-placement-bar" role="group" aria-label="Logo placement">
+                <button type="button" class="brand-place-btn active" data-place="auto" onclick="setAdminBrandPlacement('auto')">Smart Auto</button>
+                <button type="button" class="brand-place-btn" data-place="crest" onclick="setAdminBrandPlacement('crest')">Top Crest</button>
+                <button type="button" class="brand-place-btn" data-place="corner" onclick="setAdminBrandPlacement('corner')">Corner Seal</button>
+                <button type="button" class="brand-place-btn" data-place="bottom" onclick="setAdminBrandPlacement('bottom')">Bottom Strip</button>
+              </div>
+              <span class="hint" id="brand-placement-hint">Auto picks Top Crest on classic/scrapbook strips and Corner Seal on ticket, music, and 4R layouts.</span>
+            </div>
+            <div class="form-group">
+              <label>Tagline / Message (optional)</label>
+              <input type="text" id="cfg-print-message" placeholder="Thank you for celebrating with us!" oninput="refreshAdminBrandPreview()" />
+              <span class="hint">Printed cleanly once without repeating Event Name or Date.</span>
+            </div>
+          </div>
+          <div class="brand-preview-col">
+            <div class="brand-preview-head">
+              <span>Live Preview</span>
+              <div class="brand-preview-tabs">
+                <button type="button" class="brand-prev-tab active" data-mode="thermal" onclick="setAdminBrandPreviewMode('thermal')">Receipt</button>
+                <button type="button" class="brand-prev-tab" data-mode="4r" onclick="setAdminBrandPreviewMode('4r')">4R Color</button>
+              </div>
+            </div>
+            <div class="brand-preview-stage">
+              <canvas id="brand-live-preview"></canvas>
+            </div>
+          </div>
+        </div>
+        <button class="btn-primary" style="width: 100%; margin-top: 6px;" onclick="saveAdminSettings()">💾 Save Branding</button>
+      </div>
+
+      <!-- PACKAGE LIMITS + PAPER -->
+      <div class="admin-card" data-group="print">
+        <h3>📦 Package Limits &amp; Paper</h3>
+        <div class="form-group">
+          <label>Max copies per guest</label>
+          <input type="number" id="cfg-max-copies" min="1" max="10" value="5" />
+        </div>
+        <div class="form-group">
+          <label>Total prints for this event (0 = unlimited)</label>
+          <input type="number" id="cfg-print-limit" min="0" value="0" />
+          <span id="pkg-used" class="hint"></span>
+        </div>
+        <div class="form-group">
+          <label>Paper roll length (metres)</label>
+          <input type="number" id="cfg-roll-length" min="1" max="200" value="30" />
+          <span class="hint">Printed on the roll's packaging. The printer can't report how much paper is left, so this is an estimate.</span>
+          <span id="pkg-paper" class="hint"></span>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn-secondary" style="flex: 1;" onclick="newRollLoaded()">🧻 New roll loaded</button>
+        </div>
+        <button class="btn-primary" style="width: 100%; margin-top: 8px;" onclick="saveAdminSettings()">💾 Save Package Settings</button>
+      </div>
+
+      <!-- DIGITAL DOWNLOADS -->
+      <div class="admin-card" data-group="printer">
+        <h3>☁️ QR Digital Copies</h3>
+        <p class="hint">After printing, guests scan a QR code to download the colour photo, animated GIF, and black &amp; white version. Choose where those files are stored.</p>
+        <div class="form-group">
+          <label>Where should digital copies go?</label>
+          <select id="cfg-digital-mode" onchange="toggleDigitalSettings()">
+            <option value="off">Off - keep everything on this iPad</option>
+            <option value="link">My own storage link (Google Drive or server)</option>
+          </select>
+          <span class="hint">Off is the safest default. Turn this on after pasting your upload link below.</span>
+        </div>
+        <div id="digital-link-group">
+          <div class="form-group">
+            <label>Upload link (Web app URL ending in /exec)</label>
+            <input type="text" id="cfg-gallery-url" placeholder="https://script.google.com/macros/s/.../exec" />
+            <span class="hint">Paste the <b>Web app URL</b> from your deployment - not the Google Drive folder link.</span>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button class="btn-secondary" style="flex: 1;" onclick="testGalleryConnection()">🔌 Test connection</button>
+            <button class="btn-secondary" style="flex: 1;" onclick="copyUploadScript()">📋 Copy upload script</button>
+          </div>
+          <p id="gallery-test-status" class="hint"></p>
+          <details class="admin-help" style="margin-top: 10px;">
+            <summary>How do I get this link? (about 2 minutes)</summary>
+            <ol>
+              <li>Open <b>script.google.com</b> and create a new project.</li>
+              <li>Paste the MemoryTab upload script provided with your app.</li>
+              <li>Click <b>Deploy → New deployment → Web app</b>.</li>
+              <li>Set <b>Execute as: Me</b> and <b>Who has access: Anyone</b>.</li>
+              <li>Authorise it, then copy the <b>Web app URL</b> (it ends in <b>/exec</b>).</li>
+              <li>Paste that URL above, click <b>Test connection</b>, then save.</li>
+            </ol>
+            <p class="hint">The script creates a folder called <b>MemoryTab Photos</b> in your Google Drive and returns the gallery link. Each event gets its own subfolder.</p>
+          </details>
+        </div>
+        <button class="btn-primary" style="width: 100%; margin-top: 10px;" onclick="saveAdminSettings()">💾 Save Digital Copy Settings</button>
+      </div>
+
+      <!-- EVENT STATS -->
+      <div class="admin-card" data-group="stats">
+        <h3>📊 Event Stats</h3>
+        <p id="stat-since" class="hint"></p>
+        <div class="stat-grid">
+          <div class="stat"><b id="stat-sessions">0</b><span>Guest sessions</span></div>
+          <div class="stat"><b id="stat-prints">0</b><span>Prints</span></div>
+          <div class="stat"><b id="stat-qr">0</b><span>Digital copies</span></div>
+          <div class="stat"><b id="stat-retakes">0</b><span>Retakes</span></div>
+          <div class="stat"><b id="stat-avg">0</b><span>Avg copies / guest</span></div>
+          <div class="stat"><b id="stat-failures">0</b><span>Print problems</span></div>
+        </div>
+        <div class="stat stat-wide"><b id="stat-peak">-</b><span>Busiest hour</span></div>
+        <label style="font-size: 13px; color: var(--text-muted); font-weight: 600;">Favourite layouts</label>
+        <div id="stat-layout-bars" class="bar-list"></div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px;">
+          <button class="btn-secondary" style="flex: 1;" onclick="downloadSummaryCsv()">⬇️ Download CSV</button>
+          <button class="btn-secondary" style="flex: 1;" onclick="printSummarySlip()">🧾 Print Summary</button>
+        </div>
+        <button class="btn-danger" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="resetEventStats()">🔄 Start New Event (reset counters)</button>
+      </div>
+
+      <!-- HEADER & FOOTER TEXT CUSTOMIZATION -->
+      <div class="admin-card" data-group="branding">
+        <h3>📝 Header & Footer Text Customization</h3>
+        <div class="form-group">
+          <label>Receipt Header Title</label>
+          <input type="text" id="cfg-receipt-header-title" value="Memory Tab" />
+        </div>
+        <div class="form-group">
+          <label>Receipt Header Subtitle / Date Info</label>
+          <input type="text" id="cfg-receipt-header-sub" value="RECEIPT MEMORY #001" />
+        </div>
+        <div class="form-group">
+          <label>Receipt Footer Custom Text / Notes</label>
+          <textarea id="cfg-receipt-footer-text" rows="3" style="resize: vertical;">Thank you for visiting!\nKeep this memory forever.</textarea>
+        </div>
+        <button class="btn-primary" style="width: 100%; margin-top: 5px;" onclick="saveAdminSettings()">💾 Save Header & Footer</button>
+      </div>
+
+      <!-- TEMPLATE WORDS FOR ALL LAYOUTS -->
+      <div class="admin-card" data-group="branding">
+        <h3>✏️ Template Words (All Print Layouts)</h3>
+        <p class="hint">Every visible word inside the 4R tickets/strips and receipt layouts can be edited below while keeping the exact layout design identical.</p>
+        <div id="cfg-words-container" class="word-groups-stack"></div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+          <button class="btn-secondary" style="flex: 1;" onclick="resetTemplateWords()">↺ Reset All Words</button>
+          <button class="btn-primary" style="flex: 1;" onclick="saveAdminSettings()">💾 Save Template Words</button>
+        </div>
+      </div>
+
+      <!-- LAYOUT VISIBILITY MANAGER -->
+      <div class="admin-card" data-group="display">
+        <h3>🎛️ Layout Visibility Manager</h3>
+        <p class="hint" style="margin-bottom: 12px;">Choose which layouts guests can pick in each print type.</p>
+        <div class="layout-subtabs" role="tablist" aria-label="Layout type">
+          <button type="button" class="layout-subtab active" data-layout-tab="color" onclick="switchLayoutTab('color')">🌈 Coloured (4R)</button>
+          <button type="button" class="layout-subtab" data-layout-tab="bw" onclick="switchLayoutTab('bw')">⚫ Black &amp; White (Receipt)</button>
+        </div>
+        <div id="layout-tab-color" class="layout-tab-panel">
+          <p class="hint">These appear when a guest picks Colour Photo. Layouts A–B and L–S print as two 2 × 6 inch strips side by side on one 4 × 6 sheet — cut down the middle after printing. C–E print as 4 × 6 portrait, and F–K as 4 × 6 landscape.</p>
+          <div id="layout4r-toggle-grid" class="layout-toggle-grid"></div>
+        </div>
+        <div id="layout-tab-bw" class="layout-tab-panel" hidden>
+          <p class="hint">These appear when a guest picks Receipt Strip. Each prints on the thermal roll.</p>
+          <div id="layout-toggle-grid" class="layout-toggle-grid"></div>
+        </div>
+        <div class="form-group">
+          <label>Frame Border Override</label>
+          <select id="cfg-frame-override"></select>
+          <span style="font-size: 11px; color: var(--text-muted);">Only affects Receiptify, Newspaper, Classic Booth and Life in Grid. The other layouts have their own built-in frames.</span>
+        </div>
+        <button class="btn-primary" style="width: 100%;" onclick="saveAdminSettings()">💾 Save Layout Settings</button>
+      </div>
+
+      <!-- AESTHETIC FONT & TYPOGRAPHY SETTINGS -->
+      <div class="admin-card" data-group="branding">
+        <h3>✨ Aesthetic Typography Profiles</h3>
+        <div class="form-group">
+          <label>Header / Title Font Family</label>
+          <select id="cfg-custom-font">
+            <option value="Playfair Display">Playfair Display (High-Contrast Serif)</option>
+            <option value="Cinzel">Cinzel (Luxury Editorial Serif)</option>
+            <option value="Comfortaa">Comfortaa (Modern Rounded Display)</option>
+            <option value="Pacifico">Pacifico (Trendy Script)</option>
+            <option value="Alex Brush">Alex Brush (Cursive Signature)</option>
+            <option value="Montserrat">Montserrat (Clean Sans-Serif)</option>
+            <option value="Space Grotesk">Space Grotesk (Modern Tech)</option>
+            <option value="Courier Prime">Courier Prime (Monospace Receipt)</option>
+            <option value="VT323">VT323 (Retro Terminal)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Header Title Font Size (<span id="lbl-header-size">32</span>px)</label>
+          <input type="range" id="cfg-header-size" min="18" max="54" value="32" oninput="document.getElementById('lbl-header-size').innerText=this.value">
+        </div>
+        <div class="form-group">
+          <label>Footer Text Font Size (<span id="lbl-footer-size">14</span>px)</label>
+          <input type="range" id="cfg-footer-size" min="10" max="30" value="14" oninput="document.getElementById('lbl-footer-size').innerText=this.value">
+        </div>
+        <button class="btn-primary" style="width: 100%; margin-top: 10px;" onclick="saveAdminSettings()">💾 Save Typography Config</button>
+      </div>
+
+      <!-- GENERAL DISPLAY & START SCREEN CUSTOMIZER -->
+      <div class="admin-card" data-group="display">
+        <h3>🎨 Event & Start Screen Customizer</h3>
+        <div class="form-group">
+          <label>Start Screen Layout</label>
+          <select id="cfg-start-layout" onchange="previewStartLayout()">
+            <option value="classic">Classic: photo, title and button</option>
+            <option value="editorial">Editorial: live camera preview and receipt strip</option>
+            <option value="strip">Thermal strip: animated slot and tear, no camera</option>
+          </select>
+          <span class="hint">Editorial shows a live camera preview on the start screen, and it does not use the start background image or video.</span>
+        </div>
+        <div class="form-group">
+          <label>Start Screen Video</label>
+          <input type="file" id="start-video-file" accept="video/mp4,video/quicktime,video/webm" onchange="uploadStartVideo(this)" />
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px;">
+            <span id="start-video-status" class="hint">Using the default background.</span>
+            <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="removeStartVideo()">Remove video</button>
+          </div>
+          <span class="hint">Use a short clip under 40 MB. It plays muted and loops behind the start screen.</span>
+        </div>
+        <div class="form-group">
+          <label>Start Screen Photo / Logo</label>
+          <input type="file" id="cfg-start-photo-input" accept="image/*" onchange="previewStartPhoto(event)" />
+          <button class="btn-secondary" style="padding: 6px; font-size: 11px; margin-top: 4px;" onclick="clearStartPhoto()">Remove Photo</button>
+        </div>
+        <div class="form-group">
+          <label>Start Screen Background - Landscape</label>
+          <input type="file" id="cfg-start-bg-landscape" accept="image/*" onchange="setStartBackground('landscape', event)" />
+          <span style="font-size: 11px; color: var(--text-muted);">iPad (A16) best size: <b>2360 × 1640 px</b>. Used when the iPad is held sideways.</span>
+          <button class="btn-secondary" style="padding: 6px; font-size: 11px; margin-top: 4px;" onclick="clearStartBackground('landscape')">Remove Landscape Background</button>
+        </div>
+        <div class="form-group">
+          <label>Start Screen Background - Portrait</label>
+          <input type="file" id="cfg-start-bg-portrait" accept="image/*" onchange="setStartBackground('portrait', event)" />
+          <span style="font-size: 11px; color: var(--text-muted);">iPad (A16) best size: <b>1640 × 2360 px</b>. Used when the iPad is held upright. If you only upload one, it is used for both.</span>
+          <button class="btn-secondary" style="padding: 6px; font-size: 11px; margin-top: 4px;" onclick="clearStartBackground('portrait')">Remove Portrait Background</button>
+        </div>
+        <div class="form-group">
+          <label>Event Name / Studio Title</label>
+          <input type="text" id="cfg-event-title" value="Memory Tab" />
+        </div>
+        <div class="form-group">
+          <label>Call-to-Action Button Text</label>
+          <input type="text" id="cfg-cta-text" value="TAP HERE TO START" oninput="previewCtaStyle()" />
+        </div>
+        <div class="form-group">
+          <label>Start Button Style</label>
+          <select id="cfg-cta-style" onchange="previewCtaStyle()"></select>
+        </div>
+        <div class="form-group">
+          <label>Start Button Animation</label>
+          <select id="cfg-cta-anim" onchange="previewCtaStyle()"></select>
+        </div>
+        <div class="form-group">
+          <label>Start Button Font</label>
+          <select id="cfg-cta-font" onchange="previewCtaStyle()"></select>
+        </div>
+        <div class="form-group">
+          <label>Start Button Color</label>
+          <div id="cta-swatches" class="swatch-row"></div>
+          <div style="display: flex; align-items: center; gap: 10px; margin-top: 8px;">
+            <input type="color" id="cfg-cta-color-picker" value="#e8341c" oninput="setCtaColor(this.value)" style="width: 54px; height: 38px; padding: 2px;" />
+            <span style="font-size: 11px; color: var(--text-muted);">Pick any color, or tap the "A" circle to follow the theme color.</span>
+          </div>
+        </div>
+        <div class="cta-preview-box">
+          <div id="cta-preview" class="cta-btn cta-doodle cta-anim-pulse">TAP HERE TO START</div>
+        </div>
+        <div class="form-group">
+          <label>Background Theme Preset</label>
+          <select id="cfg-theme-preset" onchange="previewCtaStyle()"></select>
+        </div>
+        <div class="form-group">
+          <label>Guest language</label>
+          <select id="cfg-ui-language">
+            <option value="en">English</option>
+            <option value="fil">Filipino</option>
+          </select>
+          <p class="hint">Changes the on-screen instructions only. Your event title and custom wording stay as you typed them.</p>
+        </div>
+        <div class="form-group">
+          <label>Return to start after inactivity (seconds, 0 = off)</label>
+          <input type="number" id="cfg-idle-reset" min="0" max="3600" value="60" />
+          <p class="hint">If a guest walks away, the booth clears their photos and returns to the start screen. 60–90 seconds works well at events.</p>
+        </div>
+        <div class="form-group">
+          <label>Admin Password</label>
+          <input type="password" id="cfg-admin-pass" value="admin" />
+          <p class="hint">Settings are opened by holding the header text for 2 seconds. Change this from “admin”.</p>
+        </div>
+        <button class="btn-primary" style="width: 100%; margin-top: 5px;" onclick="saveAdminSettings()">💾 Save & Apply Theme</button>
+      </div>
+
+      <!-- CUSTOM ARTWORK & BACKGROUND STUDIO FOR 4R LAYOUTS -->
+      <div class="admin-card design-studio-card" data-group="designs">
+        <div class="design-studio-header">
+          <div>
+            <h3>🖼️ 4R Background &amp; Design Studio</h3>
+            <p class="hint" style="margin-bottom:0;">Pick a built-in theme below or upload your own Canva PNG/JPG. Switch between <b>Behind Photos</b> (backdrop) and <b>PNG Overlay on Top</b> for transparent frames.</p>
+          </div>
+          <button type="button" class="btn-secondary" style="white-space:nowrap; flex-shrink:0;" onclick="clearAllLayoutDesigns()">Reset All Designs</button>
+        </div>
+
+        <div class="design-filter-tabs" id="design-filter-tabs" role="tablist" aria-label="Filter 4R layouts by size">
+          <button type="button" class="design-ftab active" data-filter="all" onclick="setDesignFilterTab('all')">All Templates</button>
+          <button type="button" class="design-ftab" data-filter="2x6" onclick="setDesignFilterTab('2x6')">2×6 Strip (×2)</button>
+          <button type="button" class="design-ftab" data-filter="4x6" onclick="setDesignFilterTab('4x6')">4×6 Portrait</button>
+          <button type="button" class="design-ftab" data-filter="4x6l" onclick="setDesignFilterTab('4x6l')">4×6 Landscape</button>
+          <button type="button" class="design-ftab" data-filter="custom" onclick="setDesignFilterTab('custom')">Custom</button>
+        </div>
+
+        <div class="design-studio-split">
+          <div class="design-gallery-pane">
+            <div id="design-upload-grid" class="design-grid"></div>
+          </div>
+
+          <aside class="design-inspector" id="design-inspector">
+            <div class="design-inspector-head">
+              <div>
+                <div class="design-insp-title" id="design-insp-title">D · Classic Single</div>
+                <div class="design-insp-meta" id="design-insp-meta">4×6 Portrait · 1200 × 1800 px</div>
+              </div>
+              <button type="button" class="btn-secondary" style="padding:6px 10px; font-size:12px;" onclick="downloadCanvaBlank(selectedDesignId)">Canva Blank</button>
+            </div>
+
+            <div class="design-insp-preview-wrap">
+              <canvas id="design-inspector-canvas"></canvas>
+            </div>
+
+            <div class="form-group" style="margin-bottom:12px;">
+              <label>Built-in Theme Preset</label>
+              <div class="design-preset-grid" id="design-preset-grid"></div>
+              <div class="design-color-row" id="design-color-row" hidden>
+                <label for="design-custom-color" style="margin:0;">Custom Color:</label>
+                <input type="color" id="design-custom-color" value="#f5ebe0" oninput="setDesignCustomColor(this.value)" />
+                <span class="hint" id="design-color-hex" style="margin:0;">#f5ebe0</span>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:12px;">
+              <label>Custom Image Layering</label>
+              <div class="design-layer-bar" id="design-layer-bar" role="group" aria-label="Custom image layer">
+                <button type="button" class="design-layer-btn active" data-layer="backdrop" onclick="setDesignLayerMode('backdrop')">Behind Photos</button>
+                <button type="button" class="design-layer-btn" data-layer="overlay" onclick="setDesignLayerMode('overlay')">PNG Overlay on Top</button>
+              </div>
+              <span class="hint" id="design-layer-hint">Artwork sits behind photo boxes. Switch to PNG Overlay for transparent Canva frames.</span>
+            </div>
+
+            <div class="form-group" style="margin-bottom:12px;">
+              <label>Custom Canva PNG / JPG</label>
+              <input type="file" id="design-inspector-file" accept="image/*" hidden onchange="handleInspectorFileUpload(event)" />
+              <div class="design-upload-drop" id="design-upload-drop">
+                <button type="button" class="btn-secondary" style="flex:1;" onclick="triggerDesignUpload()">📁 Upload PNG / JPG</button>
+                <button type="button" class="btn-secondary" id="design-clear-img-btn" onclick="clearLayoutDesignImage(selectedDesignId)">Remove Image</button>
+              </div>
+            </div>
+
+            <div class="design-insp-actions">
+              <button type="button" class="btn-primary" id="design-batch-btn" onclick="applyDesignToMatchingSize()">Apply to All Matching Sizes</button>
+              <button type="button" class="btn-secondary" onclick="clearLayoutDesign(selectedDesignId)">Reset This Layout</button>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE CUSTOM LAYOUT BUILDER -->
+      <div class="admin-card builder-card" data-group="builder">
+        <div class="builder-header-row">
+          <div>
+            <h3>✨ Custom Layout Builder</h3>
+            <p class="hint">Create your own 4×6, 2×6, or 80mm thermal receipt layouts: drag and resize photo slots, customize fonts and text, and decorate with stickers.</p>
+          </div>
+          <div class="builder-header-actions">
+            <button type="button" class="btn-secondary" onclick="builderNewLayout('4x6')">+ New 4×6</button>
+            <button type="button" class="btn-secondary" onclick="builderNewLayout('2x6')">+ New 2×6 ×2 Strip</button>
+            <button type="button" class="btn-secondary" onclick="builderNewLayout('4x6l')">+ New Landscape</button>
+            <button type="button" class="btn-secondary" onclick="builderNewLayout('receipt')">🧾 + New Receipt Strip</button>
+          </div>
+        </div>
+
+        <div class="builder-saved-bar">
+          <span class="builder-saved-label">Your Custom Layouts:</span>
+          <div id="builder-saved-list" class="builder-saved-list"></div>
+        </div>
+
+        <div class="builder-meta-grid">
+          <div class="form-group">
+            <label>Layout Name</label>
+            <input type="text" id="builder-name" maxlength="32" placeholder="e.g. Garden Wedding 3-Pose" oninput="builderUpdateMeta()" />
+          </div>
+          <div class="form-group">
+            <label>Badge Code</label>
+            <input type="text" id="builder-code" maxlength="6" placeholder="C1" oninput="builderUpdateMeta()" />
+          </div>
+          <div class="form-group">
+            <label>Sheet Format</label>
+            <button type="button" class="btn-secondary" id="builder-undo-btn" onclick="builderUndo()" title="Undo (Ctrl+Z)">↶ Undo</button>
+            <button type="button" class="btn-secondary" id="builder-redo-btn" onclick="builderRedo()" title="Redo (Ctrl+Y)">↷ Redo</button>
+            <span id="builder-status" class="hint" style="margin-left: 8px;"></span>
+            <label class="builder-snap-toggle" title="Show the layout at its printed size"><input type="checkbox" id="builder-true-size" onchange="builderTrueSize = this.checked; renderBuilderCanvas()" /> True size</label>
+            <select id="builder-size" onchange="builderChangeSize(this.value)">
+              <option value="4x6">4×6 Portrait (1200 × 1800)</option>
+              <option value="4x6l">4×6 Landscape (1800 × 1200)</option>
+              <option value="2x6">2×6 ×2 Double Strip (1200 × 1800)</option>
+              <option value="receipt">🧾 Receipt Strip (576 × 1100 · Thermal)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Paper Color</label>
+            <div class="builder-bg-controls">
+              <input type="color" id="builder-bg-color" value="#fffdf6" oninput="builderUpdateMeta()" />
+              <label class="btn-secondary builder-upload-btn" title="Upload background image">
+                🖼️ BG Image
+                <input type="file" id="builder-bg-file" accept="image/*" hidden onchange="builderUploadBg(event)" />
+              </label>
+              <button type="button" class="btn-secondary" id="builder-bg-clear" onclick="builderClearBg()" hidden>✕</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="builder-toolbar">
+          <button type="button" class="btn-secondary" onclick="builderAddSlot()">📷 + Photo Slot</button>
+          <button type="button" class="btn-secondary" onclick="builderAddText()">✏️ + Text</button>
+          <button type="button" class="btn-secondary" id="builder-sticker-toggle" onclick="builderToggleStickers()">⭐ + Stickers</button>
+          <label class="builder-snap-toggle"><input type="checkbox" id="builder-snap" checked /> Snap guides</label>
+          <label class="builder-snap-toggle" id="builder-paper-wrap" hidden>Paper: <select id="builder-paper-width" onchange="builderChangePaperWidth(this.value)"><option value="576">80 mm</option><option value="384">58 mm</option></select></label>
+            <button type="button" class="btn-secondary" id="builder-print-test-btn" hidden style="padding: 6px 10px; font-size: 12px;" onclick="builderPrintTest()">🧪 Print test</button>
+          <label class="builder-snap-toggle" id="builder-thermal-wrap" hidden><input type="checkbox" id="builder-thermal-preview" onchange="renderBuilderCanvas()" /> 1-bit Thermal preview</label>
+          <div class="builder-toolbar-spacer"></div>
+          <button type="button" class="btn-secondary" id="builder-duplicate-layout-btn" onclick="builderDuplicateLayout()" hidden>⧉ Save Copy</button>
+          <button type="button" class="btn-danger" id="builder-delete-layout-btn" onclick="builderDeleteLayout()" hidden>🗑️ Delete</button>
+          <button type="button" class="btn-primary" onclick="builderSaveLayout()">💾 Save Layout</button>
+        </div>
+
+        <div id="builder-sticker-tray" class="builder-sticker-tray" hidden>
+          <div class="builder-sticker-tray-head">
+            <span>Tap a sticker to place it on the layout</span>
+            <label class="btn-secondary builder-upload-btn">
+              📤 Upload PNG Sticker
+              <input type="file" id="builder-sticker-upload" accept="image/*" hidden onchange="builderUploadSticker(event)" />
+            </label>
+          </div>
+          <div id="builder-sticker-grid" class="builder-sticker-grid"></div>
+        </div>
+
+        <div class="builder-workspace">
+          <div class="builder-stage-column">
+            <div id="builder-stage-wrap" class="builder-stage-wrap">
+              <div id="builder-canvas-box" class="builder-canvas-box">
+                <canvas id="builder-canvas" width="1200" height="1800"></canvas>
+                <div id="builder-overlay" class="builder-overlay"></div>
+              </div>
+            </div>
+            <p class="hint" style="text-align: center; margin-top: 8px;">Drag elements to move · Drag corners/edges to resize · Tap an item to customize it</p>
+          </div>
+
+          <div class="builder-side-column">
+            <div id="builder-inspector" class="builder-inspector">
+              <div class="builder-empty-inspector">
+                <b>No element selected</b>
+                <p>Tap a photo slot, text box, or sticker on the canvas — or add a new one above.</p>
+              </div>
+            </div>
+
+            <div class="builder-layers-box">
+              <div class="builder-layers-title">Layers (front to back)</div>
+              <div id="builder-layers" class="builder-layers"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BACKUP & STORAGE -->
+      <div class="admin-card" data-group="display">
+        <h3>💾 Backup &amp; Storage</h3>
+        <p class="hint">Save every setting, custom layout and uploaded image into one backup file. Use it to move the booth to a new iPad or to recover after deleting the app.</p>
+        <p id="storage-status" class="hint"></p>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn-secondary" style="flex: 1;" onclick="exportSettings()">⬇️ Export backup</button>
+          <button class="btn-secondary" style="flex: 1;" onclick="document.getElementById('import-settings-file').click()">⬆️ Import backup</button>
+        </div>
+        <input type="file" id="import-settings-file" accept="application/json,.json" hidden onchange="importSettings(event)" />
+        <p class="hint" style="margin-top: 10px;">Backups include photos and layout artwork, so the file can be large. Keep a copy on iCloud Drive or email it to yourself after every new design.</p>
+      </div>
+
+      <!-- SETUP WIZARD + WHITE-LABEL BRAND -->
+      <div class="admin-card" data-group="setup">
+        <h3>🚀 Booth Setup &amp; Brand</h3>
+        <p class="hint">Set the name this booth presents as. The setup wizard walks you through branding, the admin password, printing and digital copies — useful on a fresh iPad or when you resell the unit.</p>
+        <div class="form-group">
+          <label>Studio / business name</label>
+          <input type="text" id="cfg-studio-name" maxlength="40" placeholder="e.g. Memories by Ana" />
+          <span class="hint">White-label credit shown in Admin and as a small line on the start and QR screens. Leave blank to use the event title.</span>
+        </div>
+        <div class="form-group">
+          <label>Setup status</label>
+          <p id="setup-status" class="hint"></p>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn-secondary" style="flex: 1;" onclick="openSetupWizard(false)">🚀 Run setup wizard</button>
+          <button class="btn-primary" style="flex: 1;" onclick="saveAdminSettings()">💾 Save Studio Name</button>
+        </div>
+      </div>
+
+      <!-- PAYMENTS & VOUCHERS CONSOLE -->
+      <div class="admin-card pay-admin-wide" data-group="payments" id="pay-admin-auth-box" hidden>
+        <h3>🔐 Unlock Server Payment Settings</h3>
+        <p class="hint">Enter your server payment password to manage pricing, bank/GCash QR settings, and vouchers (factory default is <code>admin</code>).</p>
+        <div class="pay-inline-row">
+          <input type="password" id="pay-admin-sync-pass" placeholder="Payment admin password (default: admin)" onkeydown="if(event.key==='Enter')unlockPayAdminManually()" />
+          <button type="button" class="btn-primary" onclick="unlockPayAdminManually()">Unlock Payments</button>
+          <button type="button" class="btn-secondary" onclick="unlockPayAdminWithDefault()">Use Default "admin"</button>
+        </div>
+        <p id="pay-admin-sync-err" class="modal-error" style="text-align:left;"></p>
+      </div>
+
+      <div class="pay-admin-unlocked-wrap" id="pay-admin-unlocked" data-group="payments">
+        <p id="pay-admin-local-warning" class="hint" style="margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--border, #d8d8d8); border-radius: 10px;">
+          Local mode: payment settings and vouchers are saved on this device. Locally created vouchers can be redeemed on this device only. Online QR verification, cross-device voucher sharing, staff PIN synchronization, and transaction history require a payment server.
+        </p>
+        <!-- CARD 1: GATE TOGGLE & DUAL PRICING -->
+        <div class="admin-card" data-group="payments">
+          <h3>💳 Payment Gate &amp; Print Pricing</h3>
+          <p class="hint">Turn on to require QRPh payment or a voucher code after layout selection and before the camera opens. Turn off for free/pre-paid events.</p>
+          <label class="check-row">
+            <input type="checkbox" id="cfg-pay-enabled" /> Require payment or voucher before taking photos
+          </label>
+          <div class="pay-price-grid">
+            <div class="form-group">
+              <label>4R Colour Photo Price (₱ PHP)</label>
+              <input type="number" id="cfg-pay-price-4r" min="0" max="100000" step="1" value="150" />
+            </div>
+            <div class="form-group">
+              <label>Receipt Strip Price (₱ PHP)</label>
+              <input type="number" id="cfg-pay-price-receipt" min="0" max="100000" step="1" value="80" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Accepted Guest Payment Methods</label>
+            <label class="check-row"><input type="checkbox" id="cfg-pay-qrph-enabled" checked /> QRPh (GCash, Maya, SeaBank, BPI, UnionBank, etc.)</label>
+            <label class="check-row"><input type="checkbox" id="cfg-pay-voucher-enabled" checked /> Single-Use &amp; Reusable Voucher Codes</label>
+            <label class="check-row"><input type="checkbox" id="cfg-pay-cash-enabled" onchange="setCashPayments(this.checked)" /> Cash at the counter (guests scan the Cash QR)</label>
+            <div class="cash-qr-box">
+              <p class="hint">Reusable Cash QR: no expiry and no use limit. Guests who paid cash scan it on the payment screen.</p>
+              <div id="cash-qr-preview" class="cash-qr-preview"></div>
+              <p id="cash-qr-code" class="cash-qr-code"></p>
+              <div class="cash-qr-actions">
+                <button type="button" class="btn-primary cash-qr-create" onclick="createCashQr()">Create Cash QR</button>
+                <button type="button" class="btn-secondary cash-qr-needs-code" onclick="saveCashQr()">Save QR</button>
+                <button type="button" class="btn-secondary cash-qr-needs-code" onclick="printCashQr()">Print QR</button>
+                <button type="button" class="btn-secondary" onclick="openStaffPinModal()">Reprint last print</button>
+              </div>
+              <p id="cash-qr-error" class="modal-error"></p>
+            </div>
+          </div>
+          <button type="button" class="btn-primary" style="width: 100%;" onclick="savePaymentAdminSettings()">💾 Save Gate &amp; Pricing</button>
+        </div>
+
+        <!-- CARD 2: RECEIVING GCASH / BANK ACCOUNT & QRPH SETUP -->
+        <div class="admin-card" data-group="payments">
+          <h3>🏦 Your GCash / Bank Account &amp; QRPh</h3>
+          <p class="hint">Editable per booth owner or buyer. Upload your own GCash, Maya, or bank QRPh image for direct transfers, or link your payout account to PayMongo / Xendit on the server for hands-free auto-verification.</p>
+          <div class="form-group">
+            <label>QRPh Verification Mode</label>
+            <select id="cfg-pay-gateway">
+              <option value="auto">Auto (Phone Auto-Verify ₱0 Fee, or Gateway API if set)</option>
+              <option value="notify">Direct GCash / Bank QR + Phone Auto-Verify (₱0 Fee)</option>
+              <option value="static">Direct GCash / Bank QR + Staff PIN Only (₱0 Fee)</option>
+              <option value="paymongo">PayMongo QRPh (Gateway API)</option>
+              <option value="xendit">Xendit QRPh (Gateway API)</option>
+            </select>
+            <span id="pay-gateway-status-badge" class="hint">Checking server payment gateway status…</span>
+          </div>
+
+          <div class="pay-price-grid">
+            <div class="form-group">
+              <label>Receiving Wallet / Bank</label>
+              <select id="cfg-pay-provider">
+                <option value="GCash">GCash</option>
+                <option value="Maya">Maya</option>
+                <option value="GoTyme Bank">GoTyme Bank</option>
+                <option value="SeaBank">SeaBank</option>
+                <option value="BPI">BPI</option>
+                <option value="BDO">BDO</option>
+                <option value="UnionBank">UnionBank</option>
+                <option value="LandBank">LandBank</option>
+                <option value="RCBC">RCBC</option>
+                <option value="Metrobank">Metrobank</option>
+                <option value="Other QRPh Bank">Other QRPh Bank</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Account / Mobile Number</label>
+              <input type="text" id="cfg-pay-acc-number" maxlength="40" placeholder="e.g. 0917 123 4567" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Account Holder / Business Name (shown on Pay screen)</label>
+            <input type="text" id="cfg-pay-acc-name" maxlength="80" placeholder="e.g. Maria Santos / Happy Snap Studio" />
+          </div>
+
+          <div class="form-group">
+            <label>Guest Payment Instructions</label>
+            <input type="text" id="cfg-pay-note" maxlength="180" placeholder="Scan with GCash, Maya, or any QRPh bank app to pay." />
+          </div>
+
+          <div class="form-group">
+            <label>Your GCash / Bank QRPh Image (PNG / JPG)</label>
+            <div class="brand-logo-row">
+              <div class="pay-qr-thumb-box">
+                <img id="pay-static-qr-preview" alt="Uploaded merchant QRPh code" hidden />
+                <span id="pay-static-qr-empty" class="brand-logo-empty">No QR</span>
+              </div>
+              <div class="brand-logo-actions">
+                <input type="file" id="cfg-pay-static-qr-input" accept="image/*" onchange="handleStaticQrUpload(event)" />
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="clearStaticQrImage()">Remove QR</button>
+                  <span class="hint" style="margin:0;">Save QR from your GCash/bank app and upload here.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ₱0-FEE PHONE NOTIFICATION AUTO-VERIFY SETUP -->
+          <div id="pay-notify-setup-box" class="pay-notify-box">
+            <div class="pay-notify-head">
+              <strong>📱 ₱0-Fee Phone Auto-Verify (No Gateway Needed)</strong>
+              <span class="pay-free-tag">0% Fee</span>
+            </div>
+            <p class="hint" style="margin:0;">Connect your Android phone (MacroDroid / Tasker) so incoming GCash, Maya, SeaBank, or GoTyme notifications automatically unlock the camera.</p>
+
+            <div class="form-group" style="margin-bottom:6px;">
+              <label>Webhook URL</label>
+              <div class="pay-copy-row">
+                <input type="text" id="pay-notify-webhook-url" readonly />
+                <button type="button" class="btn-secondary" onclick="copyNotifyField('pay-notify-webhook-url', 'Webhook URL')">Copy</button>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:6px;">
+              <label>Webhook Secret Key (Header: <code>x-webhook-secret</code>)</label>
+              <div class="pay-copy-row">
+                <input type="password" id="pay-notify-secret" readonly />
+                <button type="button" id="pay-notify-toggle-btn" class="btn-secondary" onclick="toggleNotifySecretVisibility()">Show</button>
+                <button type="button" class="btn-secondary" onclick="copyNotifyField('pay-notify-secret', 'Webhook Secret')">Copy</button>
+                <button type="button" class="btn-secondary" onclick="rotateNotifySecretAdmin()" title="Generate a new secret key for a buyer">↻ New</button>
+              </div>
+            </div>
+
+            <div class="pay-notify-status-row">
+              <span id="pay-notify-last-alert" class="hint" style="margin:0;">No notification alerts received yet.</span>
+              <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:12px;" onclick="testNotifyWebhookAdmin()">⚡ Test Alert</button>
+            </div>
+
+            <details class="admin-help" style="margin-top:6px;">
+              <summary>How to set up auto-verify on your Android phone (2 minutes, free)</summary>
+              <ol>
+                <li>Install <b>MacroDroid</b> on the Android phone that receives your GCash / Maya / Bank notifications.</li>
+                <li>Create a Macro → <b>Trigger:</b> Device Events → <b>Notification Received</b> → pick <b>GCash, Maya, SeaBank, GoTyme, or BPI</b>.</li>
+                <li><b>Action:</b> Web Interactions → <b>HTTP Request</b> → Method: <b>POST</b> → paste the <b>Webhook URL</b> above.</li>
+                <li>Add Header: Name <code>x-webhook-secret</code>, Value = your <b>Webhook Secret Key</b>.</li>
+                <li>Content Type: <code>application/json</code> · Body: <code>{"text":"[not_title] [notification]"}</code>.</li>
+              </ol>
+              <p class="hint" style="margin:4px 0 0;">Tip: Use your public cloud URL (not localhost) so your phone can send alerts over Wi-Fi or mobile data. Keep your Staff PIN ready as an instant backup.</p>
+              <p class="hint" style="margin:4px 0 0;"><b>Using an iPad (e.g. iPad A16) as the booth?</b> The photobooth &amp; checkout work on iPad Safari/App. Run MacroDroid on any Android phone logged into your GCash/bank—Apple iOS blocks background reading of GCash/bank push notifications.</p>
+            </details>
+          </div>
+
+          <!-- CAMERA RECEIPT VERIFICATION (AI VISION + OFFLINE OCR) -->
+          <div class="pay-notify-box" style="margin-top:10px;">
+            <div class="pay-notify-head">
+              <strong>📷 Guest Camera Receipt Verification</strong>
+              <span class="pay-free-tag">iPad &amp; Android Ready</span>
+            </div>
+            <p class="hint" style="margin:0;">Lets the guest hold their GCash, Maya, or bank receipt in front of the booth camera to unlock automatically—checks exact amount, date, recipient, and blocks duplicate Ref. No. reuse.</p>
+            <label class="admin-check" style="margin-top:4px;">
+              <input type="checkbox" id="cfg-pay-cam-verify" checked />
+              <span>Show “Show Receipt on Camera” button on Pay screen</span>
+            </label>
+            <div class="form-group" style="margin:4px 0 0;">
+              <label>Camera Scanner Engine</label>
+              <select id="cfg-pay-cam-mode">
+                <option value="both">AI Vision first + Offline OCR backup (Recommended)</option>
+                <option value="ai">AI Vision Only (Fastest, requires internet)</option>
+                <option value="ocr">Offline OCR Only (₱0, works without AI/internet)</option>
+              </select>
+              <span id="pay-cam-engine-badge" class="hint">Checking AI Vision &amp; Offline OCR availability…</span>
+            </div>
+          </div>
+
+          <div class="pay-staff-pin-box">
+            <label>Staff Override PIN (4–8 digits, backup manual unlock)</label>
+            <p id="pay-staff-pin-warning" class="admin-pass-warning" hidden>⚠️ Staff PIN is still the default “1234”. Set a private PIN before an event.</p>
+            <div class="pay-inline-row">
+              <input type="password" id="cfg-pay-staff-pin" inputmode="numeric" maxlength="8" placeholder="New 4–8 digit PIN" />
+              <button type="button" class="btn-secondary" onclick="updateStaffPinAdmin()">Update PIN</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn-primary" style="width: 100%; margin-top: 10px;" onclick="savePaymentAdminSettings()">💾 Save Receiving Account &amp; QR Settings</button>
+        </div>
+
+        <!-- CARD 3: VOUCHER CODE MANAGER -->
+        <div class="admin-card pay-admin-wide" data-group="payments">
+          <h3>🎟️ Voucher Codes (Single-Use &amp; Reusable)</h3>
+          <p class="hint">Single-use codes automatically lock after 1 guest redeems them. All new voucher codes use numbers only for easy iPad entry. Reusable promo codes can unlock unlimited sessions or up to a custom limit.</p>
+
+          <div class="vch-creators-grid">
+            <div class="vch-creator-box">
+              <h4>Generate Single-Use Codes</h4>
+              <div class="pay-price-grid">
+                <div class="form-group">
+                  <label>Voucher format</label>
+                  <input type="text" value="6-digit numeric codes" readonly />
+                </div>
+                <div class="form-group">
+                  <label>Quantity (1–100)</label>
+                  <input type="number" id="vch-single-count" min="1" max="100" value="10" />
+                </div>
+              </div>
+              <div class="pay-price-grid">
+                <div class="form-group">
+                  <label>Ticket Label (optional)</label>
+                  <input type="text" id="vch-single-label" maxlength="60" placeholder="e.g. Paid Booth Stub" />
+                </div>
+                <div class="form-group">
+                  <label>Custom Code (if Qty = 1)</label>
+                  <input type="text" id="vch-single-custom" maxlength="6" minlength="6" inputmode="numeric" pattern="[0-9]{6}" autocomplete="off" placeholder="Enter exactly 6 digits" />
+                </div>
+              </div>
+              <button type="button" class="btn-primary" style="width:100%;" onclick="createSingleVoucherBatch()">+ Generate Single-Use</button>
+            </div>
+
+            <div class="vch-creator-box">
+              <h4>Create Reusable Promo / VIP Code</h4>
+              <div class="pay-price-grid">
+                <div class="form-group">
+                  <label>Promo Code</label>
+                  <input type="text" id="vch-reuse-code" maxlength="6" minlength="6" inputmode="numeric" pattern="[0-9]{6}" autocomplete="off" placeholder="Enter exactly 6 digits" />
+                </div>
+                <div class="form-group">
+                  <label>Max Uses (0 = unlimited)</label>
+                  <input type="number" id="vch-reuse-max" min="0" max="100000" value="0" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Promo Label (optional)</label>
+                <input type="text" id="vch-reuse-label" maxlength="60" placeholder="e.g. Bride &amp; Groom Entourage" />
+              </div>
+              <button type="button" class="btn-primary" style="width:100%;" onclick="createReusableVoucher()">+ Create Reusable Code</button>
+            </div>
+          </div>
+
+          <div class="vch-toolbar">
+            <div class="vch-filter-group">
+              <button type="button" class="vch-filter-btn active" data-vfilter="all" onclick="setVoucherFilter('all')">All</button>
+              <button type="button" class="vch-filter-btn" data-vfilter="single" onclick="setVoucherFilter('single')">Single-Use</button>
+              <button type="button" class="vch-filter-btn" data-vfilter="reusable" onclick="setVoucherFilter('reusable')">Reusable</button>
+              <button type="button" class="vch-filter-btn" data-vfilter="available" onclick="setVoucherFilter('available')">Available</button>
+              <button type="button" class="vch-filter-btn" data-vfilter="redeemed" onclick="setVoucherFilter('redeemed')">Redeemed/Paused</button>
+            </div>
+            <div class="vch-toolbar-right">
+              <span id="voucher-count-label" class="hint" style="margin:0;">0 codes</span>
+              <button type="button" class="btn-secondary" style="padding:6px 10px; font-size:12px;" onclick="exportVouchersCsv()">⬇️ CSV</button>
+              <button type="button" class="btn-secondary" style="padding:6px 10px; font-size:12px;" onclick="loadPayAdminTab()">↻ Refresh</button>
+            </div>
+          </div>
+
+          <div class="pay-table-wrap">
+            <table class="pay-table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Type</th>
+                  <th>Uses</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="voucher-list-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- CARD 4: REVENUE & REDEMPTION LEDGER -->
+        <div class="admin-card pay-admin-wide" data-group="payments">
+          <h3>📈 Payment &amp; Redemption Ledger</h3>
+          <div class="stat-grid">
+            <div class="stat"><b id="pay-stat-revenue" class="tabular-num">₱0</b><span>Gross Collected</span></div>
+            <div class="stat"><b id="pay-stat-qrph" class="tabular-num">0</b><span>QRPh Paid</span></div>
+            <div class="stat"><b id="pay-stat-voucher" class="tabular-num">0</b><span>Vouchers Used</span></div>
+            <div class="stat"><b id="pay-stat-staff" class="tabular-num">0</b><span>Staff Approvals</span></div>
+          </div>
+          <p id="pay-stat-split" class="hint" style="margin-top:8px;">4R Colour: 0 sessions · Receipt Strip: 0 sessions</p>
+          <div class="pay-table-wrap">
+            <table class="pay-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Format</th>
+                  <th>Method</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody id="pay-ledger-body"></tbody>
+            </table>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+            <button type="button" class="btn-secondary" style="flex:1;" onclick="exportPayLedgerCsv()">⬇️ Export Ledger CSV</button>
+            <button type="button" class="btn-danger" style="flex:1;" onclick="resetPayLedger()">🗑️ Reset Ledger</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div id="print-image-target"></div>
+
+  <!-- Admin sign-in dialog (replaces the browser prompt) -->
+  <div id="admin-login" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="admin-login-title">
+    <div class="modal-card">
+      <h3 id="admin-login-title">Admin access</h3>
+      <p>Enter the admin password to open settings.</p>
+      <input type="password" id="admin-pass-input" placeholder="Password" autocomplete="current-password"
+             onkeydown="if(event.key==='Enter')submitAdminLogin()" />
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeAdminLogin()">Cancel</button>
+        <button class="btn-primary" onclick="submitAdminLogin()">Open settings</button>
+      </div>
+      <p id="admin-pass-error" class="modal-error"></p>
+    </div>
+  </div>
+
+  <!-- Staff Override PIN Dialog (Static QR fallback / attendant unlock) -->
+  <div id="staff-pin-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="staff-pin-title" onclick="if(event.target===this)closeStaffPinModal()">
+    <div class="modal-card">
+      <h3 id="staff-pin-title">Staff Payment Verification</h3>
+      <p>Attendant: confirm the guest’s GCash / QRPh receipt and enter the Staff PIN to unlock the camera.</p>
+      <input type="password" id="staff-pin-input" inputmode="numeric" maxlength="8" placeholder="Staff PIN"
+             onkeydown="if(event.key==='Enter')submitStaffPinUnlock()" />
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" onclick="closeStaffPinModal()">Cancel</button>
+        <button type="button" class="btn-primary" onclick="submitStaffPinUnlock()">Verify &amp; Unlock</button>
+      </div>
+      <div class="staff-reprint">
+        <p class="reprint-info hint">No print yet on this booth since it was started.</p>
+        <button type="button" class="btn-secondary reprint-last-btn" disabled onclick="reprintFromModal('staff-pin-input','staff-pin-error')">🖨️ Reprint last</button>
+      </div>
+      <p id="staff-pin-error" class="modal-error"></p>
+    </div>
+  </div>
+
+  <!-- Voucher QR scanner (guest side) -->
+  <div id="voucher-scan-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="voucher-scan-title" onclick="if(event.target===this)closeVoucherScanner()">
+    <div class="modal-card">
+      <h3 id="voucher-scan-title">Scan voucher QR</h3>
+      <div class="voucher-scan-stage">
+        <video id="voucher-scan-cam" autoplay muted playsinline></video>
+        <canvas id="voucher-scan-canvas" hidden></canvas>
+      </div>
+      <p id="voucher-scan-status" class="hint"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" onclick="closeVoucherScanner()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Guest Camera Receipt Verification Modal (AI Vision + Offline OCR) -->
+  <div id="receipt-cam-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="receipt-cam-title" onclick="if(event.target===this)closeReceiptCameraModal()">
+    <div class="modal-card receipt-cam-card">
+      <div class="receipt-cam-head">
+        <h3 id="receipt-cam-title" data-i18n="pay.scanModalTitle">Show Payment Receipt</h3>
+        <span id="receipt-cam-engine-pill" class="pay-wallet-tags">AI + Offline OCR</span>
+      </div>
+      <p class="receipt-cam-sub" data-i18n="pay.scanModalSub">Hold your GCash, Maya, or bank “Successfully Sent” screen steady inside the frame (make sure Amount and Ref. No. are clear).</p>
+
+      <div class="receipt-cam-stage">
+        <video id="receipt-cam-video" autoplay playsinline muted></video>
+        <div class="receipt-cam-guide" aria-hidden="true">
+          <span class="rc-corner tl"></span><span class="rc-corner tr"></span>
+          <span class="rc-corner bl"></span><span class="rc-corner br"></span>
+          <em id="receipt-cam-guide-label">Align Amount &amp; Ref. No. here</em>
+        </div>
+        <div id="receipt-cam-busy" class="receipt-cam-busy" hidden>
+          <span class="receipt-spinner" aria-hidden="true"></span>
+          <strong id="receipt-cam-busy-text">Verifying receipt…</strong>
+        </div>
+      </div>
+
+      <div id="receipt-cam-status" class="pay-msg" role="status" aria-live="polite"></div>
+
+      <div class="modal-actions receipt-cam-actions">
+        <button type="button" class="btn-secondary" onclick="closeReceiptCameraModal()">Cancel</button>
+        <button type="button" id="receipt-cam-flip-btn" class="btn-secondary" onclick="flipReceiptCamera()">🔄 Flip</button>
+        <button type="button" id="receipt-cam-snap-btn" class="btn-primary" onclick="captureAndVerifyReceipt()">📷 <span data-i18n="pay.verifyNow">Verify Receipt</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- First-run / re-runnable setup wizard -->
+  <div id="setup-wizard" class="modal-backdrop wizard-backdrop" role="dialog" aria-modal="true" aria-labelledby="wizard-title">
+    <div class="wizard-card">
+      <button type="button" class="wizard-close" onclick="skipSetupWizard()" aria-label="Close setup">✕</button>
+      <div class="wizard-head">
+        <div class="wizard-steps" id="wizard-steps"></div>
+        <span class="wizard-count" id="wizard-count"></span>
+      </div>
+      <div id="wizard-body"></div>
+      <p id="wizard-error" class="wizard-error"></p>
+      <div class="wizard-actions">
+        <button type="button" class="btn-secondary" id="wizard-back" onclick="setupWizardBack()">Back</button>
+        <button type="button" class="btn-secondary" id="wizard-skip" onclick="skipSetupWizard()">Skip for now</button>
+        <button type="button" class="btn-primary" id="wizard-next" onclick="setupWizardNext()">Next</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Layout Preview Zoom Modal -->
+  <div id="layout-inspect-modal" class="modal-backdrop layout-inspect-backdrop" role="dialog" aria-modal="true" aria-labelledby="layout-inspect-title" onclick="if(event.target===this)closeLayoutInspect()">
+    <div class="layout-inspect-card">
+      <button type="button" class="wizard-close" onclick="closeLayoutInspect()" aria-label="Close preview">✕</button>
+      <div class="layout-inspect-stage">
+        <img id="layout-inspect-img" alt="Layout preview" />
+      </div>
+      <div class="layout-inspect-foot">
+        <div>
+          <h3 id="layout-inspect-title">Layout</h3>
+          <p id="layout-inspect-meta" class="hint"></p>
+        </div>
+        <div class="layout-inspect-actions">
+          <button type="button" class="btn-secondary" onclick="closeLayoutInspect()">Back</button>
+          <button type="button" class="btn-primary" onclick="closeLayoutInspect();confirmSelectedLayout();">📷 <span data-i18n="layout.useThis">Use This Layout</span> →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Visual Thermal Printing Overlay (photo emerging from printer slot) -->
+  <div id="print-progress-modal" class="modal-backdrop print-progress-backdrop" role="dialog" aria-modal="true" aria-labelledby="print-progress-title">
+    <div class="print-progress-card">
+      <div class="printer-head" aria-hidden="true">
+        <span class="printer-led"></span>
+        <span class="printer-slot"></span>
+        <span class="printer-led"></span>
+      </div>
+      <div class="printer-chute">
+        <div id="print-progress-sheet" class="printer-strip-sheet">
+          <img id="print-progress-strip" alt="Printing strip preview" />
+        </div>
+      </div>
+      <div id="print-progress-title" class="print-progress-title">Printing copy 1 of 1 — 0%</div>
+      <div class="printer-bar-track"><div id="print-progress-fill" class="printer-bar-fill"></div></div>
+      <div id="print-progress-sub" class="print-progress-sub">Sending photo to Vozy G80 via Bluetooth — please wait…</div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Offline OCR Fallback Worker (runs locally if AI Vision is offline/disabled) -->
+  <script defer src="/vendor/tesseract/tesseract.min.js"></script>
+
+  <!-- Modular Scripts -->
+  <script src="js/config.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/templates.js"></script>
+  <script src="js/photo4r.js"></script>
+  <script src="js/layout-builder.js"></script>
+  <script src="js/bluetooth.js"></script>
+  <script src="js/stats.js"></script>
+  <script src="js/gif-encoder.js"></script>
+  <script src="vendor/jsQR.js"></script>
+  <script src="js/payments.js"></script>
+  <script src="js/app.js"></script>
+<script>
+/* Hidden admin access: hold the title (header or the big MEMORY TAB title) for 2 seconds to open the password prompt.
+   The Settings button stays hidden from guests until someone does this. */
+(function () {
+  // A long press must not also count as a tap that starts a guest session.
+  var suppressNextClick = false;
+  document.addEventListener('click', function (e) {
+    if (suppressNextClick) { e.stopPropagation(); e.preventDefault(); suppressNextClick = false; }
+  }, true);
+
+  ['brand-hotspot', 'display-event-title'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var timer = null;
+    el.addEventListener('pointerdown', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        suppressNextClick = true;
+        setTimeout(function () { suppressNextClick = false; }, 600);
+        document.body.classList.add('admin-unlocked');
+        if (typeof toggleAdminPanel === 'function') toggleAdminPanel();
+      }, 2000);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
+      el.addEventListener(ev, function () { clearTimeout(timer); });
+    });
+  });
+})();
+</script>
+  <script src="js/start-video.js"></script>
+  <script src="js/start-editorial.js"></script>
+</body>
+</html>

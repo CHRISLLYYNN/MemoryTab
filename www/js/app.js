@@ -1,0 +1,4552 @@
+let capturedPhotos = [];
+let webcamStream = null;
+let selectedLayout = 'receipt';
+let frameBorderStyle = 'polaroid';
+let isAdminOpen = false;
+let currentDownloadUrl = "";
+let selectedPrintQty = 1;
+let selectedColorMode = 'color';   // customer choice on the 4R print screen: color | bw
+let selected4RStyle = 'auto';      // customer's 4R arrangement choice
+let adminDefaultPrintMode = 'thermal';
+let adminDefault4RStyle = 'auto';
+let lastBuiltPrintMode = null;
+
+let currentStep = 'start';
+let qrReturnTimer = null;
+let photosMirrored = false;
+let uploadPromise = null;
+let cameraHwZoom = 1;      // zoom the camera itself applied (where the browser allows it)
+let adminCamStream = null;
+let sessionPrinted = false;
+let ditherTimer = null;
+let currentSessionId = null;
+let sessionAssetsPromise = null;
+let motionFrames = null;       // one short camera clip per photo slot, used to animate every photo in the layout
+let retakeIndex = null;        // when set, the guest is replacing one photo from the print screen
+let deliveryState = 'ok';      // ok | off | offline | failed - why a QR may be unavailable
+const QR_AUTO_RETURN_SECONDS = 60;
+const GIF_WIDTH = 480;
+const GIF_FRAME_DELAY_MS = 160;
+const MOTION_CLIP_MS = 1600;   // motion captured for EACH photo slot, not just the last one
+const PRINT_LABEL = '🖨️ Print my receipt';
+const CONFIG_KEY = 'encantar_config_v1';
+const BACKUP_VERSION = 1;
+let idleTimer = null;
+// Reasons the idle reset is paused right now (e.g. 'capture', 'print').
+const idleHolds = new Set();
+function holdIdle(reason) { idleHolds.add(reason); clearTimeout(idleTimer); }
+function releaseIdle(reason) { idleHolds.delete(reason); resetIdleTimer(); }
+
+const STEP_SUBTITLES = {
+  start: '',
+  style: 'Choose colour photo or receipt strip',
+  layout: 'Tap a layout to begin',
+  pay: 'Pay via QRPh or enter a voucher code',
+  capture: 'Smile! Press Take Photo when you are ready',
+  print: 'Retake, mirror, or print',
+  qr: 'Scan to save your photos'
+};
+
+const CTA_STYLES = {
+  doodle: 'Doodle Outline',
+  pill: 'Solid Pill',
+  gradient: 'Gradient Glow',
+  sticker: 'Sticker',
+  neon: 'Neon Glow',
+  glass: 'Frosted Glass',
+  script: 'Handwritten Script',
+  minimal: 'Minimal Underline'
+};
+const CTA_ANIMS = { pulse: 'Pulse', bounce: 'Bounce', glow: 'Soft Glow', receipt: 'Receipt Feed', none: 'None' };
+
+// weight / scale keep very wide or very narrow fonts looking balanced
+const CTA_FONTS = {
+  '':        { label: "Style default" },
+  baloo:     { label: "Bubbly (Baloo)",              css: "'Baloo 2', sans-serif",        weight: 800, upper: true,  scale: 1 },
+  fredoka:   { label: "Rounded (Fredoka)",           css: "'Fredoka', sans-serif",        weight: 700, upper: true,  scale: 1 },
+  pacifico:  { label: "Retro Script (Pacifico)",     css: "'Pacifico', cursive",          weight: 400, upper: false, scale: 1.05 },
+  dancing:   { label: "Flowing Script (Dancing)",    css: "'Dancing Script', cursive",    weight: 700, upper: false, scale: 1.25 },
+  alexbrush: { label: "Elegant Script (Alex Brush)", css: "'Alex Brush', cursive",        weight: 400, upper: false, scale: 1.5 },
+  caveat:    { label: "Handwritten (Caveat)",        css: "'Caveat', cursive",            weight: 700, upper: false, scale: 1.35 },
+  playfair:  { label: "Classic Serif (Playfair)",    css: "'Playfair Display', serif",    weight: 900, upper: true,  scale: 0.95 },
+  abril:     { label: "Bold Serif (Abril Fatface)",  css: "'Abril Fatface', serif",       weight: 400, upper: true,  scale: 0.95 },
+  bebas:     { label: "Tall Condensed (Bebas Neue)", css: "'Bebas Neue', sans-serif",     weight: 400, upper: true,  scale: 1.3 },
+  righteous: { label: "Retro Display (Righteous)",   css: "'Righteous', sans-serif",      weight: 400, upper: true,  scale: 1 },
+  grotesk:   { label: "Modern Sans (Space Grotesk)", css: "'Space Grotesk', sans-serif",  weight: 700, upper: true,  scale: 0.9 },
+  courier:   { label: "Typewriter (Courier Prime)",  css: "'Courier Prime', monospace",   weight: 700, upper: true,  scale: 0.85 },
+  pixel:     { label: "Pixel Arcade (Press Start)",  css: "'Press Start 2P', monospace",  weight: 400, upper: true,  scale: 0.5 }
+};
+const CTA_COLORS = [
+  ['#e8341c', 'Red'], ['#ff4f8b', 'Hot pink'], ['#ff8a3d', 'Orange'], ['#ffc400', 'Yellow'],
+  ['#34c759', 'Green'], ['#12b5a6', 'Teal'], ['#2f80ed', 'Blue'], ['#7c4dff', 'Purple'],
+  ['#ff9eb8', 'Pastel pink'], ['#a78bfa', 'Lavender'], ['#111111', 'Black'], ['#ffffff', 'White']
+];
+let adminCtaColor = '';
+
+function hexToRgb(h) {
+  h = h.replace('#', '');
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  const n = parseInt(h, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function rgbToHex(r, g, b) {
+  return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+}
+function mixHex(a, b, t) {
+  const A = hexToRgb(a), B = hexToRgb(b);
+  return rgbToHex(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t);
+}
+// readable text color (dark or white) on top of a given background color
+function inkFor(hex) {
+  const [r, g, b] = hexToRgb(hex);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? '#1a1a1a' : '#ffffff';
+}
+
+const pageStart = document.getElementById('page-start');
+const pageStyle = document.getElementById('page-style');
+const pageLayout = document.getElementById('page-layout');
+const pageCapture = document.getElementById('page-capture');
+const pagePrint = document.getElementById('page-print');
+const pageQr = document.getElementById('page-qr');
+const pageAdmin = document.getElementById('page-admin');
+const video = document.getElementById('webcam');
+const countdownEl = document.getElementById('countdown');
+const flashEl = document.getElementById('flash-effect');
+
+const retakeBtn = document.getElementById('retake-btn');
+const saveDeviceBtn = document.getElementById('save-device-btn');
+const printBtn = document.getElementById('print-btn');
+const displayStartPhoto = document.getElementById('display-start-photo');
+const postPrintQrContainer = document.getElementById('post-print-qr-container');
+const qrcodeDisplayTarget = document.getElementById('qrcode-display-target');
+
+/* =========================================================
+   SAVED SETTINGS (kept on the iPad between reloads)
+   ========================================================= */
+
+// Photos, backgrounds and custom layout artwork are far too large for
+// localStorage on an iPad. Keep the small text settings there and store the
+// big data URLs in IndexedDB, which has a much larger quota.
+const HEAVY_CONFIG_KEYS = [
+  'layoutDesigns4R',
+  'customLayouts4R',
+  'customReceiptLayouts',
+  'customStickerImages4R',
+  'startPhotoData',
+  'startBgLandscape',
+  'startBgPortrait',
+  'printLogoData',
+  'paymentStaticQrData'
+];
+const HEAVY_DB_NAME = 'encantar_assets';
+const HEAVY_STORE_NAME = 'config';
+let heavyDBPromise = null;
+let heavyWriteChain = Promise.resolve(true);
+
+function openHeavyDB() {
+  if (!heavyDBPromise) {
+    heavyDBPromise = new Promise((resolve, reject) => {
+      if (typeof indexedDB === 'undefined') {
+        reject(new Error('IndexedDB is not available'));
+        return;
+      }
+      const req = indexedDB.open(HEAVY_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(HEAVY_STORE_NAME)) {
+          db.createObjectStore(HEAVY_STORE_NAME);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('Could not open asset storage'));
+    });
+  }
+  return heavyDBPromise;
+}
+
+async function writeHeavyConfig(snapshot) {
+  try {
+    const db = await openHeavyDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(HEAVY_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(HEAVY_STORE_NAME);
+      HEAVY_CONFIG_KEYS.forEach(key => store.put(snapshot[key] === undefined ? null : snapshot[key], key));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Could not store images'));
+      tx.onabort = () => reject(tx.error || new Error('Could not store images'));
+    });
+    return true;
+  } catch (e) {
+    console.warn('Could not store large images on this device:', e);
+    return false;
+  }
+}
+
+// Writes are serialised so two quick saves cannot overwrite each other.
+function persistHeavyConfig() {
+  const snapshot = {};
+  HEAVY_CONFIG_KEYS.forEach(key => { snapshot[key] = config[key]; });
+  heavyWriteChain = heavyWriteChain.catch(() => true).then(() => writeHeavyConfig(snapshot));
+  return heavyWriteChain;
+}
+
+async function loadHeavyConfig() {
+  try {
+    const db = await openHeavyDB();
+    const values = await new Promise((resolve, reject) => {
+      const tx = db.transaction(HEAVY_STORE_NAME, 'readonly');
+      const store = tx.objectStore(HEAVY_STORE_NAME);
+      const out = {};
+      const keys = HEAVY_CONFIG_KEYS.slice();
+      let pending = keys.length;
+      if (!pending) { resolve(out); return; }
+      keys.forEach(key => {
+        const req = store.get(key);
+        req.onsuccess = () => {
+          if (req.result !== undefined && req.result !== null) out[key] = req.result;
+          pending--;
+          if (!pending) resolve(out);
+        };
+        req.onerror = () => {
+          pending--;
+          if (!pending) resolve(out);
+        };
+      });
+      tx.onerror = () => reject(tx.error || new Error('Could not read images'));
+    });
+    Object.keys(values).forEach(key => { config[key] = values[key]; });
+  } catch (e) {
+    console.warn('Could not load large images from this device:', e);
+  }
+}
+
+function saveConfig() {
+  let stored = false;
+  try {
+    const light = {};
+    Object.keys(config).forEach(key => {
+      if (!HEAVY_CONFIG_KEYS.includes(key)) light[key] = config[key];
+    });
+    localStorage.setItem(CONFIG_KEY, JSON.stringify(light));
+    stored = true;
+  } catch (e) {
+    console.warn('Could not store settings on this device:', e);
+  }
+  persistHeavyConfig();
+  return stored;
+}
+
+function loadConfig() {
+  try {
+    const raw = localStorage.getItem(CONFIG_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    const layouts = Object.assign({}, config.enabledLayouts, saved.enabledLayouts || {});
+    // drop template ids from older versions (c1–c7) so only current templates stay configurable
+    const templates4r = Object.assign({}, config.enabled4RTemplates);
+    Object.keys(saved.enabled4RTemplates || {}).forEach(id => {
+      if (Object.prototype.hasOwnProperty.call(templates4r, id) || id.startsWith('custom_')) {
+        templates4r[id] = saved.enabled4RTemplates[id];
+      }
+    });
+    const words4r = Object.assign({}, config.template4RWords, saved.template4RWords || {});
+    const LEGACY_WORD_DEFAULTS = {
+      playlist: ["The Photo Booth Playlist", "Memory Tab"],
+      song1: ["Memory Tab", "Memories With You"],
+      artist1: ["The Best Day", "You & Friends"],
+      song2: ["Smile For The Camera", "Good Vibes"],
+      artist2: ["Good Times", "Forever"],
+      movieTitle: ["MOVIE TICKET"],
+      movieAdmit: ["*  ADMIT MORE  *"],
+      pixelBrand: ["PIXEL BOOTH"],
+      newsTitle: ["PHOTO NEWS"],
+      newsHeadline: ["MEMORY OF A LIFETIME"],
+      catchTitle: ["Catch Yours"],
+      catchSub: ["PHOTO BOOTH MEMORIES"]
+    };
+    Object.keys(LEGACY_WORD_DEFAULTS).forEach(k => {
+      if (LEGACY_WORD_DEFAULTS[k].includes(words4r[k])) {
+        words4r[k] = DEFAULT_4R_WORDS[k];
+      }
+    });
+    const designs4r = Object.assign({}, config.layoutDesigns4R, saved.layoutDesigns4R || {});
+    const designMeta4r = Object.assign({}, config.layoutDesignSettings4R, saved.layoutDesignSettings4R || {});
+    Object.assign(config, saved);
+    config.enabledLayouts = layouts;
+    config.enabled4RTemplates = templates4r;
+    config.template4RWords = words4r;
+    config.layoutDesigns4R = designs4r;
+    config.layoutDesignSettings4R = designMeta4r;
+    if (!Array.isArray(config.customLayouts4R)) config.customLayouts4R = [];
+    if (!Array.isArray(config.customReceiptLayouts)) config.customReceiptLayouts = [];
+    // the receipt header used to default to the studio name; move it to the new title
+    if (config.receiptHeaderTitle === 'AESTHETIC STUDIO') config.receiptHeaderTitle = 'Memory Tab';
+    // older installs had a working link but no on/off flag
+    if (saved.digitalCopyEnabled === undefined) config.digitalCopyEnabled = !!config.galleryUrl;
+    // existing booths are already configured: never show the first-run wizard to them
+    if (saved.setupComplete === undefined) config.setupComplete = true;
+  } catch (e) {
+    console.warn('Ignoring unreadable saved settings:', e);
+  }
+}
+
+/* =========================================================
+   ADMIN PANEL
+   ========================================================= */
+
+function toggleAdminPanel() {
+  if (isAdminOpen) { goToStartPage(); return; }
+  const modal = document.getElementById('admin-login');
+  document.getElementById('admin-pass-input').value = '';
+  document.getElementById('admin-pass-error').innerText = '';
+  modal.classList.add('active');
+  setTimeout(() => document.getElementById('admin-pass-input').focus(), 50);
+}
+
+function closeAdminLogin() {
+  document.getElementById('admin-login').classList.remove('active');
+}
+
+function submitAdminLogin() {
+  if (document.getElementById('admin-pass-input').value !== config.adminPass) {
+    document.getElementById('admin-pass-error').innerText = 'Incorrect password. Try again.';
+    return;
+  }
+  closeAdminLogin();
+  hideAllPages();
+  clearQrTimer();
+  syncAdminFields();
+  renderStatsAdmin();
+  updateDitherPreview();
+  refreshAdminPrinterStatus();
+  refreshSelphyStatus();
+  pageAdmin.classList.add('active');
+  document.body.classList.add('admin-open');
+  document.getElementById('admin-btn-label').innerText = "Exit Admin";
+  isAdminOpen = true;
+  currentStep = 'admin';
+  updateStepper('admin');
+  switchAdminTab(document.querySelector('.admin-tab.active')?.dataset.tab || 'printer');
+  switchLayoutTab('color');
+  stopWebcam();
+  if (typeof ensurePayAdminAuth === 'function') {
+    ensurePayAdminAuth(config.adminPass);
+  }
+}
+
+// Small in-app notification instead of a browser alert
+function showToast(message) {
+  const toast = document.getElementById('toast');
+  if (!toast) return;
+  toast.innerText = message;
+  toast.classList.add('active');
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => toast.classList.remove('active'), 4000);
+}
+
+function exitAdmin() { goToStartPage(); }
+
+function hasGuestProgress() {
+  return currentStep !== 'start' && (capturedPhotos.length > 0 || sessionPrinted || uploadPromise);
+}
+
+function confirmLeaveGuest(message) {
+  if (!hasGuestProgress()) return true;
+  return window.confirm(message || 'Leave this session? The current photos will be cleared.');
+}
+
+function guestBack() {
+  if (isAdminOpen) { exitAdmin(); return; }
+  if (currentStep === 'style' || currentStep === 'layout') { goToStartPage(); return; }
+  if (currentStep === 'pay') {
+    if (typeof clearPaymentTimers === 'function') clearPaymentTimers();
+    goToLayoutPage();
+    return;
+  }
+  if (currentStep === 'capture') {
+    if (retakeIndex !== null) { cancelRetake(); return; }
+    if (!confirmLeaveGuest('Go back and choose a different layout? Current photos will be cleared.')) return;
+    goToLayoutPage();
+    return;
+  }
+  if (currentStep === 'print') {
+    if (!confirmLeaveGuest('Go back to retake photos? Current photos will be cleared.')) return;
+    goToCapturePage();
+    return;
+  }
+  if (currentStep === 'qr') { goToStartPage(); return; }
+  goToStartPage();
+}
+
+function resetIdleTimer() {
+  clearTimeout(idleTimer);
+  const secs = Math.max(0, parseInt(config.idleResetSeconds, 10) || 0);
+  if (idleHolds.size) { clearTimeout(idleTimer); return; }
+  if (!secs || isAdminOpen || currentStep === 'start') return;
+  idleTimer = setTimeout(() => {
+    if (isAdminOpen || currentStep === 'start') return;
+    showToast('Session reset after inactivity.');
+    goToStartPage();
+  }, secs * 1000);
+}
+
+['pointerdown','touchstart','keydown','click','mousemove'].forEach(evt => {
+  document.addEventListener(evt, resetIdleTimer, { passive: true });
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) resetIdleTimer(); });
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function exportSettings() {
+  try {
+    await persistHeavyConfig();
+    const heavy = {};
+    for (const key of HEAVY_CONFIG_KEYS) heavy[key] = config[key] || '';
+    const payload = {
+      version: BACKUP_VERSION,
+      exportedAt: new Date().toISOString(),
+      app: 'MemoryTab',
+      config: Object.assign({}, config),
+      heavy,
+      stats: Object.assign({}, stats)
+    };
+    // avoid duplicating heavy in config
+    HEAVY_CONFIG_KEYS.forEach(k => { payload.config[k] = ''; });
+    const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+    downloadBlob(blob, `memorytab-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    showToast('Backup exported.');
+  } catch (e) {
+    console.error(e);
+    alert('Could not export backup: ' + (e.message || e));
+  }
+}
+
+async function importSettings(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  if (!confirm('Import this backup? Current settings and designs on this device will be replaced.')) return;
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    const incoming = data.config || data;
+    if (!incoming || typeof incoming !== 'object') throw new Error('Invalid backup file.');
+    const layouts = Object.assign({}, config.enabledLayouts, incoming.enabledLayouts || {});
+    const templates4r = Object.assign({}, config.enabled4RTemplates);
+    Object.keys(incoming.enabled4RTemplates || {}).forEach(id => {
+      if (Object.prototype.hasOwnProperty.call(templates4r, id) || id.startsWith('custom_')) {
+        templates4r[id] = incoming.enabled4RTemplates[id];
+      }
+    });
+    const words4r = Object.assign({}, DEFAULT_4R_WORDS, (incoming.template4RWords || data.template4RWords || {}));
+    Object.assign(config, incoming);
+    config.enabledLayouts = layouts;
+    config.enabled4RTemplates = templates4r;
+    config.template4RWords = words4r;
+    const heavy = data.heavy || {};
+    HEAVY_CONFIG_KEYS.forEach(k => {
+      if (heavy[k] !== undefined) config[k] = heavy[k];
+      else if (incoming[k]) config[k] = incoming[k];
+    });
+    if (!Array.isArray(config.customLayouts4R)) config.customLayouts4R = [];
+    if (!Array.isArray(config.customReceiptLayouts)) config.customReceiptLayouts = [];
+    if (!config.customStickerImages4R || typeof config.customStickerImages4R !== 'object') config.customStickerImages4R = {};
+    if (data.stats && typeof data.stats === 'object') { stats = Object.assign(defaultStats(), data.stats); saveStats(); }
+    await persistHeavyConfig();
+    saveConfig();
+    preload4RDesigns();
+    if (typeof preloadCustomStickers === 'function') preloadCustomStickers();
+    buildAdminLayoutToggles();
+    applyAdminSettings();
+    syncAdminFields();
+    renderStatsAdmin();
+    buildLayoutTiles();
+    if (typeof builderDraft !== 'undefined') { builderDraft = null; }
+    if (typeof initLayoutBuilder === 'function' && isAdminOpen) initLayoutBuilder();
+    if (typeof applyLanguage === 'function') applyLanguage();
+    showToast('Backup imported.');
+  } catch (e) {
+    console.error(e);
+    alert('Could not import backup: ' + (e.message || e));
+  }
+}
+
+// Applies style, animation, font and color to a start-button element (real button or admin preview)
+function styleCtaElement(el, text, o) {
+  const style = CTA_STYLES[o.style] ? o.style : 'doodle';
+  const anim = CTA_ANIMS[o.anim] ? o.anim : 'pulse';
+  const t = o.theme || THEMES.doodle;
+  const custom = /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '';
+  const main = custom || t.accent;
+
+  el.style.setProperty('--cta-main', main);
+  el.style.setProperty('--cta-alt', custom ? mixHex(custom, '#ffffff', 0.35) : t.alt);
+  el.style.setProperty('--cta-ink', custom ? inkFor(custom) : (t.onAccent || '#000000'));
+  el.style.setProperty('--cta-dark', mixHex(main, '#000000', 0.55));
+  el.style.setProperty('--cta-textc', custom || t.text);
+  if (custom) {
+    el.style.setProperty('--cta-custom', custom);
+    el.style.setProperty('--cta-custom-ink', inkFor(custom));
+  } else {
+    el.style.removeProperty('--cta-custom');
+    el.style.removeProperty('--cta-custom-ink');
+  }
+
+  const f = CTA_FONTS[o.font];
+  if (f && f.css) {
+    el.style.fontFamily = f.css;
+    el.style.fontWeight = f.weight;
+    el.style.textTransform = f.upper ? 'uppercase' : 'none';
+    el.style.setProperty('--cta-scale', f.scale);
+  } else {
+    el.style.fontFamily = '';
+    el.style.fontWeight = '';
+    el.style.textTransform = '';
+    el.style.removeProperty('--cta-scale');
+  }
+
+  el.className = `cta-btn cta-${style} cta-anim-${anim}`;
+  el.innerText = text;
+}
+
+function highlightCtaSwatch() {
+  document.querySelectorAll('#cta-swatches .swatch').forEach(s => {
+    s.classList.toggle('selected', s.dataset.color === adminCtaColor);
+  });
+}
+
+function setCtaColor(hex) {
+  adminCtaColor = hex || '';
+  if (hex) document.getElementById('cfg-cta-color-picker').value = hex;
+  highlightCtaSwatch();
+  previewCtaStyle();
+}
+
+// Live preview of the start button inside the admin panel (uses the theme chosen in the dropdown)
+function previewCtaStyle() {
+  styleCtaElement(
+    document.getElementById('cta-preview'),
+    document.getElementById('cfg-cta-text').value || ' ',
+    {
+      style: document.getElementById('cfg-cta-style').value,
+      anim: document.getElementById('cfg-cta-anim').value,
+      font: document.getElementById('cfg-cta-font').value,
+      color: adminCtaColor,
+      theme: THEMES[document.getElementById('cfg-theme-preset').value] || THEMES.doodle
+    }
+  );
+}
+
+function buildAdminLayoutToggles() {
+  const fill = (id, map) => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = '';
+    Object.keys(map).forEach(k => {
+      const opt = document.createElement('option');
+      opt.value = k;
+      opt.textContent = map[k];
+      sel.appendChild(opt);
+    });
+  };
+  fill('cfg-cta-style', CTA_STYLES);
+  fill('cfg-cta-anim', CTA_ANIMS);
+  const fontMap = {};
+  Object.keys(CTA_FONTS).forEach(k => { fontMap[k] = CTA_FONTS[k].label; });
+  fill('cfg-cta-font', fontMap);
+
+  // colour swatches: "A" = follow the theme, then the palette
+  const row = document.getElementById('cta-swatches');
+  row.innerHTML = '';
+  const addSwatch = (hex, label, text) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'swatch' + (hex ? '' : ' swatch-auto');
+    b.dataset.color = hex;
+    b.title = label;
+    if (hex) b.style.background = hex; else b.textContent = text;
+    b.onclick = () => setCtaColor(hex);
+    row.appendChild(b);
+  };
+  addSwatch('', 'Theme color', 'A');
+  CTA_COLORS.forEach(([hex, label]) => addSwatch(hex, label, ''));
+
+  // theme dropdown, grouped
+  const themeSel = document.getElementById('cfg-theme-preset');
+  themeSel.innerHTML = '';
+  ['Kiosk', 'Aesthetic', 'Minimalist', 'Classic'].forEach(group => {
+    const og = document.createElement('optgroup');
+    og.label = group;
+    Object.keys(THEMES).filter(k => (THEMES[k].group || 'Classic') === group).forEach(k => {
+      const opt = document.createElement('option');
+      opt.value = k;
+      opt.textContent = THEMES[k].label || k;
+      og.appendChild(opt);
+    });
+    themeSel.appendChild(og);
+  });
+
+  const grid = document.getElementById('layout-toggle-grid');
+  grid.innerHTML = '';
+  const rcptMap = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
+  const rcptOrder = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
+  rcptOrder.forEach(id => {
+    const L = rcptMap[id];
+    if (!L) return;
+    const label = document.createElement('label');
+    label.style.cssText = 'display:flex;align-items:center;gap:6px;';
+    const prefix = L.isCustom && L.code ? `${escapeHtml(L.code)} · ` : '';
+    label.innerHTML = `<input type="checkbox" id="chk-${id}"> ${prefix}${escapeHtml(L.name)}`;
+    grid.appendChild(label);
+  });
+
+  const grid4r = document.getElementById('layout4r-toggle-grid');
+  if (grid4r) {
+    grid4r.innerHTML = '';
+    all4RTemplates().forEach(t => {
+      const label = document.createElement('label');
+      label.style.cssText = 'display:flex;align-items:center;gap:6px;';
+      label.innerHTML = `<input type="checkbox" id="chk4r-${t.id}"> ${escapeHtml(t.code)} · ${escapeHtml(t.name)}`;
+      grid4r.appendChild(label);
+    });
+  }
+
+  const sel = document.getElementById('cfg-frame-override');
+  sel.innerHTML = '<option value="auto">Auto (each layout uses its own style)</option>';
+  Object.keys(FRAME_STYLES).forEach(key => {
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = FRAME_STYLES[key];
+    sel.appendChild(opt);
+  });
+  buildDesignUploadGrid();
+  buildTemplateWordsUI();
+}
+
+function buildTemplateWordsUI() {
+  const container = document.getElementById('cfg-words-container');
+  if (!container || typeof TEMPLATE_WORD_GROUPS === 'undefined') return;
+  container.innerHTML = '';
+  TEMPLATE_WORD_GROUPS.forEach((group, idx) => {
+    const details = document.createElement('details');
+    details.className = 'word-group-details';
+    if (idx === 0) details.open = true;
+
+    const summary = document.createElement('summary');
+    summary.className = 'word-group-summary';
+    summary.textContent = group.title;
+    details.appendChild(summary);
+
+    const grid = document.createElement('div');
+    grid.className = 'word-group-fields';
+    group.fields.forEach(f => {
+      const wrap = document.createElement('div');
+      wrap.className = 'form-group' + (f.type === 'textarea' ? ' word-field-wide' : '');
+      const lbl = document.createElement('label');
+      lbl.textContent = f.label;
+      let input;
+      if (f.type === 'textarea') {
+        input = document.createElement('textarea');
+        input.rows = f.rows || 3;
+      } else {
+        input = document.createElement('input');
+        input.type = 'text';
+      }
+      input.setAttribute('data-word-key', f.key);
+      if (f.max) input.maxLength = f.max;
+      wrap.append(lbl, input);
+      grid.appendChild(wrap);
+    });
+    details.appendChild(grid);
+    container.appendChild(details);
+  });
+}
+
+// Fill every admin input from the saved settings
+function syncAdminFields() {
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  set('cfg-event-title', config.eventTitle);
+  set('cfg-studio-name', config.studioName || '');
+  set('cfg-cta-text', config.ctaText);
+  set('cfg-cta-style', config.ctaStyle || 'doodle');
+  set('cfg-cta-anim', config.ctaAnim || 'pulse');
+  set('cfg-start-layout', config.startLayout || 'classic');
+  const cashChk = document.getElementById('cfg-pay-cash-enabled');
+  if (cashChk) cashChk.checked = !!config.paymentCashEnabled;
+  set('cfg-cta-font', config.ctaFont || '');
+  adminCtaColor = config.ctaColor || '';
+  if (adminCtaColor) document.getElementById('cfg-cta-color-picker').value = adminCtaColor;
+  highlightCtaSwatch();
+  set('cfg-receipt-header-title', config.receiptHeaderTitle);
+  set('cfg-receipt-header-sub', config.receiptHeaderSub);
+  set('cfg-receipt-footer-text', config.receiptFooterText);
+  set('cfg-gallery-url', config.galleryUrl || '');
+  set('cfg-digital-mode', (config.digitalCopyEnabled === false || !config.galleryUrl) ? 'off' : 'link');
+  toggleDigitalSettings();
+  set('cfg-theme-preset', THEMES[config.themePreset] ? config.themePreset : 'doodle');
+  set('cfg-ui-language', config.uiLanguage === 'fil' ? 'fil' : 'en');
+  set('cfg-idle-reset', config.idleResetSeconds ?? 40);
+  previewCtaStyle();
+  set('cfg-admin-pass', config.adminPass);
+  set('cfg-custom-font', config.customFont);
+  set('cfg-header-size', config.customHeaderSize);
+  set('cfg-footer-size', config.customFooterSize);
+  set('cfg-frame-override', config.frameOverride || 'auto');
+
+  set('cfg-print-brightness', config.printBrightness);
+  set('cfg-print-contrast', config.printContrast);
+  set('cfg-print-dither', config.printDither);
+  document.getElementById('cfg-print-sharpen').checked = !!config.printSharpen;
+  const styleSel = document.getElementById('cfg-photo4r-style');
+  if (styleSel) {
+    styleSel.innerHTML = all4RTemplates().map(t =>
+      `<option value="${t.id}">${escapeHtml(t.code)} · ${escapeHtml(t.name)} (${t.poses} poses)</option>`).join('');
+  }
+  set('cfg-print-mode', config.printMode || 'thermal');
+  document.getElementById('cfg-enable-color-photo').checked = config.enableColorPhoto !== false;
+  document.getElementById('cfg-enable-receipt-strip').checked = config.enableReceiptStrip !== false;
+  set('cfg-photo4r-style', photo4rPickStyle(config.photo4rStyle));
+  document.getElementById('cfg-4r-use-theme').checked = config.photo4rUseTheme !== false;
+  document.getElementById('cfg-4r-accent').value = config.photo4rAccent || '#0d0c0b';
+  document.getElementById('cfg-4r-paper').value = config.photo4rPaper || '#fffdf6';
+  toggle4RSettings();
+
+  document.getElementById('cfg-brand-enabled').checked = !!config.brandEnabled;
+  document.getElementById('cfg-brand-logo-scale').value = config.brandLogoScale || 100;
+  if (typeof setAdminBrandPlacement === 'function') setAdminBrandPlacement(config.brandLogoPlacement || 'auto', true);
+  set('cfg-print-event-name', config.printEventName);
+  set('cfg-print-event-date', config.printEventDate);
+  set('cfg-print-message', config.printMessage);
+  if (typeof updateBrandLogoThumbUI === 'function') updateBrandLogoThumbUI();
+  if (typeof refreshAdminBrandPreview === 'function') refreshAdminBrandPreview();
+
+  const wordsContainer = document.getElementById('cfg-words-container');
+  if (wordsContainer) {
+    if (!wordsContainer.children.length) buildTemplateWordsUI();
+    wordsContainer.querySelectorAll('[data-word-key]').forEach(el => {
+      const k = el.getAttribute('data-word-key');
+      const val = (config.template4RWords && config.template4RWords[k] !== undefined)
+        ? config.template4RWords[k]
+        : (DEFAULT_4R_WORDS[k] || '');
+      el.value = val;
+    });
+  }
+
+  set('cfg-max-copies', config.maxCopies);
+  set('cfg-print-limit', config.printLimit);
+  set('cfg-roll-length', config.rollLengthM);
+  set('cfg-camera-zoom', config.cameraZoom);
+  set('cfg-camera-rotation', config.cameraRotation || 'auto');
+  updateCameraZoomPreview();
+  const hs = document.getElementById('lbl-header-size');
+  const fs = document.getElementById('lbl-footer-size');
+  if (hs) hs.innerText = config.customHeaderSize;
+  if (fs) fs.innerText = config.customFooterSize;
+  const rcptOrder = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
+  rcptOrder.forEach(id => {
+    const chk = document.getElementById('chk-' + id);
+    if (chk) chk.checked = config.enabledLayouts[id] !== false;
+  });
+  all4RTemplates().forEach(t => {
+    const chk = document.getElementById('chk4r-' + t.id);
+    if (chk) chk.checked = config.enabled4RTemplates[t.id] !== false;
+  });
+}
+
+function toggleDigitalSettings() {
+  const mode = document.getElementById('cfg-digital-mode');
+  const group = document.getElementById('digital-link-group');
+  if (!mode || !group) return;
+  group.style.display = mode.value === 'link' ? '' : 'none';
+}
+
+// A quick reachability check so the buyer knows the link is live before the event.
+// Optional ids let the setup wizard reuse it with its own fields.
+async function testGalleryConnection(inputId, statusId) {
+  const input = document.getElementById(inputId || 'cfg-gallery-url');
+  const status = document.getElementById(statusId || 'gallery-test-status');
+  if (!input || !status) return;
+  const url = input.value.trim().replace(/\/+$/, '');
+  status.style.color = '#ff4757';
+  if (!url) { status.innerText = 'Paste your upload link first.'; return; }
+  if (!/^https:\/\//i.test(url)) { status.innerText = 'The link must start with https://'; return; }
+  if (navigator.onLine === false) { status.innerText = 'This iPad is offline right now.'; return; }
+
+  status.style.color = 'var(--text-muted)';
+  status.innerText = 'Testing…';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    // Apps Script does not send CORS headers, so an opaque response still proves reachability.
+    await fetch(url, { method: 'GET', mode: 'no-cors', cache: 'no-store', signal: controller.signal });
+    status.style.color = '#2ed573';
+    status.innerText = 'Link looks reachable. Print one set to confirm the upload.';
+  } catch (e) {
+    status.style.color = '#ff4757';
+    status.innerText = 'Could not reach the link. Check it is deployed with access set to "Anyone".';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Copies the ready-made Apps Script so the buyer can paste it into script.google.com.
+async function copyUploadScript() {
+  const status = document.getElementById('gallery-test-status');
+  const show = (text, color) => { if (status) { status.style.color = color; status.innerText = text; } };
+  try {
+    const res = await fetch('apps-script/Code.gs', { cache: 'no-store' });
+    if (!res.ok) throw new Error('script not found');
+    const code = await res.text();
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch (clipboardError) {
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    show('Upload script copied. Paste it into a new project at script.google.com.', '#2ed573');
+  } catch (e) {
+    show('Could not copy the script. Open apps-script/Code.gs from the app files.', '#ff4757');
+  }
+}
+
+async function saveAdminSettings() {
+  config.eventTitle = document.getElementById('cfg-event-title').value;
+  config.headerTitle = document.getElementById('cfg-event-title').value;
+  const studioInput = document.getElementById('cfg-studio-name');
+  if (studioInput) config.studioName = studioInput.value.trim();
+  config.ctaText = document.getElementById('cfg-cta-text').value;
+  config.ctaStyle = document.getElementById('cfg-cta-style').value;
+  config.ctaAnim = document.getElementById('cfg-cta-anim').value;
+  const layoutSel = document.getElementById('cfg-start-layout');
+  if (layoutSel) config.startLayout = layoutSel.value;
+  config.ctaFont = document.getElementById('cfg-cta-font').value;
+  config.ctaColor = adminCtaColor;
+  config.receiptHeaderTitle = document.getElementById('cfg-receipt-header-title').value;
+  config.receiptHeaderSub = document.getElementById('cfg-receipt-header-sub').value;
+  config.receiptFooterText = document.getElementById('cfg-receipt-footer-text').value;
+  const galleryInput = document.getElementById('cfg-gallery-url');
+  config.galleryUrl = galleryInput ? galleryInput.value.trim().replace(/\/+$/, '') : '';
+  const digitalMode = document.getElementById('cfg-digital-mode');
+  config.digitalCopyEnabled = digitalMode ? digitalMode.value === 'link' : !!config.galleryUrl;
+  if (config.digitalCopyEnabled && !config.galleryUrl) {
+    config.digitalCopyEnabled = false;
+    alert('Digital copies need an upload link. Paste your Apps Script Web app URL (ends in /exec), or choose "Off".');
+  }
+  if (digitalMode) digitalMode.value = config.digitalCopyEnabled ? 'link' : 'off';
+  toggleDigitalSettings();
+  config.themePreset = document.getElementById('cfg-theme-preset').value;
+  const uiLang = document.getElementById('cfg-ui-language');
+  if (uiLang) config.uiLanguage = uiLang.value === 'fil' ? 'fil' : 'en';
+  const idleEl = document.getElementById('cfg-idle-reset');
+  if (idleEl) config.idleResetSeconds = Math.max(0, parseInt(idleEl.value, 10) || 0);
+  const prevAdminPass = config.adminPass;
+  config.adminPass = document.getElementById('cfg-admin-pass').value;
+  if (config.adminPass && config.adminPass !== prevAdminPass && typeof syncAdminPasswordToPayServer === 'function') {
+    // Ensure the payment admin is unlocked first so the password can be synced.
+    if (!payAdminToken) {
+      const unlocked = await ensurePayAdminAuth(prevAdminPass || 'admin');
+      if (!unlocked) {
+        await ensurePayAdminAuth('admin');
+      }
+    }
+    syncAdminPasswordToPayServer(config.adminPass);
+  }
+  config.customFont = document.getElementById('cfg-custom-font').value;
+  config.customHeaderSize = parseInt(document.getElementById('cfg-header-size').value);
+  config.customFooterSize = parseInt(document.getElementById('cfg-footer-size').value);
+  config.frameOverride = document.getElementById('cfg-frame-override').value;
+
+  const ps = getAdminPrintSettings();
+  config.printBrightness = ps.brightness;
+  config.printContrast = ps.contrast;
+  config.printDither = ps.method;
+  config.printSharpen = ps.sharpen;
+  config.printMode = document.getElementById('cfg-print-mode').value;
+  const colorOn = document.getElementById('cfg-enable-color-photo').checked;
+  const receiptOn = document.getElementById('cfg-enable-receipt-strip').checked;
+  if (!colorOn && !receiptOn) {
+    alert("At least one print option must stay enabled. Guest options were not changed.");
+    document.getElementById('cfg-enable-color-photo').checked = config.enableColorPhoto !== false;
+    document.getElementById('cfg-enable-receipt-strip').checked = config.enableReceiptStrip !== false;
+  } else {
+    config.enableColorPhoto = colorOn;
+    config.enableReceiptStrip = receiptOn;
+    // never leave the default pointing at an option guests can no longer see
+    if (!printModeAvailable(config.printMode)) {
+      const first = availablePrintModes()[0];
+      if (first) {
+        config.printMode = first;
+        document.getElementById('cfg-print-mode').value = first;
+      }
+    }
+  }
+  config.photo4rStyle = document.getElementById('cfg-photo4r-style').value;
+  config.photo4rUseTheme = document.getElementById('cfg-4r-use-theme').checked;
+  config.photo4rAccent = document.getElementById('cfg-4r-accent').value;
+  config.photo4rPaper = document.getElementById('cfg-4r-paper').value;
+
+  config.brandEnabled = document.getElementById('cfg-brand-enabled').checked;
+  config.brandLogoScale = Math.max(30, Math.min(300, Number(document.getElementById('cfg-brand-logo-scale').value) || 100));
+  const placeEl = document.getElementById('cfg-brand-placement');
+  config.brandLogoPlacement = placeEl ? placeEl.value : (config.brandLogoPlacement || 'auto');
+  config.printEventName = document.getElementById('cfg-print-event-name').value.trim();
+  config.printEventDate = document.getElementById('cfg-print-event-date').value.trim();
+  config.printMessage = document.getElementById('cfg-print-message').value.trim();
+  if (typeof thumb4RCache !== 'undefined') Object.keys(thumb4RCache).forEach(k => delete thumb4RCache[k]);
+
+  const words = Object.assign({}, DEFAULT_4R_WORDS, config.template4RWords || {});
+  document.querySelectorAll('#cfg-words-container [data-word-key]').forEach(el => {
+    const k = el.getAttribute('data-word-key');
+    if (k) words[k] = el.value;
+  });
+  config.template4RWords = words;
+  // thumbnails are cached, so rebuild them when the printed words change
+  if (typeof thumb4RCache !== 'undefined') Object.keys(thumb4RCache).forEach(k => delete thumb4RCache[k]);
+  lastBuiltPrintMode = null;
+
+  config.maxCopies = Math.min(10, Math.max(1, parseInt(document.getElementById('cfg-max-copies').value) || 5));
+  config.printLimit = Math.max(0, parseInt(document.getElementById('cfg-print-limit').value) || 0);
+  config.rollLengthM = Math.max(1, parseFloat(document.getElementById('cfg-roll-length').value) || 30);
+  config.cameraZoom = Math.min(3, Math.max(1, parseFloat(document.getElementById('cfg-camera-zoom').value) || 1));
+  const rotationSelect = document.getElementById('cfg-camera-rotation');
+  config.cameraRotation = rotationSelect ? rotationSelect.value : (config.cameraRotation || 'auto');
+
+  const rcptOrder = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
+  const enabled = {};
+  rcptOrder.forEach(id => {
+    const chk = document.getElementById('chk-' + id);
+    enabled[id] = chk ? chk.checked : (config.enabledLayouts[id] !== false);
+  });
+  const enabled4R = {};
+  all4RTemplates().forEach(t => {
+    const chk = document.getElementById('chk4r-' + t.id);
+    enabled4R[t.id] = chk ? chk.checked : (config.enabled4RTemplates[t.id] !== false);
+  });
+  if (!Object.values(enabled).some(Boolean)) {
+    alert("At least one Black & White receipt layout must stay enabled. Layout visibility was not changed.");
+  } else if (!Object.values(enabled4R).some(Boolean)) {
+    alert("At least one Coloured 4R template must stay enabled. Layout visibility was not changed.");
+  } else {
+    config.enabledLayouts = enabled;
+    config.enabled4RTemplates = enabled4R;
+    // never leave the admin default pointing at a template guests can no longer see
+    if (!enabled4R[config.photo4rStyle]) {
+      const first = all4RTemplates().find(t => enabled4R[t.id]);
+      if (first) {
+        config.photo4rStyle = first.id;
+        document.getElementById('cfg-photo4r-style').value = first.id;
+      }
+    }
+  }
+
+  applyAdminSettings();
+  renderStatsAdmin();
+  if (typeof updatePrinterPill === 'function') updatePrinterPill();
+  const stored = saveConfig();
+  showToast(stored
+    ? "Settings saved successfully!"
+    : "Settings applied, but this device could not store them (storage full). They will reset on reload.");
+}
+
+// Restore the original fixed words used inside the 4R templates
+function resetTemplateWords() {
+  config.template4RWords = Object.assign({}, DEFAULT_4R_WORDS);
+  syncAdminFields();
+  saveAdminSettings();
+}
+
+function applyAdminSettings() {
+  document.getElementById('display-event-title').innerText = config.eventTitle;
+  document.body.classList.toggle('layout-editorial', config.startLayout === 'editorial' || config.startLayout === 'strip');
+  document.body.classList.toggle('layout-strip', config.startLayout === 'strip');
+  const edTitle = document.getElementById('ed-title');
+  if (edTitle) edTitle.innerText = config.eventTitle || 'Memory Tab';
+  document.title = config.eventTitle || config.studioName || 'Memory Tab';
+  adminDefaultPrintMode = config.printMode || 'thermal';
+  if (!printModeAvailable(adminDefaultPrintMode)) {
+    adminDefaultPrintMode = availablePrintModes()[0] || adminDefaultPrintMode;
+    config.printMode = adminDefaultPrintMode;
+  }
+  adminDefault4RStyle = photo4rPickStyle(config.photo4rStyle);
+  config.photo4rStyle = adminDefault4RStyle;
+  selected4RStyle = adminDefault4RStyle;
+
+  const t = THEMES[config.themePreset] || THEMES.doodle;
+  const root = document.documentElement;
+  root.style.setProperty('--bg-color', t.bg);
+  root.style.setProperty('--card-bg', t.card);
+  root.style.setProperty('--panel-bg', t.panel);
+  root.style.setProperty('--accent-color', t.accent);
+  root.style.setProperty('--accent-alt', t.alt);
+  root.style.setProperty('--text-main', t.text);
+  root.style.setProperty('--text-muted', t.muted);
+  root.style.setProperty('--border-color', t.border);
+  root.style.setProperty('--input-bg', t.inputBg);
+  root.style.setProperty('--input-text', t.inputText);
+  root.style.setProperty('--on-accent', t.onAccent || '#000');
+  root.style.setProperty('--border-glow', t.glow || 'rgba(0, 242, 254, 0.25)');
+  document.body.classList.toggle('doodle-bg', config.themePreset === 'doodle');
+  document.body.classList.toggle('themed-bg', !!t.bgImage);
+  document.body.style.backgroundImage = t.bgImage || '';
+  document.body.style.backgroundSize = t.bgSize || '';
+  document.body.style.backgroundRepeat = t.bgSize ? 'repeat' : '';
+  document.body.style.backgroundAttachment = t.bgSize ? 'scroll' : '';
+
+  styleCtaElement(document.getElementById('display-cta-btn'), config.ctaText, {
+    style: config.ctaStyle, anim: config.ctaAnim, font: config.ctaFont, color: config.ctaColor, theme: t
+  });
+
+  if (document.getElementById('ed-cta-btn')) {
+    styleCtaElement(document.getElementById('ed-cta-btn'), config.ctaText, {
+      style: config.ctaStyle, anim: config.ctaAnim, font: config.ctaFont, color: config.ctaColor, theme: t
+    });
+  }
+
+  if (config.startPhotoData) {
+    displayStartPhoto.src = config.startPhotoData;
+    displayStartPhoto.classList.add('active');
+  } else {
+    displayStartPhoto.classList.remove('active');
+    displayStartPhoto.removeAttribute('src');
+  }
+
+  applyStartBackground();
+  updatePrintModeUI();
+  updatePrintStyleUI();
+  if (typeof thumb4RCache !== 'undefined') Object.keys(thumb4RCache).forEach(k => delete thumb4RCache[k]);
+  loadBrandLogo(() => {
+    renderCanvas();
+    buildLayoutTiles();
+    if (typeof updateBrandLogoThumbUI === 'function') updateBrandLogoThumbUI();
+    if (typeof refreshAdminBrandPreview === 'function') refreshAdminBrandPreview();
+  });
+  buildLayoutTiles();
+  if (typeof updateBrandLogoThumbUI === 'function') updateBrandLogoThumbUI();
+  if (typeof refreshAdminBrandPreview === 'function') refreshAdminBrandPreview();
+  if (typeof applyCameraRotation === 'function') applyCameraRotation();
+  if (typeof applyLanguage === 'function') applyLanguage();
+  updateBrandFooters();
+  updateSetupStatus();
+  refreshSelphyStatus();
+}
+
+/* =========================================================
+   START SCREEN PHOTO + BACKGROUNDS
+   ========================================================= */
+
+// Reads an image file and shrinks it so it fits comfortably in device storage
+function loadImageFile(file, maxW, maxH, mime, quality) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const scale = Math.min(1, maxW / img.width, maxH / img.height);
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL(mime, quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function warnIfNotStored() {
+  const lightOk = saveConfig();
+  const heavyOk = await persistHeavyConfig();
+  if (!lightOk || !heavyOk) {
+    alert("The image is showing now, but this device ran out of storage so it will not be kept after a reload. Try a smaller image.");
+  }
+}
+
+async function previewStartPhoto(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    const png = file.type === 'image/png';
+    config.startPhotoData = await loadImageFile(file, 1400, 1400, png ? 'image/png' : 'image/jpeg', 0.85);
+    applyAdminSettings();
+    warnIfNotStored();
+  } catch (e) { alert("Could not read that image."); }
+}
+
+function clearStartPhoto() {
+  config.startPhotoData = "";
+  document.getElementById('cfg-start-photo').value = "";
+  applyAdminSettings();
+  saveConfig();
+}
+
+function applyStartBackground() {
+  const root = document.documentElement;
+  const land = config.startBgLandscape, port = config.startBgPortrait;
+  if (land) root.style.setProperty('--bg-landscape', `url("${land}")`); else root.style.removeProperty('--bg-landscape');
+  if (port) root.style.setProperty('--bg-portrait', `url("${port}")`); else root.style.removeProperty('--bg-portrait');
+  document.getElementById('start-bg').classList.toggle('has-bg', !!(land || port));
+}
+
+async function setStartBackground(kind, event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    const [w, h] = kind === 'landscape' ? [2360, 1640] : [1640, 2360];
+    const data = await loadImageFile(file, w, h, 'image/jpeg', 0.82);
+    if (kind === 'landscape') config.startBgLandscape = data; else config.startBgPortrait = data;
+    applyStartBackground();
+    warnIfNotStored();
+  } catch (e) { alert("Could not read that image."); }
+}
+
+function clearStartBackground(kind) {
+  if (kind === 'landscape') config.startBgLandscape = ""; else config.startBgPortrait = "";
+  document.getElementById('cfg-start-bg-' + kind).value = "";
+  applyStartBackground();
+  saveConfig();
+}
+
+/* =========================================================
+    4R BACKGROUND & LAYERED DESIGN STUDIO
+    ========================================================= */
+
+let designFilterKey = 'all';
+let selectedDesignId = 'd';
+let designDropBound = false;
+
+function designTemplateGroupKey(t) {
+  if (!t) return '4x6';
+  if (t.doubleStrip || t.size === '2x6') return '2x6';
+  if (t.size === '4x6l') return '4x6l';
+  return '4x6';
+}
+
+function designTemplateGroupLabel(t) {
+  const g = designTemplateGroupKey(t);
+  if (g === '2x6') return '2×6 Strip (×2)';
+  if (g === '4x6l') return '4×6 Landscape';
+  return '4×6 Portrait';
+}
+
+function designTileMetaText(t) {
+  const g = designTemplateGroupKey(t);
+  const sizeLabel = g === '2x6' ? '2×6 ×2' : (g === '4x6l' ? '4×6 Land' : '4×6');
+  const hasImg = !!(config.layoutDesigns4R && config.layoutDesigns4R[t.id]);
+  const meta = (typeof get4RDesignSettings === 'function') ? get4RDesignSettings(t.id) : { presetId: 'none', layer: 'backdrop' };
+  const parts = [sizeLabel];
+  if (hasImg) {
+    parts.push(meta.layer === 'overlay' ? 'PNG Overlay' : 'Custom Backdrop');
+  } else if (meta.presetId && meta.presetId !== 'none') {
+    const p = (typeof BUILTIN_4R_BACKGROUNDS !== 'undefined') && BUILTIN_4R_BACKGROUNDS.find(x => x.id === meta.presetId);
+    parts.push(p ? p.name : 'Custom Theme');
+  } else {
+    parts.push('Default');
+  }
+  return parts.join(' · ');
+}
+
+function setDesignFilterTab(key) {
+  designFilterKey = key || 'all';
+  document.querySelectorAll('#design-filter-tabs .design-ftab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.filter === designFilterKey);
+  });
+  buildDesignUploadGrid();
+}
+
+function selectDesignTemplate(id) {
+  selectedDesignId = id;
+  document.querySelectorAll('#design-upload-grid .design-tile').forEach(tile => {
+    tile.classList.toggle('selected', tile.id === 'design-tile-' + id);
+  });
+  refreshDesignInspector();
+}
+
+function buildDesignPresetSwatches() {
+  const grid = document.getElementById('design-preset-grid');
+  if (!grid || typeof BUILTIN_4R_BACKGROUNDS === 'undefined') return;
+  grid.innerHTML = BUILTIN_4R_BACKGROUNDS.map(p => `
+    <button type="button" class="design-preset-chip" data-preset="${escapeHtml(p.id)}" onclick="applyDesignPreset('${escapeHtml(p.id)}')" title="${escapeHtml(p.name)}">
+      <span class="design-preset-swatch" style="background:${escapeHtml(p.swatch)};"></span>
+      <span class="design-preset-label">${escapeHtml(p.name)}</span>
+    </button>
+  `).join('');
+}
+
+function refreshDesignInspector() {
+  const list = all4RTemplates();
+  const tpl = list.find(t => t.id === selectedDesignId) || list[0];
+  if (!tpl) return;
+  selectedDesignId = tpl.id;
+
+  const page = (typeof photo4rPage === 'function') ? photo4rPage(tpl.id) : { w: 1200, h: 1800 };
+  const titleEl = document.getElementById('design-insp-title');
+  const metaEl = document.getElementById('design-insp-meta');
+  if (titleEl) titleEl.innerText = `${tpl.code} · ${tpl.name}`;
+  if (metaEl) metaEl.innerText = `${designTemplateGroupLabel(tpl)} · ${page.w} × ${page.h} px`;
+
+  const meta = (typeof get4RDesignSettings === 'function') ? get4RDesignSettings(tpl.id) : { presetId: 'none', color: '#f5ebe0', layer: 'backdrop' };
+  document.querySelectorAll('#design-preset-grid .design-preset-chip').forEach(chip => {
+    chip.classList.toggle('active', chip.dataset.preset === meta.presetId);
+  });
+
+  const colorRow = document.getElementById('design-color-row');
+  const colorInput = document.getElementById('design-custom-color');
+  const colorHex = document.getElementById('design-color-hex');
+  if (colorRow) colorRow.hidden = meta.presetId !== 'custom-color';
+  if (colorInput) colorInput.value = meta.color || '#f5ebe0';
+  if (colorHex) colorHex.innerText = (meta.color || '#f5ebe0').toUpperCase();
+
+  document.querySelectorAll('#design-layer-bar .design-layer-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.layer === meta.layer);
+  });
+  const layerHint = document.getElementById('design-layer-hint');
+  if (layerHint) {
+    layerHint.innerText = meta.layer === 'overlay'
+      ? 'Transparent PNG frame sits ON TOP of photos so flowers, cutouts, and ribbons hug photo edges.'
+      : 'Artwork sits BEHIND photo frames as a full-bleed background.';
+  }
+
+  const clearImgBtn = document.getElementById('design-clear-img-btn');
+  const hasImg = !!(config.layoutDesigns4R && config.layoutDesigns4R[tpl.id]);
+  if (clearImgBtn) clearImgBtn.disabled = !hasImg;
+
+  const batchBtn = document.getElementById('design-batch-btn');
+  if (batchBtn) batchBtn.innerText = `Apply to All ${designTemplateGroupLabel(tpl)} Layouts`;
+
+  const canvas = document.getElementById('design-inspector-canvas');
+  if (canvas && typeof render4RPhoto === 'function') {
+    const prevThumb = typeof thumbMode !== 'undefined' ? thumbMode : false;
+    try {
+      if (typeof thumbMode !== 'undefined') thumbMode = true;
+      render4RPhoto(canvas, [], tpl.id, 'color');
+    } finally {
+      if (typeof thumbMode !== 'undefined') thumbMode = prevThumb;
+    }
+  }
+}
+
+function buildDesignUploadGrid() {
+  const grid = document.getElementById('design-upload-grid');
+  if (!grid) return;
+  buildDesignPresetSwatches();
+
+  const dropBox = document.getElementById('design-upload-drop');
+  if (dropBox && !designDropBound) {
+    designDropBound = true;
+    dropBox.addEventListener('dragover', ev => { ev.preventDefault(); dropBox.classList.add('drag-over'); });
+    dropBox.addEventListener('dragleave', () => dropBox.classList.remove('drag-over'));
+    dropBox.addEventListener('drop', ev => {
+      ev.preventDefault();
+      dropBox.classList.remove('drag-over');
+      const file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if (file) setLayoutDesign(selectedDesignId, { target: { files: [file] } });
+    });
+  }
+
+  const all = all4RTemplates();
+  const filtered = all.filter(t => {
+    if (designFilterKey === 'all') return true;
+    if (designFilterKey === 'custom') return !!t.isCustom;
+    return designTemplateGroupKey(t) === designFilterKey;
+  });
+
+  if (!filtered.some(t => t.id === selectedDesignId) && filtered.length) {
+    selectedDesignId = filtered[0].id;
+  }
+
+  grid.innerHTML = '';
+  filtered.forEach(t => {
+    const tile = document.createElement('div');
+    tile.className = 'design-tile' + (t.id === selectedDesignId ? ' selected' : '');
+    tile.id = 'design-tile-' + t.id;
+    tile.onclick = () => selectDesignTemplate(t.id);
+    tile.innerHTML = `
+      <div class="design-tile-thumb-wrap">
+        <img id="design-preview-${escapeHtml(t.id)}" alt="${escapeHtml(t.name)} composite preview" />
+      </div>
+      <div class="design-name">${escapeHtml(t.code)} · ${escapeHtml(t.name)}</div>
+      <div class="design-meta-line" id="design-meta-${escapeHtml(t.id)}">${escapeHtml(designTileMetaText(t))}</div>
+      <div class="design-actions">
+        <button type="button" class="btn-secondary" onclick="event.stopPropagation(); downloadCanvaBlank('${escapeHtml(t.id)}')" title="Download Canva blank with photo guides">Canva Blank</button>
+        <button type="button" class="btn-secondary" onclick="event.stopPropagation(); clearLayoutDesign('${escapeHtml(t.id)}')">Reset</button>
+      </div>`;
+    grid.appendChild(tile);
+    updateDesignPreview(t.id);
+  });
+  refreshDesignInspector();
+}
+
+function updateDesignPreview(id) {
+  const img = document.getElementById('design-preview-' + id);
+  const tile = document.getElementById('design-tile-' + id);
+  const metaLine = document.getElementById('design-meta-' + id);
+  const tpl = all4RTemplates().find(x => x.id === id);
+  const hasImg = !!(config.layoutDesigns4R && config.layoutDesigns4R[id]);
+  const meta = (typeof get4RDesignSettings === 'function') ? get4RDesignSettings(id) : { presetId: 'none' };
+  const hasAny = hasImg || (meta.presetId && meta.presetId !== 'none');
+  if (img && typeof make4RThumb === 'function') img.src = make4RThumb(id);
+  if (tile) {
+    tile.classList.toggle('has-design', hasAny);
+    tile.classList.toggle('selected', id === selectedDesignId);
+  }
+  if (metaLine && tpl) metaLine.innerText = designTileMetaText(tpl);
+}
+
+function refreshDesignPreviews() {
+  all4RTemplates().forEach(t => updateDesignPreview(t.id));
+  refreshDesignInspector();
+}
+
+function applyDesignPreset(presetId) {
+  if (!selectedDesignId) return;
+  if (!config.layoutDesignSettings4R) config.layoutDesignSettings4R = {};
+  const cur = Object.assign({}, config.layoutDesignSettings4R[selectedDesignId] || {});
+  cur.presetId = presetId || 'none';
+  if (cur.presetId === 'custom-color' && !cur.color) cur.color = '#f5ebe0';
+  config.layoutDesignSettings4R[selectedDesignId] = cur;
+  if (typeof thumb4RCache !== 'undefined') delete thumb4RCache[selectedDesignId];
+  updateDesignPreview(selectedDesignId);
+  refreshDesignInspector();
+  saveConfig();
+  if (typeof buildLayoutTiles === 'function' && currentStep === 'layout') buildLayoutTiles();
+}
+
+function setDesignCustomColor(hex) {
+  if (!selectedDesignId) return;
+  if (!config.layoutDesignSettings4R) config.layoutDesignSettings4R = {};
+  const cur = Object.assign({}, config.layoutDesignSettings4R[selectedDesignId] || {});
+  cur.presetId = 'custom-color';
+  cur.color = hex || '#f5ebe0';
+  config.layoutDesignSettings4R[selectedDesignId] = cur;
+  if (typeof thumb4RCache !== 'undefined') delete thumb4RCache[selectedDesignId];
+  updateDesignPreview(selectedDesignId);
+  refreshDesignInspector();
+  saveConfig();
+}
+
+function setDesignLayerMode(layer) {
+  if (!selectedDesignId) return;
+  if (!config.layoutDesignSettings4R) config.layoutDesignSettings4R = {};
+  const cur = Object.assign({}, config.layoutDesignSettings4R[selectedDesignId] || {});
+  cur.layer = layer === 'overlay' ? 'overlay' : 'backdrop';
+  config.layoutDesignSettings4R[selectedDesignId] = cur;
+  if (typeof thumb4RCache !== 'undefined') delete thumb4RCache[selectedDesignId];
+  updateDesignPreview(selectedDesignId);
+  refreshDesignInspector();
+  saveConfig();
+  if (typeof buildLayoutTiles === 'function' && currentStep === 'layout') buildLayoutTiles();
+}
+
+function triggerDesignUpload() {
+  const input = document.getElementById('design-inspector-file');
+  if (input) {
+    input.value = '';
+    input.click();
+  }
+}
+
+function handleInspectorFileUpload(event) {
+  if (selectedDesignId) setLayoutDesign(selectedDesignId, event);
+}
+
+function detectPngHasTransparency(dataUrl) {
+  return new Promise(resolve => {
+    if (!dataUrl || !dataUrl.startsWith('data:image/png')) { resolve(false); return; }
+    const img = new Image();
+    img.onerror = () => resolve(false);
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 64; c.height = 64;
+        const cx = c.getContext('2d');
+        cx.drawImage(img, 0, 0, 64, 64);
+        const d = cx.getImageData(0, 0, 64, 64).data;
+        let transparentCount = 0;
+        for (let i = 3; i < d.length; i += 4) {
+          if (d[i] < 245) transparentCount++;
+        }
+        resolve(transparentCount > 120); // > ~3% transparent pixels -> transparent frame overlay
+      } catch (e) {
+        resolve(false);
+      }
+    };
+    img.src = dataUrl;
+  });
+}
+
+async function setLayoutDesign(id, event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  if (file.type && !file.type.startsWith('image/')) { alert('Please choose an image file.'); return; }
+  try {
+    const isPng = file.type === 'image/png';
+    const page = (typeof photo4rPage === 'function') ? photo4rPage(id) : { w: 1200, h: 1800 };
+    const data = await loadImageFile(file, page.w, page.h, isPng ? 'image/png' : 'image/jpeg', 0.85);
+    if (!config.layoutDesigns4R) config.layoutDesigns4R = {};
+    config.layoutDesigns4R[id] = data;
+
+    const hasAlpha = isPng ? await detectPngHasTransparency(data) : false;
+    if (!config.layoutDesignSettings4R) config.layoutDesignSettings4R = {};
+    const cur = Object.assign({}, config.layoutDesignSettings4R[id] || {});
+    if (hasAlpha) cur.layer = 'overlay';
+    else if (!cur.layer) cur.layer = 'backdrop';
+    config.layoutDesignSettings4R[id] = cur;
+
+    selectedDesignId = id;
+    delete thumb4RCache[id];
+    preload4RDesigns();
+    updateDesignPreview(id);
+    refreshDesignInspector();
+    saveAdminSettings();
+    const stored = await persistHeavyConfig();
+    if (!stored) {
+      showToast('Design applied, but this iPad could not store it. Try a smaller image.');
+    } else if (hasAlpha) {
+      showToast('Transparent PNG detected — layered cleanly on top of photos for ' + photo4rTemplateName(id));
+    } else {
+      showToast('Custom design saved for ' + photo4rTemplateName(id));
+    }
+  } catch (e) { alert('Could not read that image.'); }
+}
+
+function clearLayoutDesignImage(id) {
+  if (!id) return;
+  if (config.layoutDesigns4R) delete config.layoutDesigns4R[id];
+  delete layoutDesignImages4R[id];
+  delete thumb4RCache[id];
+  updateDesignPreview(id);
+  refreshDesignInspector();
+  saveAdminSettings();
+  persistHeavyConfig();
+  showToast('Uploaded image removed for ' + photo4rTemplateName(id));
+}
+
+function clearLayoutDesign(id) {
+  if (!id) return;
+  if (config.layoutDesigns4R) delete config.layoutDesigns4R[id];
+  if (config.layoutDesignSettings4R) delete config.layoutDesignSettings4R[id];
+  delete layoutDesignImages4R[id];
+  delete thumb4RCache[id];
+  updateDesignPreview(id);
+  refreshDesignInspector();
+  saveAdminSettings();
+  persistHeavyConfig();
+  showToast('Design reset for ' + photo4rTemplateName(id));
+}
+
+async function applyDesignToMatchingSize() {
+  const all = all4RTemplates();
+  const srcTpl = all.find(t => t.id === selectedDesignId);
+  if (!srcTpl) return;
+  const targetGroup = designTemplateGroupKey(srcTpl);
+  const srcImg = (config.layoutDesigns4R && config.layoutDesigns4R[srcTpl.id]) || '';
+  const srcMeta = (typeof get4RDesignSettings === 'function')
+    ? get4RDesignSettings(srcTpl.id)
+    : { presetId: 'none', color: '#f5ebe0', layer: 'backdrop' };
+
+  if (!config.layoutDesigns4R) config.layoutDesigns4R = {};
+  if (!config.layoutDesignSettings4R) config.layoutDesignSettings4R = {};
+
+  let count = 0;
+  all.forEach(t => {
+    if (designTemplateGroupKey(t) !== targetGroup) return;
+    count++;
+    if (srcImg) config.layoutDesigns4R[t.id] = srcImg;
+    else {
+      delete config.layoutDesigns4R[t.id];
+      delete layoutDesignImages4R[t.id];
+    }
+    config.layoutDesignSettings4R[t.id] = Object.assign({}, srcMeta);
+    delete thumb4RCache[t.id];
+  });
+
+  preload4RDesigns();
+  refreshDesignPreviews();
+  saveAdminSettings();
+  await persistHeavyConfig();
+  showToast(`Applied style to all ${count} ${designTemplateGroupLabel(srcTpl)} layouts!`);
+}
+
+function clearAllLayoutDesigns() {
+  if (!confirm('Reset all 4R custom designs and background themes?')) return;
+  config.layoutDesigns4R = {};
+  config.layoutDesignSettings4R = {};
+  Object.keys(layoutDesignImages4R).forEach(k => delete layoutDesignImages4R[k]);
+  Object.keys(thumb4RCache).forEach(k => delete thumb4RCache[k]);
+  refreshDesignPreviews();
+  saveAdminSettings();
+  persistHeavyConfig();
+  showToast('All 4R designs reset to defaults.');
+}
+
+/* =========================================================
+   PRINT QUALITY PREVIEW + CLIENT LOGO
+   ========================================================= */
+
+function getAdminPrintSettings() {
+  return {
+    brightness: parseInt(document.getElementById('cfg-print-brightness').value) || 0,
+    contrast: parseInt(document.getElementById('cfg-print-contrast').value) || 130,
+    method: document.getElementById('cfg-print-dither').value,
+    sharpen: document.getElementById('cfg-print-sharpen').checked
+  };
+}
+
+// shows what the printer will really print (1-bit), using a test picture with a face-like portrait
+function updateDitherPreview() {
+  const s = getAdminPrintSettings();
+  document.getElementById('lbl-print-brightness').innerText = (s.brightness > 0 ? '+' : '') + s.brightness;
+  document.getElementById('lbl-print-contrast').innerText = s.contrast;
+  clearTimeout(ditherTimer);
+  ditherTimer = setTimeout(() => {
+    drawThermalPreview(buildTestChart(s), document.getElementById('dither-preview'), s);
+  }, 120);
+}
+
+function toggleDitherZoom() {
+  document.querySelector('.dither-preview-wrap').classList.toggle('actual');
+}
+
+function resetPrintDefaults() {
+  document.getElementById('cfg-print-brightness').value = 0;
+  document.getElementById('cfg-print-contrast').value = 130;
+  document.getElementById('cfg-print-dither').value = 'floyd';
+  document.getElementById('cfg-print-sharpen').checked = false;
+  updateDitherPreview();
+}
+
+let adminBrandPreviewMode = 'thermal';
+
+const BRAND_PLACEMENT_HINTS = {
+  auto:   'Auto picks Top Crest on classic/scrapbook strips and Corner Seal on ticket, music, and 4R layouts.',
+  crest:  'Places your event logo centered as a clean crest emblem at the top margin.',
+  corner: 'Stamps your event logo as a circular/pill corner seal with crisp paper backing.',
+  bottom: 'Places your event logo cleanly in the bottom tagline strip without duplicating event name or date.'
+};
+
+function setAdminBrandPlacement(mode, skipPreview) {
+  const val = ['auto', 'crest', 'corner', 'bottom'].includes(mode) ? mode : 'auto';
+  const hidden = document.getElementById('cfg-brand-placement');
+  if (hidden) hidden.value = val;
+  document.querySelectorAll('#brand-placement-bar .brand-place-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.place === val);
+  });
+  const hint = document.getElementById('brand-placement-hint');
+  if (hint && BRAND_PLACEMENT_HINTS[val]) hint.innerText = BRAND_PLACEMENT_HINTS[val];
+  if (!skipPreview) refreshAdminBrandPreview();
+}
+
+function setAdminBrandPreviewMode(mode) {
+  adminBrandPreviewMode = mode === '4r' ? '4r' : 'thermal';
+  document.querySelectorAll('.brand-preview-tabs .brand-prev-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === adminBrandPreviewMode);
+  });
+  refreshAdminBrandPreview();
+}
+
+function updateBrandLogoThumbUI() {
+  const img = document.getElementById('brand-logo-thumb');
+  const empty = document.getElementById('brand-logo-empty');
+  if (!img || !empty) return;
+  if (config.printLogoData) {
+    img.src = config.printLogoData;
+    img.hidden = false;
+    empty.hidden = true;
+  } else {
+    img.removeAttribute('src');
+    img.hidden = true;
+    empty.hidden = false;
+  }
+}
+
+function refreshAdminBrandPreview() {
+  const canvas = document.getElementById('brand-live-preview');
+  if (!canvas) return;
+  const enabledEl = document.getElementById('cfg-brand-enabled');
+  const placeEl = document.getElementById('cfg-brand-placement');
+  const nameEl = document.getElementById('cfg-print-event-name');
+  const dateEl = document.getElementById('cfg-print-event-date');
+  const msgEl = document.getElementById('cfg-print-message');
+  if (!enabledEl) return;
+
+  const prev = {
+    brandEnabled: config.brandEnabled,
+    brandLogoPlacement: config.brandLogoPlacement,
+    printEventName: config.printEventName,
+    printEventDate: config.printEventDate,
+    printMessage: config.printMessage
+  };
+  try {
+    config.brandEnabled = enabledEl.checked;
+    config.brandLogoPlacement = placeEl ? placeEl.value : 'auto';
+    config.printEventName = nameEl ? nameEl.value.trim() : '';
+    config.printEventDate = dateEl ? dateEl.value.trim() : '';
+    config.printMessage = msgEl ? msgEl.value.trim() : '';
+
+    if (adminBrandPreviewMode === '4r') {
+      const styleId = (typeof photo4rPickStyle === 'function')
+        ? photo4rPickStyle((document.getElementById('cfg-photo4r-style') && document.getElementById('cfg-photo4r-style').value) || config.photo4rStyle)
+        : 'd';
+      const prevThumb = typeof thumbMode !== 'undefined' ? thumbMode : false;
+      try {
+        if (typeof thumbMode !== 'undefined') thumbMode = true;
+        if (typeof render4RPhoto === 'function') render4RPhoto(canvas, [], styleId, 'color');
+      } finally {
+        if (typeof thumbMode !== 'undefined') thumbMode = prevThumb;
+      }
+    } else {
+      const sampleLayout = (config.brandLogoPlacement === 'crest') ? 'classic' : 'receipt';
+      if (typeof paintLayout === 'function') paintLayout(canvas, sampleLayout, [], true);
+    }
+  } finally {
+    config.brandEnabled = prev.brandEnabled;
+    config.brandLogoPlacement = prev.brandLogoPlacement;
+    config.printEventName = prev.printEventName;
+    config.printEventDate = prev.printEventDate;
+    config.printMessage = prev.printMessage;
+  }
+}
+
+async function setPrintLogo(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    config.printLogoData = await loadImageFile(file, 700, 300, 'image/png', 0.9);
+    updateBrandLogoThumbUI();
+    applyAdminSettings();
+    warnIfNotStored();
+  } catch (e) { alert("Could not read that image."); }
+}
+
+function clearPrintLogo() {
+  config.printLogoData = "";
+  document.getElementById('cfg-print-logo').value = "";
+  updateBrandLogoThumbUI();
+  applyAdminSettings();
+  saveConfig();
+}
+
+/* =========================================================
+   LAYOUT TILES
+   ========================================================= */
+
+let layoutFilterKey = 'all';
+let layoutTileCatalog = [];
+
+function layoutFormatLabel(photoMode, item) {
+  if (photoMode) {
+    if (item.size === '2x6') return '2×6 Cut Strip (×2)';
+    if (item.size === '4x6l') return '4×6 Landscape';
+    return '4×6 Portrait';
+  }
+  return item.isCustom ? 'Custom Receipt' : '80mm Thermal Strip';
+}
+
+function layoutFilterDefs(photoMode, allItems) {
+  if (photoMode) {
+    return [
+      { key: 'all', label: 'All', match: () => true },
+      { key: '2x6', label: '2×6 Strips', match: x => x.size === '2x6' },
+      { key: '4x6', label: '4×6 Portrait', match: x => x.size === '4x6' },
+      { key: '4x6l', label: '4×6 Landscape', match: x => x.size === '4x6l' },
+      { key: 'p13', label: '1–3 Photos', match: x => x.count <= 3 },
+      { key: 'p4', label: '4+ Photos', match: x => x.count >= 4 }
+    ].filter(def => def.key === 'all' || allItems.some(def.match));
+  }
+  return [
+    { key: 'all', label: 'All', match: () => true },
+    { key: 'p12', label: '1–2 Photos', match: x => x.count <= 2 },
+    { key: 'p3', label: '3 Photos', match: x => x.count === 3 },
+    { key: 'p4', label: '4+ Photos', match: x => x.count >= 4 },
+    { key: 'custom', label: 'Custom', match: x => !!x.isCustom }
+  ].filter(def => def.key === 'all' || allItems.some(def.match));
+}
+
+function buildLayoutFilterBar(photoMode, allItems) {
+  const bar = document.getElementById('layout-filter-bar');
+  if (!bar) return [];
+  const defs = layoutFilterDefs(photoMode, allItems);
+  if (!defs.some(d => d.key === layoutFilterKey)) layoutFilterKey = 'all';
+  bar.innerHTML = '';
+  if (defs.length > 1) {
+    defs.forEach(def => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'layout-filter-chip' + (def.key === layoutFilterKey ? ' active' : '');
+      btn.textContent = def.label;
+      btn.setAttribute('aria-pressed', def.key === layoutFilterKey ? 'true' : 'false');
+      btn.onclick = () => {
+        if (layoutFilterKey === def.key) return;
+        layoutFilterKey = def.key;
+        buildLayoutTiles();
+        scrollLayoutsToPage(0);
+      };
+      bar.appendChild(btn);
+    });
+  }
+  const activeDef = defs.find(d => d.key === layoutFilterKey) || defs[0];
+  return activeDef ? allItems.filter(activeDef.match) : allItems;
+}
+
+function updateLayoutConfirmBar() {
+  const photoMode = isPhoto4RMode();
+  const chosenId = photoMode ? selected4RStyle : selectedLayout;
+  const item = layoutTileCatalog.find(x => x.id === chosenId) || layoutTileCatalog[0];
+  const nameEl = document.getElementById('layout-confirm-name');
+  const metaEl = document.getElementById('layout-confirm-meta');
+  const goBtn = document.getElementById('layout-go-btn');
+  if (!item) return;
+  if (nameEl) nameEl.textContent = item.name;
+  if (metaEl) metaEl.textContent = `${item.formatLabel} · ${item.count} photo${item.count > 1 ? 's' : ''}`;
+  if (goBtn) goBtn.disabled = false;
+}
+
+function buildLayoutTiles() {
+  const grid = document.getElementById('layout-grid');
+  grid.innerHTML = '';
+  const photoMode = isPhoto4RMode();
+
+  document.getElementById('layout-title').innerText = photoMode ? 'Choose your photo style' : 'Choose your layout';
+  document.getElementById('layout-subtitle').innerText = photoMode
+    ? 'Tap a style to preview it, then hit Use This Layout.'
+    : 'Tap a style to preview it, then hit Use This Layout.';
+
+  const rcptMap = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
+  const rcptOrder = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
+  const popularId = photoMode ? (adminDefault4RStyle || 'd') : 'receipt';
+
+  const allItems = photoMode
+    ? all4RTemplates().filter(t => config.enabled4RTemplates[t.id] !== false)
+        .map(t => {
+          const item = {
+            id: t.id,
+            name: `${t.code} · ${t.name}`,
+            count: t.poses,
+            size: t.size || '4x6',
+            isCustom: !!t.isCustom,
+            popular: t.id === popularId,
+            thumb: make4RThumb(t.id)
+          };
+          item.formatLabel = layoutFormatLabel(true, item);
+          return item;
+        })
+    : rcptOrder.filter(id => rcptMap[id] && config.enabledLayouts[id] !== false)
+        .map(id => {
+          const L = rcptMap[id];
+          const label = L.isCustom && L.code ? `${L.code} · ${L.name}` : L.name;
+          const item = {
+            id,
+            name: label,
+            count: L.photoCount,
+            size: 'receipt',
+            isCustom: !!L.isCustom,
+            popular: id === popularId,
+            thumb: makeLayoutThumb(id)
+          };
+          item.formatLabel = layoutFormatLabel(false, item);
+          return item;
+        });
+
+  layoutTileCatalog = allItems;
+  const items = buildLayoutFilterBar(photoMode, allItems);
+
+  // if the admin hid the default template or filter excluded it, select first visible one
+  if (photoMode && items.length && !items.some(x => x.id === selected4RStyle)) {
+    selected4RStyle = items[0].id;
+    config.photo4rStyle = selected4RStyle;
+  } else if (!photoMode && items.length && !items.some(x => x.id === selectedLayout)) {
+    selectedLayout = items[0].id;
+  }
+
+  const perPage = layoutsPerView();
+  let pageEl = null;
+  items.forEach((item, index) => {
+    if (index % perPage === 0) {
+      pageEl = document.createElement('div');
+      pageEl.className = 'layout-page count-' + Math.min(perPage, items.length - index);
+      grid.appendChild(pageEl);
+    }
+    const chosenId = photoMode ? selected4RStyle : selectedLayout;
+    const tile = document.createElement('div');
+    tile.className = 'layout-tile' + (item.id === chosenId ? ' selected' : '');
+    tile.id = 'tile-' + item.id;
+    tile.onclick = () => selectLayout(item.id);
+
+    const zoomBtn = document.createElement('button');
+    zoomBtn.type = 'button';
+    zoomBtn.className = 'tile-zoom-btn';
+    zoomBtn.title = 'Zoom preview';
+    zoomBtn.setAttribute('aria-label', 'Preview ' + item.name);
+    zoomBtn.textContent = '🔍';
+    zoomBtn.onclick = (ev) => {
+      ev.stopPropagation();
+      selectLayout(item.id, true);
+      openLayoutInspect(item.id);
+    };
+
+    const img = document.createElement('img');
+    img.className = 'tile-thumb';
+    img.alt = item.name;
+    img.src = item.thumb;
+
+    const meta = document.createElement('div');
+    meta.className = 'tile-meta';
+
+    if (item.popular) {
+      const pop = document.createElement('span');
+      pop.className = 'tile-popular';
+      pop.textContent = '★ Popular Pick';
+      meta.appendChild(pop);
+    }
+
+    const name = document.createElement('span');
+    name.className = 'tile-name';
+    name.textContent = item.name;
+
+    const count = document.createElement('span');
+    count.className = 'tile-count';
+    count.textContent = `${item.count} photo${item.count > 1 ? 's' : ''}`;
+
+    const fmt = document.createElement('span');
+    fmt.className = 'tile-format';
+    fmt.textContent = item.formatLabel;
+
+    meta.append(name, count, fmt);
+
+    const inner = document.createElement('div');
+    inner.className = 'tile-inner';
+    inner.append(zoomBtn, img, meta);
+
+    tile.append(inner);
+    pageEl.appendChild(tile);
+  });
+  lastBuiltPrintMode = config.printMode;
+  updateLayoutGridSizing();
+  updateLayoutConfirmBar();
+}
+
+// Four choices at a time: two on the top row, two on the bottom, so guests can
+// compare styles without paging through one giant preview at a time.
+function layoutsPerView() {
+  return 4;
+}
+
+function updateLayoutGridSizing() {
+  const grid = document.getElementById('layout-grid');
+  const per = layoutsPerView();
+  const tiles = grid.querySelectorAll('.layout-tile').length;
+  const pages = Math.max(1, Math.ceil(tiles / per));
+  const dots = document.getElementById('layout-dots');
+  const counter = document.getElementById('layout-counter');
+  dots.innerHTML = '';
+  for (let i = 0; i < pages; i++) {
+    const d = document.createElement('button');
+    d.type = 'button';
+    d.setAttribute('aria-label', 'Page ' + (i + 1));
+    d.onclick = () => scrollLayoutsToPage(i);
+    dots.appendChild(d);
+  }
+  dots.style.display = pages > 1 ? 'flex' : 'none';
+  if (counter) {
+    counter.hidden = pages <= 1;
+    counter.style.display = pages > 1 ? 'block' : 'none';
+  }
+  const hint = document.querySelector('.layout-hint');
+  if (hint) hint.style.display = 'none';
+  updateLayoutCarousel();
+}
+
+function layoutPageWidth() {
+  const grid = document.getElementById('layout-grid');
+  const first = grid.children[0];
+  if (!first) return grid.clientWidth;
+  const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
+  return first.getBoundingClientRect().width + gap;
+}
+
+// Scroll position that lines a page up with the left edge of the picker.
+function layoutPageLeft(i) {
+  const grid = document.getElementById('layout-grid');
+  const page = grid.children[i];
+  return page ? page.offsetLeft : 0;
+}
+
+function currentLayoutPage() {
+  const grid = document.getElementById('layout-grid');
+  const first = grid.children[0];
+  const lastPage = Math.max(0, grid.children.length - 1);
+  if (!first) return 0;
+  const pw = layoutPageWidth() || 1;
+  const base = first.offsetLeft;
+  if (grid.scrollLeft >= grid.scrollWidth - grid.clientWidth - 4) return lastPage;
+  return Math.max(0, Math.min(Math.round((grid.scrollLeft - base) / pw), lastPage));
+}
+
+// Remembers where the pager is heading so two quick taps on the arrow still
+// move two pages while the smooth scroll is still animating.
+let layoutPageCursor = 0;
+
+function scrollLayoutsToPage(i) {
+  const grid = document.getElementById('layout-grid');
+  const lastPage = Math.max(0, grid.children.length - 1);
+  const page = Math.max(0, Math.min(i, lastPage));
+  layoutPageCursor = page;
+  grid.scrollTo({ left: layoutPageLeft(page), behavior: 'smooth' });
+  // Paint the counter/arrows for the target page right away; the scroll
+  // listener keeps them in sync while the smooth scroll animates.
+  updateLayoutCarousel(page);
+}
+
+function scrollLayouts(dir) {
+  scrollLayoutsToPage(layoutPageCursor + dir);
+}
+
+// highlights the current page dot and hides the arrows at either end
+function updateLayoutCarousel(targetPage) {
+  const grid = document.getElementById('layout-grid');
+  const lastPage = Math.max(0, grid.children.length - 1);
+  const forced = typeof targetPage === 'number';
+  const atEnd = forced ? targetPage >= lastPage : grid.scrollLeft >= grid.scrollWidth - grid.clientWidth - 4;
+  const page = forced ? Math.max(0, Math.min(targetPage, lastPage)) : currentLayoutPage();
+  if (!forced) layoutPageCursor = page;
+  document.querySelectorAll('#layout-dots button').forEach((d, i) => d.classList.toggle('active', i === page));
+  const counter = document.getElementById('layout-counter');
+  if (counter && !counter.hidden) counter.textContent = `${page + 1} / ${lastPage + 1}`;
+  document.getElementById('layout-prev').disabled = page <= 0;
+  document.getElementById('layout-next').disabled = atEnd;
+}
+
+// First tap highlights the tile & updates the confirm bar; tapping the already-selected
+// tile again (or clicking "Use This Layout →") proceeds straight to the camera.
+function selectLayout(id, selectOnly) {
+  if (currentStep !== 'layout') return;
+  const currentId = isPhoto4RMode() ? selected4RStyle : selectedLayout;
+  const alreadySelected = (currentId === id);
+  if (isPhoto4RMode()) {
+    selected4RStyle = id;
+    config.photo4rStyle = id;
+  } else {
+    selectedLayout = id;
+  }
+  document.querySelectorAll('.layout-tile').forEach(t => t.classList.toggle('selected', t.id === 'tile-' + id));
+  updateLayoutConfirmBar();
+  if (!selectOnly && alreadySelected) {
+    confirmSelectedLayout();
+  }
+}
+
+function confirmSelectedLayout() {
+  if (currentStep !== 'layout') return;
+  if (isPhoto4RMode()) {
+    statLayoutChosen('4r-' + selected4RStyle);
+  } else {
+    statLayoutChosen(selectedLayout);
+  }
+  capturedPhotos = [];
+  resetSessionAssets();
+  if (typeof isPaymentGateActive === 'function' && isPaymentGateActive() && typeof openPaymentGatePage === 'function') {
+    openPaymentGatePage();
+    return;
+  }
+  goToCapturePage();
+}
+
+function openLayoutInspect(id) {
+  const photoMode = isPhoto4RMode();
+  const targetId = id || (photoMode ? selected4RStyle : selectedLayout);
+  const item = layoutTileCatalog.find(x => x.id === targetId);
+  const modal = document.getElementById('layout-inspect-modal');
+  if (!modal || !item) return;
+  const img = document.getElementById('layout-inspect-img');
+  const title = document.getElementById('layout-inspect-title');
+  const meta = document.getElementById('layout-inspect-meta');
+  if (img) img.src = item.thumb;
+  if (title) title.textContent = item.name;
+  if (meta) meta.textContent = `${item.formatLabel} · ${item.count} photo${item.count > 1 ? 's' : ''}`;
+  modal.classList.add('active');
+}
+
+function closeLayoutInspect() {
+  const modal = document.getElementById('layout-inspect-modal');
+  if (modal) modal.classList.remove('active');
+}
+
+/* =========================================================
+   STEP FLOW: start > style > layout > (pay) > photos > print > QR
+   ========================================================= */
+
+function hideAllPages() {
+  const pagePay = document.getElementById('page-pay');
+  [pageStart, pageStyle, pageLayout, pagePay, pageCapture, pagePrint, pageQr, pageAdmin]
+    .filter(Boolean)
+    .forEach(p => p.classList.remove('active'));
+  document.body.classList.remove('on-start');
+}
+
+function clearQrTimer() {
+  if (qrReturnTimer) { clearInterval(qrReturnTimer); qrReturnTimer = null; }
+}
+
+// Keep the progress pill in sync with the guest flow (hidden in admin)
+function updateStepper(step) {
+  const payOn = typeof isPaymentGateActive === 'function' && isPaymentGateActive();
+  if (typeof updatePaymentStepperVisibility === 'function') updatePaymentStepperVisibility();
+  const order = payOn
+    ? ['start', 'style', 'layout', 'pay', 'capture', 'print', 'qr']
+    : ['start', 'style', 'layout', 'capture', 'print', 'qr'];
+  const idx = order.indexOf(step);
+  const stepper = document.getElementById('stepper');
+  if (!stepper) return;
+  stepper.classList.toggle('hidden', idx < 0);
+  const visibleSteps = Array.from(stepper.querySelectorAll('.step')).filter(el => !el.hidden);
+  visibleSteps.forEach((el, i) => {
+    el.classList.toggle('active', i === idx);
+    el.classList.toggle('done', idx >= 0 && i < idx);
+  });
+}
+
+// Switch between the grouped sections of the admin dashboard
+function switchAdminTab(name) {
+  document.querySelectorAll('.admin-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('#admin-grid .admin-card').forEach(c => {
+    if (c.id === 'pay-admin-auth-box') {
+      c.hidden = (name !== 'payments') || (typeof payAdminToken === 'string' && Boolean(payAdminToken));
+    } else {
+      c.hidden = c.dataset.group !== name;
+    }
+  });
+  const payUnlockedWrap = document.getElementById('pay-admin-unlocked');
+  if (payUnlockedWrap) {
+    payUnlockedWrap.hidden = name !== 'payments' || !(typeof payAdminToken === 'string' && payAdminToken);
+  }
+  document.querySelectorAll('.admin-tab.active').forEach(b => b.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  if (name === 'builder' && typeof initLayoutBuilder === 'function') {
+    requestAnimationFrame(() => initLayoutBuilder());
+  } else if (name === 'branding' && typeof refreshAdminBrandPreview === 'function') {
+    requestAnimationFrame(() => refreshAdminBrandPreview());
+  } else if (name === 'designs' && typeof buildDesignUploadGrid === 'function') {
+    requestAnimationFrame(() => buildDesignUploadGrid());
+  } else if (name === 'payments' && typeof loadPayAdminTab === 'function') {
+    requestAnimationFrame(() => loadPayAdminTab());
+  }
+}
+
+// Switch the layout visibility card between coloured 4R and black & white receipt layouts
+function switchLayoutTab(name) {
+  document.querySelectorAll('.layout-subtab').forEach(b => b.classList.toggle('active', b.dataset.layoutTab === name));
+  const color = document.getElementById('layout-tab-color');
+  const bw = document.getElementById('layout-tab-bw');
+  if (color) color.hidden = name !== 'color';
+  if (bw) bw.hidden = name !== 'bw';
+}
+
+function setCaptureLive(on) {
+  document.body.classList.toggle('capture-live', !!on);
+}
+
+function showStep(step) {
+  stopAdminCamera();
+  if (typeof closeLayoutInspect === 'function') closeLayoutInspect();
+  hideAllPages();
+  clearQrTimer();
+  resetIdleTimer();
+  if (step !== 'capture') setCaptureLive(false);
+  currentStep = step;
+  isAdminOpen = false;
+  if (step === 'capture') holdIdle('capture'); else if (idleHolds.has('capture')) releaseIdle('capture');
+  document.getElementById('page-' + step).classList.add('active');
+  document.body.classList.toggle('on-start', step === 'start');
+  document.body.classList.toggle('on-pay', step === 'pay');
+  document.body.classList.toggle('on-layout', step === 'layout');
+  document.body.classList.toggle('admin-open', step === 'admin');
+  document.getElementById('admin-btn-label').innerText = "Admin Panel";
+  document.getElementById('header-subtitle').innerText = STEP_SUBTITLES[step] || '';
+  updateStepper(step);
+}
+
+function getPhotoCount() {
+  if (isPhoto4RMode()) return photo4rChoiceCount(selected4RStyle);
+  const map = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
+  return (map[selectedLayout] || LAYOUTS.receipt).photoCount;
+}
+
+function selectedStyleName() {
+  if (isPhoto4RMode()) return photo4rTemplateName(selected4RStyle);
+  const map = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
+  const L = map[selectedLayout] || LAYOUTS.receipt;
+  return L.isCustom && L.code ? `${L.code} · ${L.name}` : L.name;
+}
+
+/* ---------- guest-editable text on 4R prints ---------- */
+let guest4RText = default4RText();
+
+function resetGuest4RText() {
+  guest4RText = default4RText();
+  writeGuest4RTextInputs();
+}
+
+function writeGuest4RTextInputs() {
+  const map = { title: 'guest-4r-title', sub: 'guest-4r-sub', note: 'guest-4r-note' };
+  Object.keys(map).forEach(k => {
+    const el = document.getElementById(map[k]);
+    if (el) el.value = guest4RText[k] || '';
+  });
+}
+
+function updateGuest4RText() {
+  const baseline = default4RText();
+  const map = { title: 'guest-4r-title', sub: 'guest-4r-sub', note: 'guest-4r-note' };
+  Object.keys(map).forEach(k => {
+    const el = document.getElementById(map[k]);
+    if (el) {
+      guest4RText[k] = el.value;
+      if (el.value !== (baseline[k] || '')) {
+        guest4RText['_custom_' + k] = true;
+      } else {
+        delete guest4RText['_custom_' + k];
+      }
+    }
+  });
+  renderCanvas();
+}
+
+function toggleTextEditor() {
+  const panel = document.getElementById('text-editor-panel');
+  if (panel) panel.classList.toggle('open');
+}
+
+// START
+function goHomeWithConfirm() {
+  if (!confirmLeaveGuest('Return to start? Current photos will be cleared.')) return;
+  goToStartPage();
+}
+
+function goToStartPage() {
+  clearTimeout(idleTimer);
+  if (typeof resetPaymentSession === 'function') resetPaymentSession();
+  if (typeof syncPublicPaymentConfig === 'function') syncPublicPaymentConfig();
+  resetRetakeState();
+  stopWebcam();
+  capturedPhotos = [];
+  clearGuestStickers(true);
+  resetGuestPhotoPolish(true);
+  resetSessionAssets();
+  // every new guest starts from the admin's default choice
+  config.printMode = defaultPrintModeNow();
+  config.photo4rStyle = adminDefault4RStyle;
+  selected4RStyle = adminDefault4RStyle;
+  selectedColorMode = 'color';
+  resetGuest4RText();
+  updatePrintModeUI();
+  uploadPromise = null;
+  sessionPrinted = false;
+  selectedPrintQty = 1;
+  const qtyDisplay = document.getElementById('print-qty-display');
+  if (qtyDisplay) qtyDisplay.innerText = 1;
+  showStep('start');
+}
+
+// a guest taps the start screen
+function beginGuestSession() {
+  // wake the photo printer now, so it is ready when the photo is sent
+  try { Promise.resolve(window.booth && window.booth.warmPrinter && window.booth.warmPrinter()).catch(() => {}); } catch (e) {}
+  statBump('sessions');
+  // fresh guest: start from the admin's defaults, not the previous guest's edits
+  config.printMode = defaultPrintModeNow();
+  config.photo4rStyle = adminDefault4RStyle;
+  selected4RStyle = adminDefault4RStyle;
+  selectedColorMode = 'color';
+  clearGuestStickers(true);
+  resetGuestPhotoPolish(true);
+  resetGuest4RText();
+  updatePrintModeUI();
+  goToStylePage();
+}
+
+// first choice after start: colour 4R photo or thermal receipt strip
+function goToStylePage() {
+  stopWebcam();
+  capturedPhotos = [];
+  resetSessionAssets();
+  const available = availablePrintModes();
+  if (available.length === 1) {
+    config.printMode = available[0];   // only one option: skip the choice screen
+    goToLayoutPage();
+    return;
+  }
+  if (!printModeAvailable(config.printMode)) config.printMode = available[0];
+  updatePrintStyleUI();
+  showStep('style');
+}
+
+function printModeAvailable(mode) {
+  return mode === 'photo4r' ? config.enableColorPhoto !== false : config.enableReceiptStrip !== false;
+}
+
+function availablePrintModes() {
+  const list = [];
+  if (printModeAvailable('photo4r')) list.push('photo4r');
+  if (printModeAvailable('thermal')) list.push('thermal');
+  if (!list.length) {
+    // corrupt/old settings should never trap guests with no choice at all
+    config.enableColorPhoto = true;
+    config.enableReceiptStrip = true;
+    list.push('photo4r', 'thermal');
+  }
+  return list;
+}
+
+function defaultPrintModeNow() {
+  const wanted = adminDefaultPrintMode || config.printMode || 'thermal';
+  return printModeAvailable(wanted) ? wanted : availablePrintModes()[0];
+}
+
+function updatePrintStyleUI() {
+  const wanted = isPhoto4RMode() ? 'photo4r' : 'thermal';
+  const available = availablePrintModes();
+  const grid = document.querySelector('.style-choices');
+  if (grid) grid.classList.toggle('single', available.length === 1);
+  document.querySelectorAll('.style-choice').forEach(b => {
+    const allowed = printModeAvailable(b.dataset.mode);
+    b.hidden = !allowed;
+    b.disabled = !allowed;
+    const on = allowed && b.dataset.mode === wanted;
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+function choosePrintStyle(mode) {
+  if (!printModeAvailable(mode)) return;
+  config.printMode = (mode === 'photo4r') ? 'photo4r' : 'thermal';
+  if (config.printMode === 'photo4r') config.photo4rStyle = selected4RStyle || 'auto';
+  updatePrintStyleUI();
+  goToLayoutPage();
+}
+
+function retakeAll() {
+  resetRetakeState();
+  statBump('retakes');
+  goToCapturePage();
+}
+
+function setCaptureBackLabel(key) {
+  const span = document.querySelector('#capture-back-btn [data-i18n]');
+  if (!span) return;
+  span.setAttribute('data-i18n', key);
+  if (typeof t === 'function') span.textContent = t(key);
+}
+
+function resetRetakeState() {
+  retakeIndex = null;
+  const cancelBtn = document.getElementById('cancel-retake-btn');
+  if (cancelBtn) cancelBtn.hidden = true;
+  setCaptureBackLabel('capture.changeLayout');
+}
+
+// Show one small preview per captured photo so a guest can replace a single
+// shot from the print screen without redoing the whole set.
+function renderPrintThumbs() {
+  const wrap = document.getElementById('photo-thumbs');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const busy = !!(document.getElementById('print-btn') && document.getElementById('print-btn').disabled);
+  capturedPhotos.forEach((photo, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'photo-thumb';
+    btn.disabled = busy;
+    btn.setAttribute('aria-label', (typeof t === 'function' ? t('capture.retakeOne', { n: i + 1 }) : 'Retake photo ' + (i + 1)));
+    btn.title = btn.getAttribute('aria-label');
+    const img = document.createElement('img');
+    const filteredThumb = typeof getFilteredPhotoCanvas === 'function' ? getFilteredPhotoCanvas(photo) : photo;
+    img.src = filteredThumb.toDataURL('image/jpeg', 0.72);
+    img.alt = 'Photo ' + (i + 1);
+    const badge = document.createElement('span');
+    badge.className = 'thumb-retake';
+    badge.textContent = '↺';
+    btn.appendChild(img);
+    btn.appendChild(badge);
+    btn.onclick = () => retakeSinglePhoto(i);
+    wrap.appendChild(btn);
+  });
+}
+
+function retakeSinglePhoto(index) {
+  if (currentStep !== 'print' || index < 0 || index >= capturedPhotos.length) return;
+  if (document.getElementById('print-btn') && document.getElementById('print-btn').disabled) return;
+  statBump('retakes');
+  retakeIndex = index;
+  const count = capturedPhotos.length;
+  const cancelBtn = document.getElementById('cancel-retake-btn');
+  if (cancelBtn) cancelBtn.hidden = false;
+  setCaptureBackLabel('capture.cancelRetake');
+  document.getElementById('capture-layout-name').innerText = selectedStyleName();
+  document.getElementById('capture-photo-count').innerText = count;
+  document.getElementById('capture-progress').innerText = (typeof t === 'function'
+    ? t('capture.retaking', { n: index + 1, total: count })
+    : 'Retaking photo ' + (index + 1) + ' of ' + count);
+  renderCaptureDots(count, index);
+  document.getElementById('start-btn').disabled = false;
+  showStep('capture');
+  renderCanvas();
+  startWebcam();
+}
+
+function cancelRetake() {
+  if (retakeIndex === null) { guestBack(); return; }
+  resetRetakeState();
+  returnToPrintAfterRetake();
+}
+
+function returnToPrintAfterRetake() {
+  stopWebcam();
+  resetSessionAssets(true);
+  buildGuestFilterTray();
+  renderCanvas();
+  renderPrintThumbs();
+  renderGuestStickerOverlay();
+  updatePrintLimitUI();
+  showStep('print');
+}
+
+// CHOOSE LAYOUT
+function goToLayoutPage() {
+  resetRetakeState();
+  stopWebcam();
+  capturedPhotos = [];
+  clearGuestStickers(true);
+  resetGuestPhotoPolish(true);
+  resetSessionAssets();
+  if (lastBuiltPrintMode !== config.printMode || layoutFilterKey !== 'all') {
+    layoutFilterKey = 'all';
+    buildLayoutTiles();
+    lastBuiltPrintMode = config.printMode;
+  } else {
+    updateLayoutConfirmBar();
+  }
+  showStep('layout');
+  // The in-card title is hidden to keep the previews big; put the step hint in the header.
+  const subEl = document.getElementById('header-subtitle');
+  if (subEl) subEl.innerText = isPhoto4RMode() ? 'Choose your 4 × 6 photo style' : 'Tap a style to begin';
+  // measure the carousel now that it is visible, then show the page holding the current pick
+  updateLayoutGridSizing();
+  const chosenId = isPhoto4RMode() ? selected4RStyle : selectedLayout;
+  const tiles = Array.from(document.querySelectorAll('#layout-grid .layout-tile'));
+  const chosenIndex = Math.max(0, tiles.findIndex(t => t.id === 'tile-' + chosenId));
+  const pageIndex = Math.floor(chosenIndex / layoutsPerView());
+  layoutPageCursor = pageIndex;
+  document.getElementById('layout-grid').scrollTo({ left: layoutPageLeft(pageIndex), behavior: 'instant' });
+  updateLayoutCarousel(pageIndex);
+}
+
+function mirrorCanvas(src) {
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  const x = c.getContext('2d');
+  x.translate(c.width, 0);
+  x.scale(-1, 1);
+  x.drawImage(src, 0, 0);
+  return c;
+}
+
+// Flip every captured photo left/right (guest choice on the review screen)
+function mirrorPhotos() {
+  if (!capturedPhotos.length) return;
+  capturedPhotos = capturedPhotos.map(mirrorCanvas);
+  // the motion clips must be flipped too, or they would face the other way in the GIF
+  if (motionFrames) {
+    motionFrames = motionFrames.map(clip => clip ? clip.map(f => ({ canvas: mirrorCanvas(f.canvas), delay: f.delay })) : clip);
+  }
+  photosMirrored = !photosMirrored;
+  resetSessionAssets(true);   // the strip changed: rebuild colour / GIF / B&W
+  document.getElementById('mirror-btn').classList.toggle('active', photosMirrored);
+  buildGuestFilterTray();
+  renderCanvas();
+  renderPrintThumbs();
+  renderGuestStickerOverlay();
+}
+
+function renderCaptureDots(total, done) {
+  const wrap = document.getElementById('capture-dots');
+  wrap.innerHTML = '';
+  for (let i = 0; i < total; i++) {
+    const d = document.createElement('span');
+    d.className = 'capture-dot' + (i < done ? ' done' : '');
+    wrap.appendChild(d);
+  }
+}
+
+// TAKE PICTURES
+function goToCapturePage() {
+  const styleType = isPhoto4RMode() ? 'photo4r' : 'thermal';
+  if (typeof isPaymentGateActive === 'function' && isPaymentGateActive()
+      && typeof hasValidPaymentUnlockForStyle === 'function' && !hasValidPaymentUnlockForStyle(styleType)) {
+    if (typeof openPaymentGatePage === 'function') openPaymentGatePage();
+    return;
+  }
+  resetRetakeState();
+  capturedPhotos = [];
+  clearGuestStickers(true);
+  resetGuestPhotoPolish(true);
+  resetSessionAssets();
+  photosMirrored = false;
+  uploadPromise = null;
+  sessionPrinted = false;
+  const count = getPhotoCount();
+  document.getElementById('capture-layout-name').innerText = selectedStyleName();
+  document.getElementById('capture-photo-count').innerText = count;
+  document.getElementById('capture-progress').innerText = 'Get ready! Press "Take Photo" when you are.';
+  renderCaptureDots(count, 0);
+  document.getElementById('start-btn').disabled = false;
+  document.getElementById('capture-back-btn').disabled = false;
+  showStep('capture');
+  renderCanvas();
+  startWebcam();
+}
+
+// PRINT
+function goToPrintPage() {
+  stopWebcam();
+  statBump('photoSets');
+  selectedPrintQty = 1;
+  document.getElementById('print-qty-display').innerText = 1;
+  document.getElementById('print-status').innerText = '';
+  setPrintNotice(null);
+  selectedColorMode = 'color';
+  setColorMode('color');
+  updatePrintModeUI();
+  printBtn.disabled = false;
+  retakeBtn.disabled = false;
+  saveDeviceBtn.disabled = false;
+  const saveGifBtn = document.getElementById('save-gif-btn');
+  if (saveGifBtn) saveGifBtn.disabled = false;
+  const mirrorBtn = document.getElementById('mirror-btn');
+  mirrorBtn.disabled = false;
+  mirrorBtn.classList.remove('active');
+  photosMirrored = false;
+  buildGuestFilterTray();
+  buildGuestStickerTray();
+  renderCanvas();
+  renderPrintThumbs();
+  renderGuestStickerOverlay();
+  updatePrintLimitUI();
+  showStep('print');
+}
+
+// QR CODE
+function goToQrPage() {
+  if (typeof consumeActiveUnlockToken === 'function') consumeActiveUnlockToken();
+  statBump('qrShown');
+  displayPostPrintQR();
+  showStep('qr');
+  let left = QR_AUTO_RETURN_SECONDS;
+  const label = document.getElementById('qr-auto-return');
+  label.innerText = `Returning to start in ${left}s...`;
+  qrReturnTimer = setInterval(() => {
+    left--;
+    if (left <= 0) {
+      goToStartPage();
+    } else {
+      label.innerText = `Returning to start in ${left}s...`;
+    }
+  }, 1000);
+}
+
+// Opens the front camera as a 4:3 picture and, where the browser supports it, lets the camera zoom itself
+async function openCameraStream(zoom) {
+  // In the native iOS build, ask iOS for camera permission first. This shows the
+  // system prompt and creates the Camera toggle in Settings. In Safari this is a no-op.
+  if (window.booth && window.booth.startCamera) {
+    try { await window.booth.startCamera(); } catch (e) { /* getUserMedia below reports the error */ }
+  }
+  // WKWebView/iPadOS can reject complex constraints before iOS ever shows the
+  // camera permission prompt. Try simpler requests in order.
+  const attempts = [
+    { video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false },
+    { video: { facingMode: 'user' }, audio: false },
+    { video: true, audio: false }
+  ];
+  let stream = null;
+  let lastError = null;
+  for (const constraints of attempts) {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      break;
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  if (!stream) throw lastError || new Error('Camera could not be opened');
+  let hw = 1;
+  try {
+    const track = stream.getVideoTracks()[0];
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.zoom && zoom > 1) {
+      const z = Math.min(caps.zoom.max, Math.max(caps.zoom.min, zoom));
+      await track.applyConstraints({ advanced: [{ zoom: z }] });
+      const st = track.getSettings ? track.getSettings() : {};
+      hw = st.zoom || z;
+    }
+  } catch (e) { hw = 1; }
+  return { stream, hw };
+}
+
+// the rest of the zoom is done by cropping the middle of the picture
+function softZoom() {
+  return Math.max(1, (config.cameraZoom || 1) / (cameraHwZoom || 1));
+}
+
+function applyVideoZoom(el, z) {
+  if (!el) return;
+  el.style.transform = `scaleX(-1) scale(${z})`;
+}
+
+/* ---------------------------------------------------------
+   CAMERA ORIENTATION
+   iPadOS 26+ standalone/WKWebView builds can paint the camera
+   90° sideways. "auto" corrects that, and the admin can override
+   the angle if a different iPad needs the other direction.
+   --------------------------------------------------------- */
+
+function deviceSystemMajorVersion() {
+  const info = window.boothNativeInfo;
+  let version = info && info.systemVersion;
+  if (!version && navigator.userAgent) {
+    const match = navigator.userAgent.match(/(?:OS|CPU OS) (\d+)[._]/);
+    if (match) version = match[1];
+  }
+  return parseInt(version, 10) || 0;
+}
+
+function isStandaloneWebApp() {
+  if (window.boothNativeInfo && window.boothNativeInfo.isNative) return true;
+  if (window.navigator && window.navigator.standalone === true) return true;
+  return !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+}
+
+function cameraRotationDegrees() {
+  const value = config.cameraRotation;
+  if (value === undefined || value === null || value === '' || value === 'auto') {
+    // Portrait is the primary orientation: the camera frame is already upright
+    // there. On iPadOS 26+ the landscape frame arrives rotated, so correct it.
+    const portrait = window.innerHeight >= window.innerWidth;
+    if (portrait) return 0;
+    return (deviceSystemMajorVersion() >= 26 && isStandaloneWebApp()) ? -90 : 0;
+  }
+  const degrees = parseInt(value, 10);
+  return isNaN(degrees) ? 0 : degrees;
+}
+
+// Draw the live camera into any canvas, applying the correction rotation,
+// the 4:3 centre crop, the zoom and the selfie mirror. Both the on-screen
+// preview and the saved photos use this, so they always match.
+function drawCameraFrameToContext(ctx, outW, outH, sourceVideo, zoom) {
+  if (!ctx || !sourceVideo || sourceVideo.readyState < 2) return false;
+  const vw = sourceVideo.videoWidth || 640;
+  const vh = sourceVideo.videoHeight || 480;
+  const rotation = cameraRotationDegrees();
+  const swap = Math.abs(rotation % 180) === 90;
+  const cw = swap ? vh : vw;
+  const ch = swap ? vw : vh;
+  const crop = getCameraCrop(cw, ch, zoom || 1);
+  // Crop the source to the output's aspect ratio (centred), so the frame is never stretched.
+  let sx = crop.sx, sy = crop.sy, sw = crop.sw, sh = crop.sh;
+  const outAspect = outW / outH;
+  if (sw / sh > outAspect) { const nw = sh * outAspect; sx += (sw - nw) / 2; sw = nw; }
+  else if (sw / sh < outAspect) { const nh = sw / outAspect; sy += (sh - nh) / 2; sh = nh; }
+
+  ctx.save();
+  ctx.translate(outW, 0);
+  ctx.scale(-1, 1); // front camera is mirrored
+  ctx.scale(outW / sw, outH / sh);
+  ctx.translate(-sx, -sy);
+  ctx.translate(cw / 2, ch / 2);
+  if (rotation) ctx.rotate(rotation * Math.PI / 180);
+  ctx.translate(-vw / 2, -vh / 2);
+  ctx.drawImage(sourceVideo, 0, 0, vw, vh);
+  ctx.restore();
+  return true;
+}
+
+const cameraPreviewLoops = {};
+
+function startCameraPreview(key, sourceVideo, canvasId, getZoom) {
+  stopCameraPreview(key);
+  const canvas = document.getElementById(canvasId);
+  if (!canvas || !sourceVideo) return;
+  const ctx = canvas.getContext('2d');
+  const wrapper = canvas.parentElement;
+  const state = { raf: 0, active: true };
+  cameraPreviewLoops[key] = state;
+  const draw = () => {
+    if (!state.active) return;
+    if (wrapper && sourceVideo.readyState >= 2) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round((wrapper.clientWidth || 1) * dpr));
+      const h = Math.max(1, Math.round((wrapper.clientHeight || 1) * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const zoom = typeof getZoom === 'function' ? getZoom() : 1;
+      drawCameraFrameToContext(ctx, w, h, sourceVideo, zoom);
+    }
+    state.raf = requestAnimationFrame(draw);
+  };
+  state.raf = requestAnimationFrame(draw);
+}
+
+function stopCameraPreview(key) {
+  const state = cameraPreviewLoops[key];
+  if (!state) return;
+  state.active = false;
+  if (state.raf) cancelAnimationFrame(state.raf);
+  delete cameraPreviewLoops[key];
+}
+
+function applyCameraRotation() {
+  const rotated = (cameraRotationDegrees() % 360) !== 0;
+  const wrapper = document.getElementById('capture-video-wrapper');
+  if (wrapper) wrapper.classList.toggle('cam-rotate', rotated);
+  const adminWrap = document.querySelector('.cam-preview-wrap');
+  if (adminWrap) adminWrap.classList.toggle('cam-rotate', rotated);
+
+  if (rotated && webcamStream) {
+    startCameraPreview('capture', video, 'camera-preview', softZoom);
+  } else {
+    stopCameraPreview('capture');
+  }
+
+  const adminVideo = document.getElementById('admin-cam');
+  if (rotated && adminCamStream) {
+    startCameraPreview('admin', adminVideo, 'admin-cam-preview', () => {
+      return parseFloat(document.getElementById('cfg-camera-zoom').value) || 1;
+    });
+  } else {
+    stopCameraPreview('admin');
+  }
+}
+
+async function startWebcam() {
+  try {
+    const r = await openCameraStream(config.cameraZoom || 1);
+    webcamStream = r.stream;
+    cameraHwZoom = r.hw;
+    video.srcObject = r.stream;
+    applyVideoZoom(video, softZoom());
+    const wrapper = document.getElementById('capture-video-wrapper');
+    if (wrapper) wrapper.classList.add('cam-live');
+    const startBtn = document.getElementById('start-btn');
+    if (startBtn) startBtn.disabled = false;
+    applyCameraRotation();
+  } catch (err) {
+    const hint = document.getElementById('camera-placeholder');
+    if (hint) {
+      hint.querySelector('strong').innerText = 'Camera unavailable';
+      const sub = hint.querySelector('span');
+      if (sub) sub.innerText = 'Tap here to try again, or ask the host to allow camera access.';
+      hint.onclick = () => { hint.onclick = null; startWebcam(); };
+    }
+    const startBtn = document.getElementById('start-btn');
+    if (startBtn) startBtn.disabled = true;
+    alert("Camera error: " + (err.name ? err.name + ' - ' : '') + err.message);
+  }
+}
+
+// admin: live camera preview so the zoom can be tuned by eye
+async function toggleAdminCamera() {
+  if (adminCamStream) { stopAdminCamera(); return; }
+  try {
+    if (window.booth && window.booth.startCamera) {
+      try { await window.booth.startCamera(); } catch (e) { /* getUserMedia below reports the error */ }
+    }
+    adminCamStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false
+    });
+    document.getElementById('admin-cam').srcObject = adminCamStream;
+    document.getElementById('admin-cam-btn').innerText = '⏹ Stop camera preview';
+    updateCameraZoomPreview();
+    applyCameraRotation();
+  } catch (e) { alert("Camera error: " + e.message); }
+}
+
+function stopAdminCamera() {
+  if (adminCamStream) {
+    adminCamStream.getTracks().forEach(t => t.stop());
+    adminCamStream = null;
+  }
+  stopCameraPreview('admin');
+  const v = document.getElementById('admin-cam');
+  if (v) v.srcObject = null;
+  const btn = document.getElementById('admin-cam-btn');
+  if (btn) btn.innerText = '📷 Start camera preview';
+}
+
+function updateCameraZoomPreview() {
+  const el = document.getElementById('cfg-camera-zoom');
+  const z = el ? (parseFloat(el.value) || 1) : 1;
+  document.getElementById('lbl-camera-zoom').innerText = z.toFixed(1);
+  applyVideoZoom(document.getElementById('admin-cam'), z);
+}
+
+function stopWebcam() {
+  if (webcamStream) {
+    webcamStream.getTracks().forEach(track => track.stop());
+    webcamStream = null;
+  }
+  stopCameraPreview('capture');
+  const wrapper = document.getElementById('capture-video-wrapper');
+  if (wrapper) wrapper.classList.remove('cam-live', 'cam-rotate');
+  const hint = document.getElementById('camera-placeholder');
+  if (hint) hint.querySelector('strong').innerText = 'Warming up the camera…';
+}
+
+// Replace one photo in an already-finished set, then go straight back to print.
+async function runSingleRetake() {
+  const index = retakeIndex;
+  const count = capturedPhotos.length;
+  const startBtn = document.getElementById('start-btn');
+  const backBtn = document.getElementById('capture-back-btn');
+  const progress = document.getElementById('capture-progress');
+  startBtn.disabled = true;
+  if (backBtn) backBtn.disabled = false;
+  setCaptureLive(true);
+
+  try {
+    progress.innerText = 'Photo ' + (index + 1) + ' of ' + count;
+    await runCountdown(config.countdown);
+    if (currentStep !== 'capture' || retakeIndex !== index) return;
+    triggerFlash();
+    playShutterSound();
+    const shot = captureFrame();
+    const clip = await captureMotionFrames(MOTION_CLIP_MS);
+    if (currentStep !== 'capture' || retakeIndex !== index) return;
+    capturedPhotos[index] = shot;
+    if (motionFrames && clip) motionFrames[index] = clip;
+
+    progress.innerText = (typeof t === 'function' ? t('capture.retakeUpdated') : 'Updated! Back to your print...');
+    await new Promise(r => setTimeout(r, 500));
+    if (currentStep !== 'capture' || retakeIndex !== index) return;
+    resetRetakeState();
+    returnToPrintAfterRetake();
+  } finally {
+    if (currentStep === 'capture' && retakeIndex === index) {
+      // Interrupted (e.g. user left mid-retake): restore controls.
+      setCaptureLive(false);
+      startBtn.disabled = false;
+      if (backBtn) backBtn.disabled = false;
+    }
+  }
+}
+
+async function startPhotoSession() {
+  if (currentStep !== 'capture') return;
+  if (retakeIndex !== null) { await runSingleRetake(); return; }
+  const count = getPhotoCount();
+  const startBtn = document.getElementById('start-btn');
+  const backBtn = document.getElementById('capture-back-btn');
+  const progress = document.getElementById('capture-progress');
+
+  capturedPhotos = [];
+  resetSessionAssets();
+  motionFrames = [];               // one motion clip per photo slot
+  startBtn.disabled = true;
+  if (backBtn) backBtn.disabled = false;
+  renderCaptureDots(count, 0);
+  setCaptureLive(true);
+
+  try {
+    for (let i = 0; i < count; i++) {
+      if (currentStep !== 'capture') return;
+      progress.innerText = `Photo ${i + 1} of ${count}`;
+      await runCountdown(config.countdown);
+      if (currentStep !== 'capture') return; // user left the page mid-session
+      triggerFlash();
+      playShutterSound();
+      capturedPhotos.push(captureFrame());
+      renderCaptureDots(count, i + 1);
+      const clip = await captureMotionFrames(MOTION_CLIP_MS);
+      if (currentStep !== 'capture') return;
+      if (motionFrames) motionFrames.push(clip);
+    }
+
+    progress.innerText = 'All done! Preparing your print...';
+    await new Promise(r => setTimeout(r, 700));
+    if (currentStep !== 'capture') return;
+    goToPrintPage();
+  } finally {
+    if (currentStep === 'capture') {
+      // Only reached when the session was interrupted before handoff.
+      setCaptureLive(false);
+      startBtn.disabled = false;
+      if (backBtn) backBtn.disabled = false;
+    }
+  }
+}
+
+function runCountdown(seconds) {
+  return new Promise((resolve) => {
+    let count = seconds;
+    countdownEl.innerText = count;
+    playBeepSound(count === 1);
+    const timer = setInterval(() => {
+      count--;
+      if (count > 0) {
+        countdownEl.innerText = count;
+        playBeepSound(count === 1);
+      } else {
+        clearInterval(timer);
+        countdownEl.innerText = "";
+        resolve();
+      }
+    }, 1000);
+  });
+}
+
+function triggerFlash() {
+  flashEl.classList.add('active');
+  setTimeout(() => {
+    flashEl.classList.remove('active');
+  }, 120);
+}
+
+// the 4:3 area of the camera picture that is kept: centred, cropped (never squeezed), then zoomed in
+function getCameraCrop(vw, vh, zoom) {
+  const aspect = 4 / 3;
+  let sw, sh;
+  if (vw / vh > aspect) { sh = vh; sw = vh * aspect; } else { sw = vw; sh = vw / aspect; }
+  const z = Math.max(1, zoom || 1);
+  sw /= z;
+  sh /= z;
+  return { sx: (vw - sw) / 2, sy: (vh - sh) / 2, sw, sh };
+}
+
+function captureFrame() {
+  const tempCanvas = document.createElement('canvas');
+  tempCanvas.width = 960;
+  tempCanvas.height = 720;
+  drawCameraFrameToContext(tempCanvas.getContext('2d'), tempCanvas.width, tempCanvas.height, video, softZoom());
+  return tempCanvas;
+}
+
+function savePhotoToDevice() {
+  // always save the colour version, even when the guest chose a B&W print
+  const colorCanvas = paintStripWithPhotos(capturedPhotos);
+  downloadDataUrl(colorCanvas.toDataURL('image/png'), `photobooth-color-${Date.now()}.png`);
+}
+
+/* =========================================================
+   ANIMATED GIF + THREE-FILE DIGITAL GALLERY
+   ========================================================= */
+
+// Clear anything tied to the previous guest's photos. Pass true to keep the
+// (already flipped) motion clips when mirrorPhotos() changes the strip.
+function resetSessionAssets(keepMotion) {
+  sessionAssetsPromise = null;
+  if (!keepMotion) motionFrames = null;
+  currentSessionId = null;
+}
+
+// Records REAL movement by sampling the live camera for a short moment after
+// each photo. No MediaRecorder needed, so it works on iPad browsers.
+async function captureMotionFrames(durationMs) {
+  if (!webcamStream || !video || video.readyState < 2) return null;
+  const frames = [];
+  const frameCount = Math.max(1, Math.round(durationMs / GIF_FRAME_DELAY_MS));
+  for (let i = 0; i < frameCount; i++) {
+    if (currentStep !== 'capture') return null;
+    const frame = document.createElement('canvas');
+    frame.width = GIF_WIDTH;
+    frame.height = Math.round(GIF_WIDTH * 3 / 4);
+    drawCameraFrameToContext(frame.getContext('2d'), frame.width, frame.height, video, softZoom());
+    frames.push({ canvas: frame, delay: GIF_FRAME_DELAY_MS });
+    if (i < frameCount - 1) await new Promise(resolve => setTimeout(resolve, GIF_FRAME_DELAY_MS));
+  }
+  return frames.length ? frames : null;
+}
+
+function downloadDataUrl(dataUrl, filename) {
+  const link = document.createElement('a');
+  link.download = filename;
+  link.href = dataUrl;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+async function saveGifToDevice() {
+  const btn = document.getElementById('save-gif-btn');
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  const oldLabel = btn.innerText;
+  btn.innerText = 'Preparing GIF…';
+  try {
+    const assets = await buildSessionAssets();
+    downloadDataUrl(assets.gifDataUrl, `photobooth-${Date.now()}.gif`);
+  } catch (e) {
+    console.error('Could not build the GIF:', e);
+    alert('The GIF could not be prepared on this device.');
+  } finally {
+    btn.innerText = oldLabel || '🎞️ Save GIF';
+    btn.disabled = false;
+  }
+}
+
+function getGalleryBaseUrl() {
+  return (config.galleryUrl || '').trim().replace(/\/+$/, '');
+}
+
+function isDigitalCopyConfigured() {
+  return config.digitalCopyEnabled !== false && !!getGalleryBaseUrl();
+}
+
+function buildGalleryUrl(session) {
+  return getGalleryBaseUrl() + '?session=' + encodeURIComponent(session);
+}
+
+function makeSessionId() {
+  const random = Math.random().toString(36).slice(2, 8).toUpperCase();
+  return 'M' + Date.now().toString(36).toUpperCase() + '-' + random;
+}
+
+function bytesToDataUrl(bytes, mime) {
+  let binary = '';
+  const chunk = 8192;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return `data:${mime};base64,${btoa(binary)}`;
+}
+
+// Compose a full colour print with the supplied photos, using whichever layout
+// the guest chose (thermal strip or one of the 4R layouts).
+function paintStripWithPhotos(photos) {
+  const strip = document.createElement('canvas');
+  const filtered = typeof getFilteredPhotos === 'function' ? getFilteredPhotos(photos) : photos;
+  if (typeof isPhoto4RMode === 'function' && isPhoto4RMode()) {
+    render4RPhoto(strip, filtered, config.photo4rStyle, 'color', guest4RText);
+  } else {
+    paintLayout(strip, selectedLayout, filtered, false);
+  }
+  return strip;
+}
+
+// Keep GIF frames small enough to encode quickly on an iPad (4R is 1200x1800).
+function fitGifFrame(source) {
+  if (source.width <= GIF_WIDTH) return source;
+  const c = document.createElement('canvas');
+  c.width = GIF_WIDTH;
+  c.height = Math.max(1, Math.round(source.height * GIF_WIDTH / source.width));
+  c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+  return c;
+}
+
+function renderLayoutFrame(photoCanvas, photos) {
+  const list = (photos && photos.length) ? photos.slice() : [];
+  if (list.length) list[list.length - 1] = photoCanvas;
+  else list.push(photoCanvas);
+  return paintStripWithPhotos(list);
+}
+
+// One animated frame: EVERY photo slot shows its own motion clip at the same
+// point in time, so the whole layout moves instead of just the last photo.
+function createLayoutMotionFrames(clipsBySlot, photos) {
+  if (!clipsBySlot || !clipsBySlot.length) return null;
+  if (!clipsBySlot.some(c => c && c.length)) return null;
+  const frameCount = Math.max(...clipsBySlot.map(c => (c && c.length) || 0));
+  const frames = [];
+  for (let t = 0; t < frameCount; t++) {
+    const list = (photos && photos.length) ? photos.slice() : [];
+    clipsBySlot.forEach((clip, slot) => {
+      if (!clip || !clip.length || slot >= list.length) return; // no clip for this slot -> keep its still
+      list[slot] = clip[Math.min(t, clip.length - 1)].canvas;
+    });
+    frames.push({ canvas: fitGifFrame(paintStripWithPhotos(list)), delay: GIF_FRAME_DELAY_MS });
+  }
+  return frames;
+}
+
+// Fallback if the camera clip is unavailable: a still of the finished strip.
+function createStaticPhotoFrames(photos, fallbackCanvas) {
+  const source = (photos && photos.length) ? photos[photos.length - 1] : fallbackCanvas;
+  return [{ canvas: fitGifFrame(renderLayoutFrame(source, photos)), delay: 600 }];
+}
+
+// Memoised so the iPad only builds the GIF/B&W/colour versions once per session.
+function buildSessionAssets() {
+  if (!sessionAssetsPromise) {
+    sessionAssetsPromise = (async () => {
+      const colorCanvas = paintStripWithPhotos(capturedPhotos);
+      const bwCanvas = document.createElement('canvas');
+      drawThermalPreview(colorCanvas, bwCanvas, currentPrintSettings());
+      const gifFrames = createLayoutMotionFrames(motionFrames, capturedPhotos)
+        || createStaticPhotoFrames(capturedPhotos, colorCanvas);
+      const gifBytes = encodeGIF(gifFrames, { colors: 256 });
+      return {
+        colorDataUrl: colorCanvas.toDataURL('image/jpeg', 0.85),
+        bwDataUrl: bwCanvas.toDataURL('image/png'),
+        gifBytes: gifBytes,
+        gifDataUrl: bytesToDataUrl(gifBytes, 'image/gif')
+      };
+    })();
+  }
+  return sessionAssetsPromise;
+}
+
+async function uploadAsset(session, kind, filename, dataUrl) {
+  const params = new URLSearchParams();
+  params.append('action', 'upload');
+  params.append('session', session);
+  params.append('kind', kind);
+  params.append('filename', filename);
+  params.append('fileData', dataUrl);
+
+  try {
+    const response = await fetch(getGalleryBaseUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body: params.toString()
+    });
+    try { return await response.json(); } catch (e) { return null; }
+  } catch (e) {
+    // Apps Script often omits CORS headers; the POST still reaches the script.
+    console.warn('Upload response was not readable; assuming the file was sent.', e);
+    return null;
+  }
+}
+
+async function uploadSessionAssets(session) {
+  try {
+    const assets = await buildSessionAssets();
+    const files = [
+      ['color', `${session}-color.jpg`, assets.colorDataUrl],
+      ['bw', `${session}-bw.png`, assets.bwDataUrl],
+      ['gif', `${session}-gif.gif`, assets.gifDataUrl]
+    ];
+    let lastResult = null;
+    for (const [kind, filename, dataUrl] of files) {
+      lastResult = await uploadAsset(session, kind, filename, dataUrl);
+      if (lastResult && lastResult.status === 'error') console.warn('Upload error:', lastResult.message);
+    }
+    currentDownloadUrl = (lastResult && lastResult.viewUrl) || buildGalleryUrl(session);
+    deliveryState = 'ok';
+  } catch (e) {
+    console.error('Digital copy upload failed:', e);
+    deliveryState = 'failed';
+    currentDownloadUrl = null;   // never send guests to an unrelated folder
+  }
+}
+
+function displayPostPrintQR() {
+  qrcodeDisplayTarget.innerHTML = "";
+  const offlineBox = document.getElementById('qr-offline');
+  const intro = document.getElementById('qr-intro');
+  const pill = document.getElementById('qr-status-pill');
+  if (pill) pill.hidden = true;
+
+  // No configured storage, no internet, or a failed upload: offer the
+  // on-device copies instead of a QR code that leads nowhere.
+  if (!currentDownloadUrl) {
+    postPrintQrContainer.classList.remove('active');
+    if (offlineBox) offlineBox.hidden = false;
+    const titleEl = document.getElementById('qr-offline-title');
+    const textEl = document.getElementById('qr-offline-text');
+    let title = '⚠️ Digital copy unavailable';
+    let text = 'Your photos are ready, but the digital copy could not be uploaded. Save them to this iPad before you go.';
+    if (deliveryState === 'off' || !isDigitalCopyConfigured()) {
+      title = '☁️ Digital copies are off';
+      text = 'This booth keeps photos on the iPad. Save them below before you go.';
+    } else if (deliveryState === 'offline' || navigator.onLine === false) {
+      title = '📴 No internet connection';
+      text = 'The QR digital copy needs internet, but your photos are safe. Save them to this iPad before you go.';
+    }
+    if (titleEl) titleEl.innerText = title;
+    if (textEl) textEl.innerText = text;
+    if (intro) intro.innerText = text;
+    return;
+  }
+
+  if (offlineBox) offlineBox.hidden = true;
+  if (pill) {
+    const queued = deliveryState === 'queued';
+    pill.hidden = !queued;
+    pill.textContent = queued ? 'Photo is on its way — will upload automatically once back online.' : '';
+  }
+  if (intro && typeof t === 'function') intro.innerText = t('qr.intro');
+  try {
+    const qr = qrcode(0, 'L');
+    qr.addData(currentDownloadUrl);
+    qr.make();
+    const qrImgTag = qr.createImgTag(7, 4);
+    qrcodeDisplayTarget.innerHTML = qrImgTag;
+    postPrintQrContainer.classList.add('active');
+  } catch (err) {
+    qrcodeDisplayTarget.innerText = currentDownloadUrl;
+    postPrintQrContainer.classList.add('active');
+  }
+}
+
+function ensureUploadStarted() {
+  if (!uploadPromise) {
+    // No link configured: keep everything on the iPad and skip the upload.
+    if (!isDigitalCopyConfigured()) {
+      deliveryState = 'off';
+      currentSessionId = null;
+      currentDownloadUrl = null;
+      uploadPromise = Promise.resolve();
+      return uploadPromise;
+    }
+    // Offline: skip the doomed upload and resolve immediately so the booth
+    // never stalls on the print screen. The QR page shows the fallback.
+    if (navigator.onLine === false) {
+      // Offline: the QR is still shown. The photos are kept on this iPad and
+      // uploaded automatically once the connection is back.
+      deliveryState = 'queued';
+      currentSessionId = makeSessionId();
+      currentDownloadUrl = buildGalleryUrl(currentSessionId);
+      uploadPromise = queueSessionForLater(currentSessionId).catch(err => {
+        console.error('Could not keep the photos for later upload:', err);
+        deliveryState = 'failed';
+        currentDownloadUrl = null;
+      });
+      return uploadPromise;
+    }
+    deliveryState = 'ok';
+    currentSessionId = makeSessionId();
+    // The QR is valid straight away; the gallery shows "still uploading" until all files land.
+    currentDownloadUrl = buildGalleryUrl(currentSessionId);
+    uploadPromise = uploadSessionAssets(currentSessionId);
+  }
+  return uploadPromise;
+}
+
+/* ---------- Offline upload queue ----------
+   Photos taken while the iPad has no internet are kept in IndexedDB and sent
+   to the gallery when it comes back online. The gallery link on the QR works
+   straight away and shows "still uploading" until the files arrive. */
+const UPLOAD_QUEUE_DB = 'memorytab-upload-queue';
+let uploadQueueBusy = false;
+
+function openUploadQueueDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(UPLOAD_QUEUE_DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('queue', { keyPath: 'session' });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function uploadQueueWrite(fn) {
+  return openUploadQueueDB().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction('queue', 'readwrite');
+    fn(tx.objectStore('queue'));
+    tx.oncomplete = () => { db.close(); resolve(true); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
+}
+
+function uploadQueueAll() {
+  return openUploadQueueDB().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction('queue', 'readonly');
+    const req = tx.objectStore('queue').getAll();
+    tx.oncomplete = () => { db.close(); resolve(req.result || []); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
+}
+
+async function queueSessionForLater(session) {
+  const assets = await buildSessionAssets();
+  await uploadQueueWrite(store => store.put({
+    session,
+    createdAt: Date.now(),
+    files: [
+      { kind: 'color', filename: `${session}-color.jpg`, dataUrl: assets.colorDataUrl },
+      { kind: 'bw', filename: `${session}-bw.png`, dataUrl: assets.bwDataUrl },
+      { kind: 'gif', filename: `${session}-gif.gif`, dataUrl: assets.gifDataUrl }
+    ]
+  }));
+}
+
+async function flushUploadQueue() {
+  if (uploadQueueBusy || navigator.onLine === false || !isDigitalCopyConfigured()) return;
+  uploadQueueBusy = true;
+  try {
+    const items = await uploadQueueAll();
+    for (const item of items) {
+      let ok = true;
+      for (const f of item.files) {
+        const result = await uploadAsset(item.session, f.kind, f.filename, f.dataUrl);
+        if (result && result.status === 'error') ok = false;
+      }
+      if (ok) await uploadQueueWrite(store => store.delete(item.session));
+    }
+  } catch (err) {
+    console.warn('Upload queue paused:', err);
+  } finally {
+    uploadQueueBusy = false;
+  }
+}
+
+// Let the host know when the booth gains or loses internet, without blocking anything.
+function updateConnectivityNotice() {
+  if (navigator.onLine === false) {
+    showToast('Offline: photos, printing, and saving to this iPad still work. QR digital copies need internet.');
+  } else if (isDigitalCopyConfigured()) {
+    showToast('Back online: QR digital copies are available again.');
+  }
+}
+window.addEventListener('offline', updateConnectivityNotice);
+window.addEventListener('online', updateConnectivityNotice);
+window.addEventListener('online', flushUploadQueue);
+setTimeout(flushUploadQueue, 4000);
+setInterval(flushUploadQueue, 60000);
+
+// one place to show / hide the notice box (also makes room for it on small screens)
+function setPrintNotice(text) {
+  const box = document.getElementById('print-error-box');
+  if (text) {
+    document.getElementById('print-error-text').innerText = text;
+    box.style.display = 'block';
+  } else {
+    box.style.display = 'none';
+  }
+  pagePrint.classList.toggle('has-notice', !!text);
+}
+
+function setPrintButtonsBusy(busy) {
+  printBtn.disabled = busy;
+  retakeBtn.disabled = busy;
+  document.querySelectorAll('.photo-thumb').forEach(b => { b.disabled = busy; });
+  saveDeviceBtn.disabled = busy;
+  const saveGifBtn = document.getElementById('save-gif-btn');
+  if (saveGifBtn) saveGifBtn.disabled = busy;
+  document.getElementById('mirror-btn').disabled = busy;
+  document.querySelectorAll('.guest-sticker-btn, .gs-tool-btn, .guest-filter-btn').forEach(b => { b.disabled = busy; });
+  const brightSlider = document.getElementById('guest-bright-slider');
+  if (brightSlider) brightSlider.disabled = busy;
+}
+
+/* ---------- Post-Capture Photo Filter & Brightness Polish ---------- */
+const GUEST_PHOTO_FILTERS = [
+  { id: 'original',   name: 'Original',     brightness: 1.00, contrast: 1.00, saturate: 1.00, sepia: 0.00, grayscale: 0, hueDeg:  0, overlay: null },
+  { id: 'softglow',   name: 'Soft Glow',    brightness: 1.09, contrast: 0.95, saturate: 1.06, sepia: 0.00, grayscale: 0, hueDeg:  0, overlay: [255, 244, 236, 0.10] },
+  { id: 'korean',     name: 'K-Studio',     brightness: 1.10, contrast: 1.04, saturate: 0.86, sepia: 0.00, grayscale: 0, hueDeg:  0, overlay: [245, 248, 255, 0.08] },
+  { id: 'warm',       name: 'Warm Golden',  brightness: 1.04, contrast: 1.02, saturate: 1.18, sepia: 0.18, grayscale: 0, hueDeg:  0, overlay: [255, 175,  90, 0.08] },
+  { id: 'peach',      name: 'Peach Pop',    brightness: 1.06, contrast: 0.98, saturate: 1.22, sepia: 0.00, grayscale: 0, hueDeg: -6, overlay: [255, 160, 150, 0.09] },
+  { id: 'cool',       name: 'Cool Crisp',   brightness: 1.03, contrast: 1.06, saturate: 0.94, sepia: 0.00, grayscale: 0, hueDeg:  6, overlay: [130, 190, 255, 0.08] },
+  { id: 'vintage',    name: 'Vintage Film', brightness: 1.03, contrast: 0.92, saturate: 0.88, sepia: 0.30, grayscale: 0, hueDeg:  0, overlay: [235, 205, 155, 0.10] },
+  { id: 'disposable', name: 'Disposable',   brightness: 1.02, contrast: 1.18, saturate: 1.12, sepia: 0.12, grayscale: 0, hueDeg:  0, overlay: [180, 220, 170, 0.07] },
+  { id: 'bw',         name: 'Crisp B&W',    brightness: 1.03, contrast: 1.12, saturate: 1.00, sepia: 0.00, grayscale: 1, hueDeg:  0, overlay: null },
+  { id: 'noir',       name: 'Noir Drama',   brightness: 0.97, contrast: 1.38, saturate: 1.00, sepia: 0.00, grayscale: 1, hueDeg:  0, overlay: null }
+];
+
+let guestPhotoFilter = 'original';
+let guestPhotoBrightness = 0; // -25 .. +35
+let filteredPhotoCache = new WeakMap();
+let _ctxFilterSupport = null;
+let _filterRafId = 0;
+
+function supportsCtxFilter() {
+  if (_ctxFilterSupport !== null) return _ctxFilterSupport;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 2; c.height = 2;
+    const x = c.getContext('2d');
+    if (!x || !('filter' in x)) { _ctxFilterSupport = false; return false; }
+    x.filter = 'grayscale(1)';
+    x.fillStyle = '#ff0000';
+    x.fillRect(0, 0, 2, 2);
+    const d = x.getImageData(0, 0, 1, 1).data;
+    _ctxFilterSupport = (d[0] === d[1] && d[1] === d[2] && d[0] < 200);
+  } catch (_) {
+    _ctxFilterSupport = false;
+  }
+  return _ctxFilterSupport;
+}
+
+function activeGuestFilterPreset() {
+  return GUEST_PHOTO_FILTERS.find(f => f.id === guestPhotoFilter) || GUEST_PHOTO_FILTERS[0];
+}
+
+function applyFilterPresetToCanvas(src, preset, brightOffset, outW, outH) {
+  const w = outW || src.width || 960;
+  const h = outH || src.height || 720;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext('2d');
+  const userBright = Math.max(0.55, Math.min(1.55, 1 + (brightOffset || 0) / 100));
+  const totalBright = (preset.brightness || 1) * userBright;
+
+  if (supportsCtxFilter()) {
+    const parts = [];
+    if (preset.grayscale) parts.push(`grayscale(${preset.grayscale})`);
+    if (preset.sepia) parts.push(`sepia(${preset.sepia})`);
+    if (preset.saturate !== 1) parts.push(`saturate(${preset.saturate})`);
+    if (preset.contrast !== 1) parts.push(`contrast(${preset.contrast})`);
+    if (preset.hueDeg) parts.push(`hue-rotate(${preset.hueDeg}deg)`);
+    if (Math.abs(totalBright - 1) > 0.005) parts.push(`brightness(${totalBright.toFixed(3)})`);
+    ctx.save();
+    ctx.filter = parts.length ? parts.join(' ') : 'none';
+    ctx.drawImage(src, 0, 0, w, h);
+    ctx.restore();
+    if (preset.overlay) {
+      const [or, og, ob, oa] = preset.overlay;
+      ctx.save();
+      ctx.fillStyle = `rgba(${or},${og},${ob},${oa})`;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+    return out;
+  }
+
+  // Pixel fallback for iPadOS / WebKit environments where ctx.filter is disabled
+  ctx.drawImage(src, 0, 0, w, h);
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  const sat = preset.saturate != null ? preset.saturate : 1;
+  const con = preset.contrast != null ? preset.contrast : 1;
+  const sep = preset.sepia || 0;
+  const gray = preset.grayscale || 0;
+  const hueShift = (preset.hueDeg || 0) * 0.5;
+  const ov = preset.overlay;
+  const ovA = ov ? ov[3] : 0;
+
+  for (let i = 0; i < d.length; i += 4) {
+    let r = d[i] * totalBright;
+    let g = d[i + 1] * totalBright;
+    let b = d[i + 2] * totalBright;
+
+    if (con !== 1) {
+      r = (r - 128) * con + 128;
+      g = (g - 128) * con + 128;
+      b = (b - 128) * con + 128;
+    }
+    if (gray >= 1) {
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = g = b = lum;
+    } else if (sat !== 1) {
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      r = lum + (r - lum) * sat;
+      g = lum + (g - lum) * sat;
+      b = lum + (b - lum) * sat;
+    }
+    if (sep > 0) {
+      const sr = r * 0.393 + g * 0.769 + b * 0.189;
+      const sg = r * 0.349 + g * 0.686 + b * 0.168;
+      const sb = r * 0.272 + g * 0.534 + b * 0.131;
+      r = r * (1 - sep) + sr * sep;
+      g = g * (1 - sep) + sg * sep;
+      b = b * (1 - sep) + sb * sep;
+    }
+    if (hueShift !== 0) {
+      r -= hueShift;
+      b += hueShift;
+    }
+    if (ovA > 0) {
+      r = r * (1 - ovA) + ov[0] * ovA;
+      g = g * (1 - ovA) + ov[1] * ovA;
+      b = b * (1 - ovA) + ov[2] * ovA;
+    }
+    d[i] = r < 0 ? 0 : (r > 255 ? 255 : r);
+    d[i + 1] = g < 0 ? 0 : (g > 255 ? 255 : g);
+    d[i + 2] = b < 0 ? 0 : (b > 255 ? 255 : b);
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
+function getFilteredPhotoCanvas(src) {
+  if (!src) return src;
+  if (guestPhotoFilter === 'original' && guestPhotoBrightness === 0) return src;
+  const key = `${guestPhotoFilter}:${guestPhotoBrightness}`;
+  const cached = filteredPhotoCache.get(src);
+  if (cached && cached.key === key) return cached.canvas;
+  const result = applyFilterPresetToCanvas(src, activeGuestFilterPreset(), guestPhotoBrightness);
+  filteredPhotoCache.set(src, { key, canvas: result });
+  return result;
+}
+
+function getFilteredPhotos(list) {
+  if (!list || !list.length) return list;
+  if (guestPhotoFilter === 'original' && guestPhotoBrightness === 0) return list;
+  return list.map(p => getFilteredPhotoCanvas(p));
+}
+
+function syncGuestFilterUI() {
+  const preset = activeGuestFilterPreset();
+  const activeEl = document.getElementById('guest-filter-active-name');
+  if (activeEl) activeEl.textContent = preset.name;
+  const slider = document.getElementById('guest-bright-slider');
+  if (slider) slider.value = String(guestPhotoBrightness);
+  const valEl = document.getElementById('guest-bright-val');
+  if (valEl) valEl.textContent = (guestPhotoBrightness > 0 ? '+' : '') + guestPhotoBrightness + '%';
+  const resetBtn = document.getElementById('guest-filter-reset-btn');
+  if (resetBtn) resetBtn.hidden = (guestPhotoFilter === 'original' && guestPhotoBrightness === 0);
+  document.querySelectorAll('#guest-filter-tray .guest-filter-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.filterId === guestPhotoFilter);
+  });
+}
+
+function buildGuestFilterTray() {
+  const row = document.getElementById('guest-filter-row');
+  const tray = document.getElementById('guest-filter-tray');
+  if (!row || !tray) return;
+  const sample = (capturedPhotos && capturedPhotos[0]) || null;
+  tray.innerHTML = '';
+
+  GUEST_PHOTO_FILTERS.forEach(preset => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'guest-filter-btn' + (preset.id === guestPhotoFilter ? ' active' : '');
+    btn.dataset.filterId = preset.id;
+    btn.title = preset.name;
+    btn.setAttribute('aria-label', 'Filter: ' + preset.name);
+    btn.onclick = () => setGuestPhotoFilter(preset.id);
+
+    let thumb;
+    if (sample) {
+      thumb = applyFilterPresetToCanvas(sample, preset, 0, 128, 96);
+    } else {
+      thumb = document.createElement('canvas');
+      thumb.width = 128; thumb.height = 96;
+      const tc = thumb.getContext('2d');
+      tc.fillStyle = '#d8d4e2';
+      tc.fillRect(0, 0, 128, 96);
+    }
+
+    const label = document.createElement('span');
+    label.className = 'guest-filter-name';
+    label.textContent = preset.name;
+
+    btn.append(thumb, label);
+    tray.appendChild(btn);
+  });
+
+  syncGuestFilterUI();
+}
+
+function scheduleFilterRender(refreshThumbs) {
+  if (_filterRafId) cancelAnimationFrame(_filterRafId);
+  _filterRafId = requestAnimationFrame(() => {
+    _filterRafId = 0;
+    renderCanvas();
+    if (refreshThumbs) renderPrintThumbs();
+  });
+}
+
+function setGuestPhotoFilter(id) {
+  if (printBtn && printBtn.disabled) return;
+  if (!GUEST_PHOTO_FILTERS.some(f => f.id === id)) return;
+  guestPhotoFilter = id;
+  resetSessionAssets(true);
+  syncGuestFilterUI();
+  scheduleFilterRender(true);
+}
+
+function setGuestBrightness(val) {
+  if (printBtn && printBtn.disabled) return;
+  const n = Math.max(-25, Math.min(35, parseInt(val, 10) || 0));
+  guestPhotoBrightness = n;
+  resetSessionAssets(true);
+  syncGuestFilterUI();
+  scheduleFilterRender(false);
+}
+
+function resetGuestPhotoPolish(silent) {
+  guestPhotoFilter = 'original';
+  guestPhotoBrightness = 0;
+  filteredPhotoCache = new WeakMap();
+  syncGuestFilterUI();
+  if (!silent) {
+    resetSessionAssets(true);
+    renderCanvas();
+    renderPrintThumbs();
+  }
+}
+
+/* ---------- Guest Sticker Stamp Bar ---------- */
+let guestStickers = [];
+let selectedGuestStickerId = null;
+
+function isGuestStickersAllowed() {
+  return true;
+}
+
+function guestStickerChoices() {
+  const choices = [];
+  const customMap = (config && config.customStickerImages4R) || {};
+  Object.keys(customMap).forEach(key => {
+    if (customMap[key]) choices.push({ kind: 'image', key, label: 'Event sticker' });
+  });
+  if (typeof BUILDER_STICKERS !== 'undefined') {
+    const curatedKeys = [
+      'heart', 'star', 'sparkle', 'crown', 'bow', 'flower', 'burst',
+      'em-spark', 'em-heart', 'em-kiss', 'em-cam', 'em-party',
+      'em-conf', 'em-cool', 'em-cherry', 'em-butter', 'em-daisy',
+      'em-crown', 'em-ribbon', 'em-disco'
+    ];
+    curatedKeys.forEach(k => {
+      const def = BUILDER_STICKERS.find(s => s.key === k);
+      if (def) choices.push(def);
+    });
+  }
+  return choices;
+}
+
+function buildGuestStickerTray() {
+  const row = document.getElementById('guest-sticker-row');
+  const tray = document.getElementById('guest-sticker-tray');
+  if (!row || !tray) return;
+  const allowed = isGuestStickersAllowed();
+  row.hidden = !allowed;
+  if (!allowed) return;
+
+  tray.innerHTML = '';
+  guestStickerChoices().forEach(def => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'guest-sticker-btn';
+    btn.title = def.label || 'Add sticker';
+    btn.setAttribute('aria-label', def.label || 'Add sticker');
+    btn.onclick = () => addGuestSticker(def);
+
+    if (def.kind === 'image') {
+      const img = document.createElement('img');
+      img.src = config.customStickerImages4R[def.key];
+      img.alt = def.label || 'Sticker';
+      btn.appendChild(img);
+    } else if (def.kind === 'emoji') {
+      const em = document.createElement('span');
+      em.className = 'gs-emoji';
+      em.textContent = def.emoji || '✨';
+      btn.appendChild(em);
+    } else if (typeof drawVectorSticker === 'function') {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      drawVectorSticker(c.getContext('2d'), def.key, 64, 64, def.defaultColor || '#ff4f8b');
+      btn.appendChild(c);
+    }
+    tray.appendChild(btn);
+  });
+  syncGuestStickerButtons();
+}
+
+function addGuestSticker(def) {
+  if (!isGuestStickersAllowed()) return;
+  const n = guestStickers.length;
+  const offsets = [
+    [0.24, 0.22], [0.76, 0.22], [0.24, 0.78], [0.76, 0.78],
+    [0.50, 0.20], [0.50, 0.80], [0.22, 0.50], [0.78, 0.50]
+  ];
+  const spot = offsets[n % offsets.length];
+  const jitterX = ((n % 3) - 1) * 0.03;
+  const jitterY = ((Math.floor(n / 3) % 3) - 1) * 0.03;
+  const sticker = {
+    id: 'gs_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+    kind: def.kind || 'vector',
+    stickerKey: def.key || 'heart',
+    emoji: def.emoji || '',
+    color: def.defaultColor || '#ff4f8b',
+    nx: Math.max(0.1, Math.min(0.9, spot[0] + jitterX)),
+    ny: Math.max(0.1, Math.min(0.9, spot[1] + jitterY)),
+    sizeNorm: 0.14,
+    rotation: ((n % 2 === 0) ? -10 : 10)
+  };
+  guestStickers.push(sticker);
+  selectedGuestStickerId = sticker.id;
+  resetSessionAssets(true);
+  renderCanvas();
+  renderGuestStickerOverlay();
+}
+
+function syncGuestStickerButtons() {
+  const tools = document.getElementById('guest-sticker-tools');
+  const actions = document.getElementById('guest-sticker-actions');
+  if (tools) tools.hidden = !selectedGuestStickerId || !guestStickers.some(s => s.id === selectedGuestStickerId);
+  if (actions) actions.hidden = guestStickers.length === 0;
+}
+
+function resizeSelectedGuestSticker(factor) {
+  const s = guestStickers.find(x => x.id === selectedGuestStickerId);
+  if (!s) return;
+  s.sizeNorm = Math.max(0.06, Math.min(0.45, s.sizeNorm * factor));
+  resetSessionAssets(true);
+  renderCanvas();
+  renderGuestStickerOverlay();
+}
+
+function rotateSelectedGuestSticker(deg) {
+  const s = guestStickers.find(x => x.id === selectedGuestStickerId);
+  if (!s) return;
+  s.rotation = ((s.rotation || 0) + deg) % 360;
+  resetSessionAssets(true);
+  renderCanvas();
+  renderGuestStickerOverlay();
+}
+
+function deleteSelectedGuestSticker() {
+  if (!selectedGuestStickerId) return;
+  guestStickers = guestStickers.filter(x => x.id !== selectedGuestStickerId);
+  selectedGuestStickerId = guestStickers.length ? guestStickers[guestStickers.length - 1].id : null;
+  resetSessionAssets(true);
+  renderCanvas();
+  renderGuestStickerOverlay();
+}
+
+function undoGuestSticker() {
+  if (!guestStickers.length) return;
+  const removed = guestStickers.pop();
+  if (selectedGuestStickerId === removed.id) {
+    selectedGuestStickerId = guestStickers.length ? guestStickers[guestStickers.length - 1].id : null;
+  }
+  resetSessionAssets(true);
+  renderCanvas();
+  renderGuestStickerOverlay();
+}
+
+function clearGuestStickers(silent) {
+  guestStickers = [];
+  selectedGuestStickerId = null;
+  if (!silent) {
+    resetSessionAssets(true);
+    renderCanvas();
+  }
+  renderGuestStickerOverlay();
+}
+
+function drawGuestStickersOnCanvas(canvas) {
+  if (!canvas || !guestStickers.length || typeof drawCustomStickerItem !== 'function') return;
+  const ctx = canvas.getContext('2d');
+  const cw = canvas.width || 1200;
+  const ch = canvas.height || 1800;
+  const minDim = Math.min(cw, ch);
+  guestStickers.forEach(s => {
+    const size = Math.max(24, Math.round(minDim * (s.sizeNorm || 0.14)));
+    drawCustomStickerItem(ctx, {
+      kind: s.kind,
+      stickerKey: s.stickerKey,
+      emoji: s.emoji,
+      color: s.color,
+      x: (s.nx * cw) - size / 2,
+      y: (s.ny * ch) - size / 2,
+      w: size,
+      h: size,
+      rotation: s.rotation || 0,
+      opacity: 1
+    });
+  });
+}
+
+function renderGuestStickerOverlay() {
+  const overlay = document.getElementById('guest-sticker-overlay');
+  const canvas = document.getElementById('booth-strip-canvas');
+  syncGuestStickerButtons();
+  if (!overlay || !canvas) return;
+  overlay.innerHTML = '';
+  if (!guestStickers.length || !isGuestStickersAllowed()) return;
+
+  const cw = canvas.width || 1200;
+  const ch = canvas.height || 1800;
+  const minDim = Math.min(cw, ch);
+
+  guestStickers.forEach(s => {
+    const sizePx = minDim * (s.sizeNorm || 0.14);
+    const wPct = (sizePx / cw) * 100;
+    const hPct = (sizePx / ch) * 100;
+    const hit = document.createElement('div');
+    hit.className = 'guest-sticker-hitbox' + (s.id === selectedGuestStickerId ? ' selected' : '');
+    hit.style.left = (s.nx * 100 - wPct / 2) + '%';
+    hit.style.top = (s.ny * 100 - hPct / 2) + '%';
+    hit.style.width = wPct + '%';
+    hit.style.height = hPct + '%';
+    hit.title = 'Drag to move sticker';
+
+    hit.addEventListener('pointerdown', (ev) => {
+      if (printBtn && printBtn.disabled) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      selectedGuestStickerId = s.id;
+      syncGuestStickerButtons();
+      overlay.querySelectorAll('.guest-sticker-hitbox').forEach(el => {
+        el.classList.toggle('selected', el === hit);
+      });
+
+      const rect = overlay.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const startX = ev.clientX;
+      const startY = ev.clientY;
+      const origNx = s.nx;
+      const origNy = s.ny;
+      let moved = false;
+
+      if (hit.setPointerCapture) {
+        try { hit.setPointerCapture(ev.pointerId); } catch (_) {}
+      }
+
+      const onMove = (mev) => {
+        const dx = (mev.clientX - startX) / rect.width;
+        const dy = (mev.clientY - startY) / rect.height;
+        if (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002) moved = true;
+        s.nx = Math.max(0.05, Math.min(0.95, origNx + dx));
+        s.ny = Math.max(0.05, Math.min(0.95, origNy + dy));
+        hit.style.left = (s.nx * 100 - wPct / 2) + '%';
+        hit.style.top = (s.ny * 100 - hPct / 2) + '%';
+        renderCanvas();
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        if (moved) {
+          resetSessionAssets(true);
+          renderCanvas();
+        }
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+
+    overlay.appendChild(hit);
+  });
+  const stripCanvasEl = document.getElementById('booth-strip-canvas');
+  if (stripCanvasEl && !stripCanvasEl.dataset.gsBound) {
+    stripCanvasEl.dataset.gsBound = '1';
+    stripCanvasEl.addEventListener('pointerdown', () => {
+      if (selectedGuestStickerId) {
+        selectedGuestStickerId = null;
+        renderGuestStickerOverlay();
+      }
+    });
+  }
+}
+
+// limits: copies per guest + total prints left for the event
+function updatePrintLimitUI() {
+  const note = document.getElementById('print-limit-note');
+  const remaining = printsRemaining();
+  const maxNow = maxCopiesNow();
+
+  if (maxNow >= 1 && selectedPrintQty > maxNow) selectedPrintQty = maxNow;
+  document.getElementById('print-qty-display').innerText = selectedPrintQty;
+
+  if (remaining === 0) {
+    printBtn.disabled = true;
+    note.className = 'print-limit-note warn';
+    note.innerText = '';
+    setPrintNotice("All the prints for this event have been used - but you can still save your photos to your phone!");
+  } else if (remaining !== Infinity) {
+    note.className = 'print-limit-note' + (remaining <= 5 ? ' warn' : '');
+    note.innerText = `Prints left for this event: ${remaining}`;
+  } else {
+    note.className = 'print-limit-note';
+    note.innerText = '';
+  }
+}
+
+/* ---------- 4R photo + customer colour choice ---------- */
+function isPhoto4RMode() {
+  return config.printMode === 'photo4r';
+}
+
+function setColorMode(mode) {
+  selectedColorMode = (mode === 'bw') ? 'bw' : 'color';
+  document.querySelectorAll('#color-mode-row .seg').forEach(b => {
+    b.classList.toggle('active', b.dataset.color === selectedColorMode);
+  });
+  renderCanvas();
+  renderGuestStickerOverlay();
+}
+
+function updatePrintModeUI() {
+  const photoMode = isPhoto4RMode();
+  const row = document.getElementById('color-mode-row');
+  if (row) row.hidden = !photoMode;
+  const editor = document.getElementById('text-editor-row');
+  if (editor) {
+    editor.hidden = !photoMode;
+    if (photoMode) writeGuest4RTextInputs();
+  }
+  const page = photoMode && typeof photo4rPage === 'function' ? photo4rPage(config.photo4rStyle) : null;
+  const doubled = photoMode && typeof photo4rIsDoubled === 'function' && photo4rIsDoubled(config.photo4rStyle);
+  const label = document.getElementById('print-preview-label');
+  if (label) label.innerText = photoMode ? (doubled ? 'YOUR 2 × 6 STRIPS ×2' : 'YOUR 4 × 6 PHOTO') : 'YOUR RECEIPT';
+  const btn = document.getElementById('print-btn');
+  if (btn) btn.innerText = photoMode ? (doubled ? '🖨️ Print my doubled strips' : '🖨️ Print my 4R photo') : PRINT_LABEL;
+  buildGuestStickerTray();
+  const pageEl = document.getElementById('page-print');
+  if (pageEl) {
+    pageEl.classList.toggle('mode-4r', photoMode);
+    pageEl.classList.toggle('mode-double', !!doubled);
+    pageEl.classList.toggle('mode-2x6', !!(page && page.cls === 'mode-2x6'));
+    pageEl.classList.toggle('mode-4r-land', !!(page && page.cls === 'mode-4r-land'));
+  }
+}
+
+// show/hide the 4R arrangement field while editing settings
+function toggle4RSettings() {
+  const sel = document.getElementById('cfg-print-mode');
+  if (!sel) return;
+  const show = sel.value === 'photo4r';
+  document.querySelectorAll('.four-r-only').forEach(el => { el.hidden = !show; });
+}
+
+// the browser has no API for paper size, so inject the right @page rule before printing
+function setPrintPageSize(photoMode) {
+  let style = document.getElementById('print-page-size');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'print-page-size';
+    document.head.appendChild(style);
+  }
+  if (photoMode && typeof photo4rPage === 'function') {
+    const page = photo4rPage(config.photo4rStyle);
+    style.textContent = `@media print { @page { size: ${page.pageW}mm ${page.pageH}mm; margin: 0 !important; } }`;
+    return page.cls;
+  }
+  style.textContent = '@media print { @page { size: 80mm auto; margin: 0 !important; } }';
+  return 'mode-thermal';
+}
+
+function browserPrint(canvasBooth, photoMode) {
+  const imgData = canvasBooth.toDataURL('image/png');
+  const printContainer = document.getElementById('print-image-target');
+  const modeClass = setPrintPageSize(!!photoMode);
+
+  // Native app (iOS/Android): print 4R photos via the bridge (AirPrint/Android print).
+  // IMPORTANT: thermal receipts must NOT go through AirPrint/image bridge - Vozy/ESC-POS
+  // thermal printers need the Bluetooth ESC/POS path (printWithRecovery). Sending a photo
+  // to a thermal printer over AirPrint/raw image channel produces gibberish.
+  if (photoMode && window.booth && typeof window.booth.print === 'function') {
+    const page = (typeof photo4rPage === 'function') ? photo4rPage(config.photo4rStyle) : { pageW: 101.6, pageH: 152.4 };
+    return window.booth.print(imgData, page.pageW, page.pageH);
+  }
+
+  if (!printContainer) { window.print(); return Promise.resolve(); }
+  printContainer.className = modeClass;
+  printContainer.innerHTML = `<img src="${imgData}" />`;
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      window.print();
+      setTimeout(() => {
+        printContainer.innerHTML = '';
+        printContainer.className = '';
+        resolve();
+      }, 500);
+    }, 150);
+  });
+}
+
+/* ---------- Canon SELPHY (4 × 6 AirPrint) admin helpers ---------- */
+
+// Tells the host whether AirPrint is available in this build.
+function refreshSelphyStatus() {
+  const el = document.getElementById('admin-selphy-status');
+  if (!el) return;
+  const native = !!(window.booth && typeof window.booth.print === 'function');
+  el.style.color = 'var(--text-muted)';
+  el.innerText = native
+    ? 'AirPrint ready. The first 4 × 6 print opens the iPad print dialog.'
+    : 'AirPrint runs in the built iPad app. This browser preview uses the normal print dialog.';
+}
+
+// Builds a colour test sheet and sends it through the same 4 × 6 path guests use.
+async function testAirPrint() {
+  const status = document.getElementById('admin-selphy-status');
+  const setStatus = (text, color) => { if (status) { status.style.color = color; status.innerText = text; } };
+
+  const c = document.createElement('canvas');
+  c.width = 1200; c.height = 1800;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fffdf6';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#0d0c0b';
+  ctx.font = "700 62px 'Space Grotesk', sans-serif";
+  ctx.fillText((config.eventTitle || 'Memory Tab').slice(0, 24), 600, 300);
+  ctx.font = "400 38px 'Space Grotesk', sans-serif";
+  ctx.fillText('Canon SELPHY · 4 × 6 AirPrint test', 600, 372);
+  const bars = ['#e8341c', '#ffc400', '#2ed573', '#2f93bd', '#7f62d9', '#f0589f'];
+  bars.forEach((col, i) => { ctx.fillStyle = col; ctx.fillRect(120 + i * 160, 500, 160, 240); });
+  const grad = ctx.createLinearGradient(120, 820, 1080, 820);
+  grad.addColorStop(0, '#000'); grad.addColorStop(1, '#fff');
+  ctx.fillStyle = grad;
+  ctx.fillRect(120, 820, 960, 120);
+  ctx.fillStyle = '#0d0c0b';
+  ctx.font = "400 34px 'Space Grotesk', sans-serif";
+  ctx.fillText('If the colours and text look clean, the SELPHY is ready.', 600, 1080);
+  ctx.fillStyle = '#6b665a';
+  ctx.font = "400 28px 'Space Grotesk', sans-serif";
+  ctx.fillText('Choose 4 × 6 in / 10 × 15 cm paper in the print dialog.', 600, 1140);
+  ctx.fillText(new Date().toLocaleString(), 600, 1200);
+
+  const dataUrl = c.toDataURL('image/png');
+  if (window.booth && typeof window.booth.print === 'function') {
+    setStatus('Sending the test to the SELPHY…', 'var(--text-muted)');
+    try {
+      await window.booth.print(dataUrl, 101.6, 152.4);
+      setStatus('Test sent. The SELPHY should start printing.', '#2ed573');
+    } catch (e) {
+      setStatus('The test did not print: ' + (e && e.message ? e.message : e), '#ff4757');
+    }
+    return;
+  }
+
+  setStatus('Opening the system print dialog…', 'var(--text-muted)');
+  try {
+    await browserPrint(c, true);
+    setStatus('Print dialog closed. In the built iPad app this goes straight to AirPrint.', 'var(--text-muted)');
+  } catch (e) {
+    setStatus('Could not open the print dialog: ' + (e && e.message ? e.message : e), '#ff4757');
+  }
+}
+
+// Clears the remembered SELPHY so the next job asks which printer to use.
+async function forgetSelphy() {
+  const status = document.getElementById('admin-selphy-status');
+  const setStatus = (text, color) => { if (status) { status.style.color = color; status.innerText = text; } };
+  if (!window.booth || typeof window.booth.forgetPrinter !== 'function') {
+    setStatus('Saved SELPHY printers can only be cleared inside the built iPad app.', 'var(--text-muted)');
+    return;
+  }
+  try {
+    await window.booth.forgetPrinter();
+    setStatus('Saved SELPHY cleared. The next print will ask you to pick it again.', '#2ed573');
+  } catch (e) {
+    setStatus('Could not clear the saved printer.', '#ff4757');
+  }
+}
+
+function showPrintVisualModal(canvas, copyIndex, totalCopies, opts) {
+  const modal = document.getElementById('print-progress-modal');
+  const stripImg = document.getElementById('print-progress-strip');
+  const sheet = document.getElementById('print-progress-sheet');
+  const fill = document.getElementById('print-progress-fill');
+  const title = document.getElementById('print-progress-title');
+  const sub = document.getElementById('print-progress-sub');
+  const o = opts || {};
+  if (!modal) return;
+  if (stripImg && canvas) {
+    try { stripImg.src = canvas.toDataURL('image/png'); } catch (_) {}
+  }
+  if (sheet) {
+    sheet.style.transition = 'none';
+    sheet.style.transform = 'translateY(-100%)';
+    void sheet.offsetHeight;
+    sheet.style.transition = 'transform 0.18s linear';
+  }
+  if (fill) fill.style.width = '0%';
+  if (title) title.innerText = `Printing copy ${copyIndex} of ${totalCopies} - 0%`;
+  if (sub) sub.innerText = o.subtext || 'Sending to the printer - please wait...';
+  modal._printSubtext = o.subtext || 'Sending to the printer - please wait...';
+  modal._printDoneText = o.doneText || 'Print complete! Grab your print when it comes out.';
+  modal.classList.add('active');
+}
+
+function updatePrintVisualProgress(pct, copyIndex, totalCopies, statusMsg, opts) {
+  const p = Math.max(0, Math.min(100, Math.round(pct || 0)));
+  const modal = document.getElementById('print-progress-modal');
+  const sheet = document.getElementById('print-progress-sheet');
+  const fill = document.getElementById('print-progress-fill');
+  const title = document.getElementById('print-progress-title');
+  const sub = document.getElementById('print-progress-sub');
+  const o = opts || {};
+  if (sheet) sheet.style.transform = `translateY(${-100 + p}%)`;
+  if (fill) fill.style.width = `${p}%`;
+  if (title) {
+    title.innerText = statusMsg
+      ? statusMsg
+      : `Printing copy ${copyIndex} of ${totalCopies} - ${p}%`;
+  }
+  if (sub) {
+    if (o.subtext) {
+      sub.innerText = o.subtext;
+    } else if (p >= 100) {
+      sub.innerText = (modal && modal._printDoneText) || 'Print complete! Grab your print when it comes out.';
+    } else {
+      sub.innerText = (modal && modal._printSubtext) || 'Sending to the printer - please wait...';
+    }
+  }
+}
+
+function hidePrintVisualModal() {
+  const modal = document.getElementById('print-progress-modal');
+  if (modal) modal.classList.remove('active');
+}
+
+async function printStripInner() {
+  const canvasBooth = document.getElementById('booth-strip-canvas');
+  const statusEl = document.getElementById('print-status');
+  setPrintNotice(null);
+
+  const remaining = printsRemaining();
+  if (remaining <= 0) { updatePrintLimitUI(); return; }
+  const qty = Math.min(selectedPrintQty, remaining);
+
+  setPrintButtonsBusy(true);
+  const upload = ensureUploadStarted();   // saving the digital copy runs while the printer works
+
+  const photoMode = isPhoto4RMode();
+  cacheLastPrint(canvasBooth, photoMode);
+  const bluetoothMode = printerExpected() && !photoMode;
+  let printed = 0;
+  let failure = null;
+
+  try {
+    for (let i = 0; i < qty; i++) {
+      const label = `copy ${i + 1} of ${qty}`;
+      statusEl.innerText = `Printing ${label}...`;
+
+      if (bluetoothMode) {
+        showPrintVisualModal(canvasBooth, i + 1, qty, {
+          subtext: 'Sending photo to Vozy G80 via Bluetooth - please wait...',
+          doneText: 'Grab your memory strip below the printer!'
+        });
+        const r = await printWithRecovery(
+          canvasBooth,
+          (msg) => {
+            statusEl.innerText = `${msg} (${label})`;
+            updatePrintVisualProgress(0, i + 1, qty, `${msg} (${label})`);
+          },
+          (pct) => {
+            statusEl.innerText = `Printing ${label} - ${pct}%`;
+            updatePrintVisualProgress(pct, i + 1, qty);
+          }
+        );
+        if (!r.ok) { failure = r; break; }
+        updatePrintVisualProgress(100, i + 1, qty, qty > 1 && i + 1 < qty ? `Copy ${i + 1} done! Next copy...` : 'Print complete!');
+        await sleep(600);
+      } else {
+        const subtext = photoMode
+          ? 'Sending your 4R photo to the printer - please wait...'
+          : 'Sending your receipt to the printer - please wait...';
+        showPrintVisualModal(canvasBooth, i + 1, qty, { subtext, doneText: 'Print sent! Grab your print when it comes out.' });
+        updatePrintVisualProgress(8, i + 1, qty, `Preparing ${label}...`, { subtext });
+        const printPromise = browserPrint(canvasBooth, photoMode);
+        // animate progress while the system/native print dialog is open
+        let fake = 8;
+        const ticker = setInterval(() => {
+          fake = Math.min(92, fake + (fake < 40 ? 10 : fake < 70 ? 6 : 2));
+          updatePrintVisualProgress(fake, i + 1, qty, `Printing ${label}...`, { subtext });
+        }, 350);
+        try {
+          await printPromise;
+        } finally {
+          clearInterval(ticker);
+        }
+        updatePrintVisualProgress(100, i + 1, qty, qty > 1 && i + 1 < qty ? `Copy ${i + 1} done! Next copy...` : 'Print sent!', { subtext: 'Print sent! Grab your print when it comes out.' });
+        await sleep(500);
+      }
+
+      printed++;
+      sessionPrinted = true;
+      if (photoMode) recordPhotoPrint();
+      else recordPrintedCopy(canvasBooth.height);
+      if (i < qty - 1) await sleep(800);
+    }
+  } finally {
+    hidePrintVisualModal();
+  }
+  if (printed > 0) statBump('printJobs');
+
+  await Promise.race([upload, sleep(20000)]);   // QR needs the link, but never wait forever
+
+  if (failure) {
+    statBump('printFailures');
+    statusEl.innerText = '';
+    const partial = printed > 0 ? `Only ${printed} of ${qty} ${printed === 1 ? 'copy' : 'copies'} printed. ` : '';
+    setPrintNotice(failure.reason === 'disconnected'
+      ? `${partial}The printer isn't responding right now. Please ask the host for a hand - it may need to be switched on or moved closer. Your digital copy is ready below.`
+      : `${partial}The printer didn't accept the print. Please ask the host to check the paper roll and cover. Your digital copy is ready below.`);
+    setPrintButtonsBusy(false);
+    printBtn.innerText = '🔄 Try printing again';
+    updatePrintLimitUI();
+    if (printsRemaining() === 0) printBtn.disabled = true;
+    return;
+  }
+
+  statusEl.innerText = '';
+  goToQrPage();
+}
+
+// digital copy only (no print): used when printing is unavailable or the limit is reached
+async function getDigitalCopy() {
+  if (!sessionPrinted) statBump('digitalOnly');
+  document.getElementById('print-status').innerText = 'Preparing your digital copy…';
+  await Promise.race([ensureUploadStarted(), sleep(20000)]);
+  document.getElementById('print-status').innerText = '';
+  goToQrPage();
+}
+
+function renderBuildInfo() {
+  const el = document.getElementById('build-info');
+  if (!el) return;
+  const info = window.boothNativeInfo || {};
+  const parts = [];
+  if (info.appVersion) {
+    parts.push('App v' + info.appVersion + (info.appBuild ? ' (' + info.appBuild + ')' : ''));
+  } else {
+    parts.push('Browser build');
+  }
+  if (info.systemVersion) parts.push((info.platform === 'android' ? 'Android ' : 'iPadOS ') + info.systemVersion);
+  parts.push(window.innerWidth + '×' + window.innerHeight);
+  parts.push(window.innerHeight >= window.innerWidth ? 'portrait' : 'landscape');
+  parts.push(info.isNative ? 'native' : 'web');
+  el.textContent = parts.join(' · ');
+}
+
+window.addEventListener('resize', () => {
+  if (document.getElementById('layout-grid') && currentStep === 'layout') updateLayoutGridSizing();
+  // Auto camera rotation depends on portrait/landscape, so refresh on rotate.
+  if (typeof applyCameraRotation === 'function') applyCameraRotation();
+  renderBuildInfo();
+});
+document.getElementById('layout-grid').addEventListener('scroll', () => updateLayoutCarousel(), { passive: true });
+
+window.onload = async () => {
+  loadConfig();
+  await loadHeavyConfig();
+  saveConfig();   // move any large images out of localStorage into IndexedDB
+  loadStats();
+  buildAdminLayoutToggles();
+  preload4RDesigns();
+  if (typeof preloadCustomStickers === 'function') preloadCustomStickers();
+  syncAdminFields();
+  applyAdminSettings();
+  if (typeof syncPublicPaymentConfig === 'function') await syncPublicPaymentConfig();
+  applyCameraRotation();
+  renderBuildInfo();
+  showStep('start');
+  renderCanvas();
+  updatePrinterPill();
+  renderStatsAdmin();
+  tryRestorePairedPrinter();   // quietly reconnect to the remembered printer where the browser allows it
+  // once the canvas fonts are really loaded, redraw the tile previews with them
+  await preloadCanvasFonts();
+  buildLayoutTiles();
+  renderCanvas();
+  // First launch: guide the buyer through branding, security and delivery.
+  if (config.setupComplete !== true) openSetupWizard(true);
+};
+
+function adjustPrintQty(change) {
+  const max = Math.max(1, maxCopiesNow());
+  selectedPrintQty = Math.min(max, Math.max(1, selectedPrintQty + change));
+  const qtyDisplay = document.getElementById('print-qty-display');
+  if (qtyDisplay) qtyDisplay.innerText = selectedPrintQty;
+}
+
+/* =========================================================
+   FIRST-RUN SETUP WIZARD + WHITE-LABEL BRAND
+   ========================================================= */
+
+const SETUP_TOTAL_STEPS = 5;   // brand, password, printing, digital copies, finish
+let setupStep = 0;
+let setupFirstRun = false;
+let setupDraft = null;
+
+function defaultSetupDraft() {
+  return {
+    studio: config.studioName || '',
+    event: config.eventTitle || 'Memory Tab',
+    pass: '',
+    printMode: config.printMode === 'photo4r' ? 'photo4r' : 'thermal',
+    digitalMode: config.digitalCopyEnabled ? 'link' : 'off',
+    galleryUrl: config.galleryUrl || ''
+  };
+}
+
+function openSetupWizard(firstRun) {
+  setupFirstRun = !!firstRun;
+  setupStep = 0;
+  setupDraft = defaultSetupDraft();
+  setSetupError('');
+  const wizard = document.getElementById('setup-wizard');
+  if (!wizard) return;
+  wizard.classList.add('active');
+  document.body.classList.add('setup-open');
+  renderSetupWizard();
+}
+
+function closeSetupWizard() {
+  const wizard = document.getElementById('setup-wizard');
+  if (wizard) wizard.classList.remove('active');
+  document.body.classList.remove('setup-open');
+}
+
+function skipSetupWizard() {
+  // On first run, remember the skip so the wizard does not appear on every launch.
+  if (setupFirstRun) {
+    config.setupComplete = true;
+    saveConfig();
+    closeSetupWizard();
+    showToast('You can finish setup any time in Admin → Setup.');
+  } else {
+    closeSetupWizard();
+  }
+}
+
+function setupWizardBack() {
+  if (setupStep > 0) {
+    if (!collectSetupStep()) return;
+    setupStep--;
+    renderSetupWizard();
+  }
+}
+
+function setupWizardNext() {
+  if (!collectSetupStep()) return;
+  if (setupStep >= SETUP_TOTAL_STEPS - 1) {
+    finishSetupWizard();
+    return;
+  }
+  setupStep++;
+  renderSetupWizard();
+}
+
+function setSetupError(message) {
+  const el = document.getElementById('wizard-error');
+  if (el) el.innerText = message || '';
+}
+
+// Reads the current step's fields into the draft and validates them.
+function collectSetupStep() {
+  const val = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
+  setSetupError('');
+  if (setupStep === 0) {
+    setupDraft.studio = val('wiz-studio').trim();
+    setupDraft.event = val('wiz-event').trim();
+    if (!setupDraft.event) { setSetupError('Please enter an event or booth title.'); return false; }
+    if (!setupDraft.studio) setupDraft.studio = setupDraft.event;
+  } else if (setupStep === 1) {
+    const pass = val('wiz-pass');
+    const pass2 = val('wiz-pass2');
+    if (!pass && !pass2 && !setupFirstRun) {
+      // re-run with empty fields: keep the existing password
+    } else {
+      if (pass.length < 4) { setSetupError('Use at least 4 characters for the admin password.'); return false; }
+      if (pass !== pass2) { setSetupError('The two passwords do not match.'); return false; }
+      setupDraft.pass = pass;
+    }
+  } else if (setupStep === 2) {
+    const checked = document.querySelector('input[name="wiz-print"]:checked');
+    setupDraft.printMode = checked && checked.value === 'photo4r' ? 'photo4r' : 'thermal';
+  } else if (setupStep === 3) {
+    setupDraft.digitalMode = val('wiz-digital-mode') === 'link' ? 'link' : 'off';
+    setupDraft.galleryUrl = val('wiz-gallery-url').trim().replace(/\/+$/, '');
+    if (setupDraft.digitalMode === 'link') {
+      if (!setupDraft.galleryUrl) { setSetupError('Paste your upload link, or choose Off.'); return false; }
+      if (!/^https:\/\//i.test(setupDraft.galleryUrl)) { setSetupError('The upload link must start with https://'); return false; }
+    }
+  }
+  return true;
+}
+
+function renderSetupWizard() {
+  const body = document.getElementById('wizard-body');
+  if (!body) return;
+  setSetupError('');
+  const total = SETUP_TOTAL_STEPS;
+  const step = setupStep;
+
+  const dots = document.getElementById('wizard-steps');
+  if (dots) {
+    dots.innerHTML = Array.from({ length: total }, (_, i) =>
+      `<span class="wizard-dot${i === step ? ' active' : ''}${i < step ? ' done' : ''}"></span>`).join('');
+  }
+  const count = document.getElementById('wizard-count');
+  if (count) count.innerText = `Step ${step + 1} of ${total}`;
+
+  const back = document.getElementById('wizard-back');
+  if (back) back.style.visibility = step === 0 ? 'hidden' : 'visible';
+  const skip = document.getElementById('wizard-skip');
+  if (skip) skip.style.display = setupFirstRun ? '' : 'none';
+  const next = document.getElementById('wizard-next');
+  if (next) next.innerText = step === total - 1 ? 'Finish setup' : 'Next';
+
+  const d = setupDraft;
+  if (step === 0) {
+    body.innerHTML = `
+      <h2 id="wizard-title">Welcome to your booth 👋</h2>
+      <p class="wizard-sub">Let's set it up in about two minutes. Everything here can be changed later in Admin.</p>
+      <div class="form-group">
+        <label>Studio / business name</label>
+        <input type="text" id="wiz-studio" maxlength="40" placeholder="e.g. Memories by Ana" />
+      </div>
+      <div class="form-group">
+        <label>Event or booth title</label>
+        <input type="text" id="wiz-event" maxlength="40" placeholder="Memory Tab" />
+      </div>`;
+    const studio = document.getElementById('wiz-studio');
+    const event = document.getElementById('wiz-event');
+    if (studio) studio.value = d.studio;
+    if (event) event.value = d.event;
+  } else if (step === 1) {
+    body.innerHTML = `
+      <h2 id="wizard-title">Protect your settings 🔒</h2>
+      <p class="wizard-sub">Guests should never be able to open Admin. Choose a password only you know, or keep the default and change it later in Admin → Setup.</p>
+      <div class="form-group">
+        <label>New admin password</label>
+        <input type="password" id="wiz-pass" autocomplete="new-password" placeholder="${setupFirstRun ? 'Choose a password' : 'Leave blank to keep current'}" />
+      </div>
+      <div class="form-group">
+        <label>Confirm password</label>
+        <input type="password" id="wiz-pass2" autocomplete="new-password" placeholder="Type it again" />
+      </div>
+      <p class="hint">At least 4 characters. The factory password is <b>admin</b>; you can keep it and change it later in Admin → Setup.</p>`;
+  } else if (step === 2) {
+    body.innerHTML = `
+      <h2 id="wizard-title">How do you print? 🖨️</h2>
+      <p class="wizard-sub">Pick the output highlighted first. Guests still see both unless you hide one in Admin → Style.</p>
+      <div class="wizard-choice-row">
+        <label class="wizard-choice">
+          <input type="radio" name="wiz-print" value="thermal" />
+          <b>Receipt strip</b><span>80 mm thermal roll (Bluetooth)</span>
+        </label>
+        <label class="wizard-choice">
+          <input type="radio" name="wiz-print" value="photo4r" />
+          <b>Colour 4 × 6 photo</b><span>AirPrint / Canon SELPHY</span>
+        </label>
+      </div>`;
+    document.querySelectorAll('input[name="wiz-print"]').forEach(r => { r.checked = r.value === d.printMode; });
+  } else if (step === 3) {
+    body.innerHTML = `
+      <h2 id="wizard-title">Digital copies ☁️</h2>
+      <p class="wizard-sub">After printing, guests can scan a QR code for the colour, GIF and black &amp; white versions. This needs an upload link.</p>
+      <div class="form-group">
+        <label>Where should digital copies go?</label>
+        <select id="wiz-digital-mode" onchange="toggleWizardDigital()">
+          <option value="off">Off — keep everything on this iPad</option>
+          <option value="link">My own storage link (Google Drive or server)</option>
+        </select>
+      </div>
+      <div id="wiz-link-group">
+        <div class="form-group">
+          <label>Upload link (Web app URL ending in /exec)</label>
+          <input type="text" id="wiz-gallery-url" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn-secondary" style="flex: 1;" onclick="testSetupGallery()">🔌 Test connection</button>
+        </div>
+        <p id="wiz-gallery-status" class="hint"></p>
+        <p class="hint">No link yet? Choose Off. Guests can still print and save to this iPad.</p>
+      </div>`;
+    const mode = document.getElementById('wiz-digital-mode');
+    if (mode) mode.value = d.digitalMode;
+    const url = document.getElementById('wiz-gallery-url');
+    if (url) url.value = d.galleryUrl;
+    toggleWizardDigital();
+  } else {
+    const studio = d.studio || d.event;
+    body.innerHTML = `
+      <h2 id="wizard-title">You're all set 🎉</h2>
+      <p class="wizard-sub">We'll apply these settings now.</p>
+      <ul class="wizard-summary">
+        <li><b>Studio:</b> ${escapeHtml(studio)}</li>
+        <li><b>Event title:</b> ${escapeHtml(d.event)}</li>
+        <li><b>Admin password:</b> ${d.pass ? 'changed' : 'kept as current'}</li>
+        <li><b>Printing:</b> ${d.printMode === 'photo4r' ? 'Colour 4 × 6 photo' : 'Receipt strip'}</li>
+        <li><b>Digital copies:</b> ${d.digitalMode === 'link' ? 'On — ' + escapeHtml(d.galleryUrl) : 'Off (save to iPad)'}</li>
+      </ul>
+      <p class="hint">You can reopen this any time from Admin → Setup.</p>`;
+  }
+}
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function toggleWizardDigital() {
+  const mode = document.getElementById('wiz-digital-mode');
+  const group = document.getElementById('wiz-link-group');
+  if (!mode || !group) return;
+  group.style.display = mode.value === 'link' ? '' : 'none';
+}
+
+async function testSetupGallery() {
+  await testGalleryConnection('wiz-gallery-url', 'wiz-gallery-status');
+}
+
+function finishSetupWizard() {
+  const eventTitle = (setupDraft.event || '').trim() || 'Memory Tab';
+  config.studioName = (setupDraft.studio || '').trim() || eventTitle;
+  config.eventTitle = eventTitle;
+  config.headerTitle = eventTitle;
+  // keep a custom receipt header, but follow the new title if it was still the default
+  if (!config.receiptHeaderTitle || config.receiptHeaderTitle === 'Memory Tab') {
+    config.receiptHeaderTitle = eventTitle;
+  }
+  config.printMode = setupDraft.printMode === 'photo4r' ? 'photo4r' : 'thermal';
+  if (setupDraft.pass) config.adminPass = setupDraft.pass;
+  config.digitalCopyEnabled = setupDraft.digitalMode === 'link' && !!setupDraft.galleryUrl;
+  config.galleryUrl = setupDraft.digitalMode === 'link' ? setupDraft.galleryUrl : '';
+  config.setupComplete = true;
+
+  applyAdminSettings();
+  syncAdminFields();
+  updatePrintStyleUI();
+  updatePrintModeUI();
+  saveConfig();
+  closeSetupWizard();
+  // Sync the chosen admin password to the payment server so both use the same password.
+  if (setupDraft.pass) {
+    syncAdminPasswordToPayServerInitial(setupDraft.pass);
+  }
+  showToast('Setup complete! Your booth is ready.');
+}
+
+async function syncAdminPasswordToPayServerInitial(newPassword) {
+  try {
+    await fetch('/api/pay/admin/password/initial', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newPassword })
+    });
+  } catch {}
+}
+
+// White-label credit: only shown when the studio name differs from the event title.
+function updateBrandFooters() {
+  const studio = (config.studioName || '').trim();
+  const event = (config.eventTitle || '').trim();
+  const show = !!studio && studio !== event;
+  ['start-brand-footer', 'qr-brand-footer'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.hidden = !show;
+    el.innerText = show ? studio : '';
+  });
+  const adminLine = document.getElementById('admin-studio-line');
+  if (adminLine) {
+    adminLine.hidden = !studio;
+    adminLine.innerText = studio ? `Studio: ${studio}` : '';
+  }
+}
+
+function updateSetupStatus() {
+  const el = document.getElementById('setup-status');
+  if (!el) return;
+  el.innerText = config.setupComplete === true
+    ? '✓ Setup complete. Run the wizard again any time to rebrand this booth.'
+    : 'Setup has not been finished yet. Run the wizard to brand and secure this booth.';
+}
+
+/* ---------- Printing: idle pause wrapper ---------- */
+async function printStrip() {
+  holdIdle('print');
+  try { return await printStripInner(); }
+  finally { releaseIdle('print'); }
+}
+
+/* ---------- Reprint last print (staff) ---------- */
+// The rendered image and its format (80mm thermal or 4R) are kept in memory
+// from the last print. Reprint sends them to the matching printer.
+let lastPrintCache = null;   // { mode: 'thermal' | '4r', canvas, at }
+let reprintBusy = false;
+
+function cacheLastPrint(canvasBooth, photoMode) {
+  const copy = document.createElement('canvas');
+  copy.width = canvasBooth.width;
+  copy.height = canvasBooth.height;
+  copy.getContext('2d').drawImage(canvasBooth, 0, 0);
+  lastPrintCache = { mode: photoMode ? '4r' : 'thermal', canvas: copy, at: Date.now() };
+  updateReprintInfo();
+}
+
+function updateReprintInfo() {
+  let text = 'No print yet on this booth since it was started.';
+  if (lastPrintCache) {
+    const mins = Math.max(0, Math.round((Date.now() - lastPrintCache.at) / 60000));
+    const name = lastPrintCache.mode === '4r' ? '4R photo' : '80mm thermal strip';
+    text = `Last print: ${name}, ${mins < 1 ? 'just now' : mins + ' min ago'}.`;
+  }
+  document.querySelectorAll('.reprint-info').forEach(el => { el.textContent = text; });
+  document.querySelectorAll('.reprint-last-btn').forEach(btn => { btn.disabled = !lastPrintCache; });
+}
+
+async function reprintLastPrint() {
+  if (!lastPrintCache) throw new Error('Nothing to reprint yet.');
+  if (reprintBusy) throw new Error('A reprint is already running.');
+  reprintBusy = true;
+  holdIdle('print');
+  try {
+    const { mode, canvas } = lastPrintCache;
+    if (mode === '4r') {
+      await browserPrint(canvas, true);
+      return '4R photo sent to the photo printer.';
+    }
+    const r = await printWithRecovery(canvas, msg => showToast(msg), () => {});
+    if (!r || !r.ok) throw new Error('The 80mm thermal printer did not respond. Check it is on and paired.');
+    return '80mm strip sent to the thermal printer.';
+  } finally {
+    reprintBusy = false;
+    releaseIdle('print');
+  }
+}
+
+// Checks the Staff PIN (locally on an offline booth, on the server otherwise), then reprints.
+async function reprintFromModal(inputId, errorId) {
+  const input = document.getElementById(inputId);
+  const errEl = document.getElementById(errorId);
+  const pin = (input ? input.value : '').trim();
+  const setErr = msg => { if (errEl) errEl.textContent = msg || ''; };
+  if (!pin) { setErr('Enter the Staff PIN to reprint.'); return; }
+  setErr('');
+  try {
+    if (!payAdminToken) {
+      if (!(await verifyLocalStaffPin(pin))) throw new Error('Incorrect Staff PIN.');
+    } else {
+      const res = await fetch('/api/pay/staff-check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Incorrect Staff PIN.');
+    }
+    const msg = await reprintLastPrint();
+    showToast(msg);
+    if (input) input.value = '';
+  } catch (err) {
+    setErr(err.message || 'Reprint failed.');
+  }
+}
+
+/* ---------- Keep the screen awake ---------- */
+let wakeLockSentinel = null;
+
+async function requestBoothWakeLock() {
+  if (!('wakeLock' in navigator) || wakeLockSentinel) return;
+  try {
+    wakeLockSentinel = await navigator.wakeLock.request('screen');
+    wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+  } catch (err) {
+    console.warn('Screen wake lock unavailable:', err);
+  }
+}
+
+requestBoothWakeLock();
+document.addEventListener('pointerdown', requestBoothWakeLock, { passive: true });
+// The lock is released whenever the page is hidden, so ask again when it comes back.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') requestBoothWakeLock();
+});

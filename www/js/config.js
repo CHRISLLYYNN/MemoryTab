@@ -1,0 +1,611 @@
+// fixed words printed inside the 4R & receipt templates (editable in Admin → Branding → Template Words)
+const DEFAULT_4R_WORDS = {
+  // General 4R Layout A–K words
+  header: "P H O T O B O O T H   M E M O R I E S",
+  boarding: "E-BOARDING PASS",
+  keep: "KEEP THIS MEMORY",
+  cutHere: "CUT HERE",
+  magazine: "SMILE, YOU ARE FAMOUS!",
+  postcard: "Wish you were here!",
+  polaroid1: "our favourite",
+  polaroid2: "better together",
+  polaroid3: "one more time",
+  customLabel: "Custom Design",
+
+  // Receipt: Newspaper (PHOTOPLACE NEWS — 3 photos)
+  rNewsMasthead: "PHOTOPLACE NEWS",
+  rNewsEdition: "NEWSPAPER EDITION",
+  rNewsPublisher: "PHOTOPLACE INDONESIA",
+  rNewsYear: "2026",
+  rNewsHeadline: "BY THE BESTIES",
+  rNewsSubhead: "UNFILTERED EDITION",
+  rNewsStory: "We laughed. A lot. Probably too loud, probably for no reason. But somehow, every random moment with them turned into a core memory. Different personalities, same humor. Same safe place. Same \"let's take one more photo.\" Not just besties— this is bestie lore.",
+  rNewsQuote: "\"Friendship that understands the assignment.\"\nCertified bestie behavior\nNo bad vibes allowed\nArchive-worthy friendship",
+  rNewsPage: "PAGE 01",
+
+  // Receipt: Life in Grid (6 photos)
+  gridLead: "Life in",
+  gridScript: "grid",
+  gridBrand: "BY THEMCHC",
+  gridDate: "09.12.22",
+
+  // Receipt: Spotify Player (2 photos)
+  spotifyBrand: "Spotify",
+  spotifyTitle: "sesipotrait",
+  spotifySubtitle: "warga negara instastory",
+  spotifyTimeLeft: "2:30",
+  spotifyTimeRight: "4:20",
+
+  // 4R L: Cinema Ticket
+  cinemaTitle: "CINEMA",
+  cinemaTicket: "TICKET",
+  cinemaAdmit: "ADMIT ONE",
+  cinemaStubNo: "45612389",
+  cinemaDate: "28/02/26",
+  cinemaMiniNo: "9891102",
+  cinemaBrand: "Photo Star",
+
+  // 4R M: Movie Ticket
+  movieTitle: "Movie",
+  movieDay: "Sunday, May 25th",
+  movieTime: "19:30",
+  movieRowLabel: "Row",
+  movieRow: "01",
+  movieSeatLabel: "Seat",
+  movieSeat: "23",
+  movieTicker: "PICTASSO",
+  movieAdmit: "ADMIT MORE",
+
+  // 4R N: Day Pass
+  dayPass: "DAY PASS",
+
+  // 4R O: Pixel Booth
+  pixelBrand: "PIX3LBOOTH",
+  pixelScript1: "Special",
+  pixelScript2: "Day",
+
+  // 4R P: Boarding Pass
+  boardingTitle: "BOARDING PASS",
+  boardingAirline: "SNAP",
+  boardingAirlineSub: "Ched",
+  boardingLany: "Lany",
+  boardingAirTicket: "AIRTICKET",
+  boardingPassenger: "LN1",
+  boardingClass: "INDIE",
+  boardingFlight: "LN-2014",
+  boardingGate: "08",
+  boardingSeat: "20",
+  boardingDate: "13 JUN 2014",
+  boardingMsgLabel: "MASSAGE:",
+  boardingMsg: "Can't talk to you, so\nI talk about you\nwhen I talk to God",
+
+  // 4R Q: Playlist
+  playlist: "Poserbox's Playlist",
+  song1: "ABOUT YOU",
+  artist1: "The 1975",
+  song2: "EVERY BREATH YOU TAKE",
+  artist2: "The Police",
+  btnStop: "⏹",
+  btnPlay: "▶",
+  btnNext: "⏭",
+
+  // 4R R: Photomatics News (4 poses)
+  newsTitle: "Photomatics News",
+  newsLead: "Memory di sudut",
+  newsHeadline: "PHOTOMATICS",
+  newsFooter: "Photomatics",
+
+  // 4R S: Catch Yours
+  catchTitle: "Catch",
+  catchTitle2: "Yours",
+  catchNote: "Chilling out",
+  catchPhotoBrand: "PHOTO\nPLACE",
+  catchSub: "PHOTO\nTICKET",
+  catchPassNo: "No. 001064",
+  catchColDay: "Day",
+  catchColMonth: "Month",
+  catchColYear: "Year",
+  catchColDest: "Destination",
+
+  // 4R T: A Tiny Archive
+  tinyArchiveCaption: "A tiny archive",
+
+  // 4R U: Breaking News (2x6x2)
+  bnTitle: "BREAKING NEWS",
+  bnDate: "07/10/2025",
+  bnBrand: "찍고",
+  bnLocation: "South Korea",
+  bnHeadline: "DRIPPIN BEYOND\nTHE BOUNDARIES",
+  bnCol1Body: "Filled with stylish outfits and confident poses, the crew set a new standard for what playful snapshots should look like. Friends stepped into the booth, framed their best angles, and walked away with keepsakes worth framing.",
+  bnKicker: "SOMEONE HAS\nBEEN SNAPPED\nUP IN A COOL\nPHOTO BOOTH\nMADE BY 찍고",
+  bnCol2Drop: "A",
+  bnCol2Body: "t the corner studio, friends gathered to freeze a fleeting afternoon into crisp newsprint keepsakes. With every flash of the shutter, candid laughter turned into front-page memories stamped in monochrome.",
+  bnFooter: "찍고 PHOTO BOOTH",
+
+  // 4R V: Friendster / Social Retro Strip
+  frTab1: "Home",
+  frTab2: "TegoerSapa",
+  frTab3: "Social",
+  frBanner: "Posts",
+  frProfile: "Profile",
+  frProfileSub: "you",
+  frEditProfile: "Edit Profile",
+  frCaption: "Nostalgia hits hard with this one\nWOHOO XDDD",
+  frCommentsHead: "Comments",
+  frComment1User: "TegoerSapa",
+  frComment1Text: "IT'S NICE :)",
+  frComment2User: "???",
+  frComment2Text: "no way.. you-",
+
+  // 4R W: Boothy Call
+  bcBadge1: "Boothy",
+  bcBadge2: "Call",
+
+  // 4R X: Pictopia Music Lyrics Strip
+  picBrand: "PICTOP!A",
+  picSub: "the\nPlaza Semanggi",
+  picSong: "Penjaga Hati",
+  picArtist: "Nadhif Basalamah",
+  picTimeStart: "0:08",
+  picTimeEnd: "-2:55",
+  picLyricsTitle: "Lyrics",
+  picLyricsBody: "Karna bersamamu\nsemua terasa indah\nGundah gulana hatiku telah\nhancur sirna",
+
+  // 4R Y: Certificate of Status
+  certStamp: "APPROVED",
+  certTitle: "CERTIFICATE OF STATUS",
+  certNo1: "NO. 001",
+  certNo2: "NO. 002",
+  certNameLabel: "Name",
+  certDateLabel: "Date Issued",
+  certStatusHeading: "Status Options (Circle One)",
+  certOpt1: "Active",
+  certOpt2: "Ongoing",
+  certOpt3: "Undefined",
+  certPostBox: "POST BOX",
+
+  // 4R Z: Receipt Cut Strip
+  rcHeading: "RECEIPT",
+  rcSubheading: "great memories captured here",
+  rcColHead: "No.  Item Unit    price    Qty.  Price",
+  rcLine1: "1 LITTLE MOMENT, BIG MEMORY",
+  rcLine2: "2 HEARTS BEATING AS 1",
+  rcLine3: "4 EVER WOULDN'T BE LONG ENOUGH",
+  rcFooter: "Have A Nice Day:)",
+  rcBarcodeNum: "0 35545 62336 78 1",
+  rcHandle: "@reallygreatsite",
+
+  // 4R AA: Love Story Stars Player
+  lsSong: "Love Story",
+  lsArtist: "Claudia Alves",
+
+  // 4R AB: Leopard Polaroids
+  leoCap1: "a day to remember",
+  leoDate1: "02.03.2047",
+  leoCap2: "double the trouble",
+  leoDate2: "15.03.2047",
+  leoCap3: "memories with you",
+  leoDate3: "27.03.2047"
+};
+
+const TEMPLATE_WORD_GROUPS = [
+  {
+    title: "L · Cinema Ticket (4R)",
+    fields: [
+      { key: "cinemaTitle", label: "Main title line 1", max: 20 },
+      { key: "cinemaTicket", label: "Main title line 2", max: 20 },
+      { key: "cinemaAdmit", label: "Subtitle", max: 24 },
+      { key: "cinemaStubNo", label: "Top stub number", max: 16 },
+      { key: "cinemaDate", label: "Date on strip", max: 24 },
+      { key: "cinemaMiniNo", label: "Mini ticket number", max: 16 },
+      { key: "cinemaBrand", label: "Bottom cursive signature", max: 28 }
+    ]
+  },
+  {
+    title: "M · Movie Ticket (4R)",
+    fields: [
+      { key: "movieTitle", label: "Script header", max: 24 },
+      { key: "movieDay", label: "Date line", max: 32 },
+      { key: "movieTime", label: "Showtime", max: 16 },
+      { key: "movieRowLabel", label: "Row label", max: 12 },
+      { key: "movieRow", label: "Row number", max: 12 },
+      { key: "movieSeatLabel", label: "Seat label", max: 12 },
+      { key: "movieSeat", label: "Seat number", max: 12 },
+      { key: "movieTicker", label: "Repeated micro brand", max: 20 },
+      { key: "movieAdmit", label: "Footer text", max: 28 }
+    ]
+  },
+  {
+    title: "O · Pixel Booth (4R)",
+    fields: [
+      { key: "pixelBrand", label: "Top / bottom pixel brand", max: 24 },
+      { key: "pixelScript1", label: "Script word 1", max: 20 },
+      { key: "pixelScript2", label: "Script word 2", max: 20 }
+    ]
+  },
+  {
+    title: "P · Boarding Pass (4R)",
+    fields: [
+      { key: "boardingTitle", label: "Spine title 1", max: 24 },
+      { key: "boardingAirline", label: "Spine mark primary", max: 16 },
+      { key: "boardingAirlineSub", label: "Spine mark subscript", max: 16 },
+      { key: "boardingLany", label: "Spine cursive tag", max: 20 },
+      { key: "boardingAirTicket", label: "Spine bottom label", max: 20 },
+      { key: "boardingPassenger", label: "Passenger code", max: 24 },
+      { key: "boardingClass", label: "Class", max: 20 },
+      { key: "boardingFlight", label: "Flight number", max: 20 },
+      { key: "boardingGate", label: "Gate", max: 12 },
+      { key: "boardingSeat", label: "Seat", max: 12 },
+      { key: "boardingDate", label: "Date & Boarding time", max: 24 },
+      { key: "boardingMsgLabel", label: "Message heading", max: 20 },
+      { key: "boardingMsg", label: "Side message (multi-line)", type: "textarea", rows: 3, max: 140 }
+    ]
+  },
+  {
+    title: "Q · Playlist (4R)",
+    fields: [
+      { key: "playlist", label: "Playlist header", max: 40 },
+      { key: "song1", label: "Left song title", max: 40 },
+      { key: "artist1", label: "Left artist", max: 40 },
+      { key: "song2", label: "Right song title", max: 40 },
+      { key: "artist2", label: "Right artist", max: 40 }
+    ]
+  },
+  {
+    title: "R · Photomatics News (4R)",
+    fields: [
+      { key: "newsTitle", label: "Newspaper masthead", max: 32 },
+      { key: "newsLead", label: "Script lead-in line", max: 36 },
+      { key: "newsHeadline", label: "Bold uppercase headline", max: 32 },
+      { key: "newsFooter", label: "Bottom script signature", max: 28 }
+    ]
+  },
+  {
+    title: "S · Catch Yours (4R)",
+    fields: [
+      { key: "catchTitle", label: "Top script line 1", max: 20 },
+      { key: "catchTitle2", label: "Top script line 2", max: 20 },
+      { key: "catchNote", label: "Middle Polaroid handwriting", max: 32 },
+      { key: "catchPhotoBrand", label: "Bottom Polaroid corner label", type: "textarea", rows: 2, max: 28 },
+      { key: "catchSub", label: "Pink ticket heading", type: "textarea", rows: 2, max: 28 },
+      { key: "dayPass", label: "Day Pass stub label", max: 20 },
+      { key: "catchPassNo", label: "Ticket number", max: 20 },
+      { key: "catchColDay", label: "Ticket column 1", max: 14 },
+      { key: "catchColMonth", label: "Ticket column 2", max: 14 },
+      { key: "catchColYear", label: "Ticket column 3", max: 14 },
+      { key: "catchColDest", label: "Ticket column 4", max: 18 }
+    ]
+  },
+  {
+    title: "T · A Tiny Archive (4R 2×6×2)",
+    fields: [
+      { key: "tinyArchiveCaption", label: "Italic script caption", max: 36 }
+    ]
+  },
+  {
+    title: "U · Breaking News (4R 2×6×2)",
+    fields: [
+      { key: "bnTitle", label: "Top newspaper banner", max: 28 },
+      { key: "bnDate", label: "Header date", max: 20 },
+      { key: "bnBrand", label: "Center diamond badge text", max: 20 },
+      { key: "bnLocation", label: "Header location", max: 24 },
+      { key: "bnHeadline", label: "Middle uppercase headline", type: "textarea", rows: 2, max: 60 },
+      { key: "bnCol1Body", label: "Middle-right article column", type: "textarea", rows: 3, max: 260 },
+      { key: "bnKicker", label: "Bottom-left bold lines", type: "textarea", rows: 4, max: 120 },
+      { key: "bnCol2Drop", label: "Drop-cap first letter", max: 2 },
+      { key: "bnCol2Body", label: "Bottom-right story text (after drop-cap)", type: "textarea", rows: 3, max: 280 },
+      { key: "bnFooter", label: "Bottom credit line", max: 32 }
+    ]
+  },
+  {
+    title: "V · Retro Social Profile (4R 2×6×2)",
+    fields: [
+      { key: "frTab1", label: "Top tab 1", max: 16 },
+      { key: "frTab2", label: "Top tab 2", max: 18 },
+      { key: "frTab3", label: "Top tab 3", max: 16 },
+      { key: "frBanner", label: "Blue bar title", max: 20 },
+      { key: "frProfile", label: "Profile heading", max: 20 },
+      { key: "frProfileSub", label: "Sub-handle under Profile", max: 16 },
+      { key: "frEditProfile", label: "Right action label", max: 20 },
+      { key: "frCaption", label: "Post caption (multi-line)", type: "textarea", rows: 2, max: 100 },
+      { key: "frCommentsHead", label: "Comments header", max: 20 },
+      { key: "frComment1User", label: "Comment 1 author", max: 24 },
+      { key: "frComment1Text", label: "Comment 1 text", max: 40 },
+      { key: "frComment2User", label: "Comment 2 author", max: 24 },
+      { key: "frComment2Text", label: "Comment 2 text", max: 40 }
+    ]
+  },
+  {
+    title: "W · Boothy Call Dots (4R 2×6×2)",
+    fields: [
+      { key: "bcBadge1", label: "Green heart line 1", max: 18 },
+      { key: "bcBadge2", label: "Green heart line 2", max: 18 }
+    ]
+  },
+  {
+    title: "X · Pictopia Lyrics Player (4R 2×6×2)",
+    fields: [
+      { key: "picBrand", label: "Top bold brand", max: 24 },
+      { key: "picSub", label: "Venue subtitle", type: "textarea", rows: 2, max: 40 },
+      { key: "picSong", label: "Song title", max: 36 },
+      { key: "picArtist", label: "Artist name", max: 36 },
+      { key: "picTimeStart", label: "Elapsed time", max: 10 },
+      { key: "picTimeEnd", label: "Remaining time", max: 10 },
+      { key: "picLyricsTitle", label: "Lyrics card title", max: 16 },
+      { key: "picLyricsBody", label: "Lyrics lines (multi-line)", type: "textarea", rows: 4, max: 200 }
+    ]
+  },
+  {
+    title: "Y · Certificate of Status (4R 2×6×2)",
+    fields: [
+      { key: "certStamp", label: "Red corner stamp", max: 18 },
+      { key: "certTitle", label: "Certificate heading", max: 36 },
+      { key: "certNo1", label: "Left strip number", max: 16 },
+      { key: "certNo2", label: "Right strip number", max: 16 },
+      { key: "certNameLabel", label: "Name field label", max: 18 },
+      { key: "certDateLabel", label: "Date field label", max: 20 },
+      { key: "certStatusHeading", label: "Status options heading", max: 34 },
+      { key: "certOpt1", label: "Checkbox 1 label", max: 18 },
+      { key: "certOpt2", label: "Checkbox 2 label", max: 18 },
+      { key: "certOpt3", label: "Checkbox 3 label", max: 18 },
+      { key: "certPostBox", label: "Post box mark", max: 18 }
+    ]
+  },
+  {
+    title: "Z · Receipt Strip (4R 2×6×2)",
+    fields: [
+      { key: "rcHeading", label: "Top heavy title", max: 20 },
+      { key: "rcSubheading", label: "Subtitle below title", max: 42 },
+      { key: "rcColHead", label: "Table column header", max: 48 },
+      { key: "rcLine1", label: "Item line 1", max: 48 },
+      { key: "rcLine2", label: "Item line 2", max: 48 },
+      { key: "rcLine3", label: "Item line 3", max: 48 },
+      { key: "rcFooter", label: "Starred closing note", max: 32 },
+      { key: "rcBarcodeNum", label: "Barcode digits", max: 28 },
+      { key: "rcHandle", label: "Bottom dark badge handle", max: 32 }
+    ]
+  },
+  {
+    title: "AA · Love Story Stars (4R 2×6×2)",
+    fields: [
+      { key: "lsSong", label: "Song title", max: 32 },
+      { key: "lsArtist", label: "Artist name", max: 32 }
+    ]
+  },
+  {
+    title: "AB · Leopard Polaroids (4R 2×6×2)",
+    fields: [
+      { key: "leoCap1", label: "Polaroid 1 caption", max: 32 },
+      { key: "leoDate1", label: "Polaroid 1 date", max: 20 },
+      { key: "leoCap2", label: "Polaroid 2 caption", max: 32 },
+      { key: "leoDate2", label: "Polaroid 2 date", max: 20 },
+      { key: "leoCap3", label: "Polaroid 3 caption", max: 32 },
+      { key: "leoDate3", label: "Polaroid 3 date", max: 20 }
+    ]
+  },
+  {
+    title: "Newspaper — Photoplace News (Receipt)",
+    fields: [
+      { key: "rNewsMasthead", label: "Top banner title", max: 32 },
+      { key: "rNewsEdition", label: "Sub-bar left text", max: 28 },
+      { key: "rNewsPublisher", label: "Sub-bar middle & bottom left", max: 32 },
+      { key: "rNewsYear", label: "Year", max: 10 },
+      { key: "rNewsHeadline", label: "Big serif headline", max: 36 },
+      { key: "rNewsSubhead", label: "Right sub-headline", max: 32 },
+      { key: "rNewsStory", label: "Bottom-left article paragraph", type: "textarea", rows: 4, max: 360 },
+      { key: "rNewsQuote", label: "Bottom-right gray quote box (multi-line)", type: "textarea", rows: 4, max: 220 },
+      { key: "rNewsPage", label: "Bottom-right page label", max: 16 }
+    ]
+  },
+  {
+    title: "Life in Grid (Receipt)",
+    fields: [
+      { key: "gridLead", label: "Top sans prefix", max: 20 },
+      { key: "gridScript", label: "Top cursive word", max: 20 },
+      { key: "gridBrand", label: "Bottom-left label", max: 30 },
+      { key: "gridDate", label: "Bottom-right date", max: 24 }
+    ]
+  },
+  {
+    title: "Spotify Strip (Receipt)",
+    fields: [
+      { key: "spotifyBrand", label: "Top app brand", max: 24 },
+      { key: "spotifyTitle", label: "Track / handle name", max: 32 },
+      { key: "spotifySubtitle", label: "Artist / subtitle", max: 40 },
+      { key: "spotifyTimeLeft", label: "Start timestamp", max: 10 },
+      { key: "spotifyTimeRight", label: "End timestamp", max: 10 }
+    ]
+  },
+  {
+    title: "4R Gallery A–K Words",
+    fields: [
+      { key: "header", label: "Small line at top of A–K 4R photos", max: 60 },
+      { key: "boarding", label: "Cut Strip — boarding pass heading", max: 40 },
+      { key: "keep", label: "Cut Strip — note on each piece", max: 40 },
+      { key: "cutHere", label: "Cut line label", max: 20 },
+      { key: "magazine", label: "Magazine — big headline", max: 50 },
+      { key: "postcard", label: "Postcard — default note", max: 60 },
+      { key: "polaroid1", label: "Polaroids — caption 1", max: 30 },
+      { key: "polaroid2", label: "Polaroids — caption 2", max: 30 },
+      { key: "polaroid3", label: "Polaroids — caption 3", max: 30 },
+      { key: "customLabel", label: "Gallery custom design badge label", max: 40 }
+    ]
+  }
+];
+
+function word4r(key, fallback) {
+  const words = (typeof config !== 'undefined' && config.template4RWords) ? config.template4RWords : {};
+  if (Object.prototype.hasOwnProperty.call(words, key)) {
+    return words[key];
+  }
+  return fallback;
+}
+
+let config = {
+  // First-run experience + white-label identity
+  setupComplete: false,      // false until the setup wizard is finished or skipped
+  studioName: "",            // buyer/studio brand shown in admin and as a small guest credit
+  eventTitle: "Memory Tab",
+  headerTitle: "Memory Tab",
+  ctaText: "TAP HERE TO START",
+  ctaStyle: "pill",
+  ctaAnim: "pulse",
+  startLayout: "classic",   // "classic" | "editorial" (Admin > Start Screen Layout)
+  ctaFont: "",     // "" = the style's own font
+  ctaColor: "",    // "" = follow the theme color
+  receiptHeaderTitle: "Memory Tab",
+  receiptHeaderSub: "RECEIPT MEMORY #001",
+  receiptFooterText: "Thank you for visiting! Keep this memory forever.",
+  themePreset: "memorytab",
+  startPhotoData: "",
+  startBgLandscape: "",
+  startBgPortrait: "",
+  frameOverride: "auto",
+  countdown: 5,
+  cameraZoom: 1.5,           // 1 = full wide view; higher crops into the middle (the iPad front camera is ultra-wide)
+  cameraRotation: "auto",    // auto | 0 | 90 | -90 | 180 — corrects iPadOS 26 sideways camera bug
+  cameraFacing: "user",      // user (front) | environment (rear)
+  photoFilter: "none",       // none | warm | cool | mono | vintage
+  idleResetSeconds: 40,      // return to start after this long with no touch (0 = off); paused during shoots and prints
+  uiLanguage: "en",          // en | fil
+  paperWidth: 576,
+  paperHeight: 1100,   // every print is exactly this tall (same size for all layouts)
+
+  // print quality (thermal printer)
+  printBrightness: 0,        // -60 .. +60
+  printContrast: 130,        // percent, 100 = unchanged
+  printDither: "floyd",      // floyd | atkinson | ordered | threshold
+  printSharpen: false,
+  galleryUrl: "",            // buyer's upload/gallery link (Apps Script Web app URL or own endpoint)
+  digitalCopyEnabled: false, // QR digital copies only work once a link is configured
+  printerName: "",           // remembered after the first pairing
+
+  // output format: thermal receipt (1-bit) or full-colour 4 x 6 inch photo
+  printMode: "thermal",      // thermal | photo4r
+  enableColorPhoto: true,    // guest can choose the 4R colour print
+  enableReceiptStrip: true,  // guest can choose the thermal receipt strip
+  photo4rStyle: "d",         // gallery template id (A–S plus the ticket-strip ids)
+  photo4rUseTheme: true,     // follow the kiosk theme colours
+  photo4rAccent: "#0d0c0b",  // used when photo4rUseTheme is false
+  photo4rPaper: "#fffdf6",
+
+  // payment & voucher gate (before photo capture)
+  paymentEnabled: false,
+  paymentPricePhoto4r: 150,
+  paymentPriceReceipt: 80,
+  paymentQrphEnabled: true,
+  paymentVoucherEnabled: true,
+  paymentGatewayMode: "auto",      // auto | paymongo | xendit | static
+  paymentAccountProvider: "GCash", // GCash | Maya | BPI | BDO | UnionBank | ...
+  paymentAccountName: "",
+  paymentAccountNumber: "",
+  paymentNote: "Scan with GCash, Maya, or any QRPh bank app to pay.",
+  paymentStaticQrData: "",
+
+  // smart event branding (logo crest/corner seal + optional non-redundant tagline)
+  brandEnabled: false,
+  brandLogoScale: 100,   // logo size on prints, % of the default size (100 = normal, 200 = double)
+  brandLogoPlacement: "auto", // auto | crest | corner | bottom
+  printEventName: "",
+  printEventDate: "",
+  printMessage: "",
+  printLogoData: "",
+
+  // words baked into the 4R layouts (separate from the guest-editable headline/date/note)
+  template4RWords: Object.assign({}, DEFAULT_4R_WORDS),
+
+  // admin-uploaded artwork behind or on top of each 4R template, keyed by template id
+  layoutDesigns4R: {},
+
+  // built-in 4R background presets, solid colors & layering ('backdrop' | 'overlay'), keyed by template id
+  layoutDesignSettings4R: {},
+
+  // admin-created custom 4R layouts (photo slots, text layers, stickers)
+  customLayouts4R: [],
+
+  // admin-created custom 80mm thermal receipt layouts (576x1100)
+  customReceiptLayouts: [],
+
+  // uploaded transparent PNG stickers used inside custom layouts, keyed by sticker id
+  customStickerImages4R: {},
+
+  // package limits + paper
+  maxCopies: 5,              // copies one guest can print
+  printLimit: 0,             // total prints for the event, 0 = unlimited
+  rollLengthM: 30,           // length of the paper roll in metres (printed on the roll's packaging)
+  lowPaperPercent: 15,
+  adminPass: "admin",
+  customFont: "Playfair Display",
+  customHeaderSize: 32,
+  customFooterSize: 14,
+  enabledLayouts: {
+    receipt: true,
+    scrapbook: true,
+    film: true,
+    stamps: true,
+    ticket: true,
+    comic: true,
+    news: true,
+    classic: true,
+    grid: true,
+    memory: true,
+    cashreceipt: true,
+    admitone: true,
+    oneway: true,
+    digicam: true,
+    wanted: true,
+    frontpage: true,
+    boarding: true,
+    polaroid: true,
+    postcard: true,
+    magazine: true,
+    heart: true,
+    arcade: true,
+    diary: true,
+    insta: true,
+    spotify: true,
+    mixtape: true,
+    y2k: true,
+    photocard: true
+  },
+  // 4R colour gallery templates shown to guests (ids from PHOTO4R_TEMPLATES)
+  enabled4RTemplates: {
+    a: true, b: true, c: true, d: true, e: true, f: true,
+    g: true, h: true, i: true, j: true, k: true,
+    cinema: true, movie: true, daypass: true, pixelbooth: true,
+    boarding: true, playlist: true, news: true, catchyours: true,
+    tinyarchive: true, breakingnews: true, friendster: true,
+    boothycall: true, pictopia: true, certificate: true,
+    receiptcut: true, lovestory: true, leopard: true
+  }
+};
+
+const THEMES = {
+  /* ---- Kiosk ---- */
+  memorytab:    { label: "Memory Tab (Black + Cream)", group: "Kiosk", bg: "#efe7d8", card: "#fffdf6", panel: "#f4eedb", accent: "#0d0c0b", alt: "#4a463d", text: "#0d0c0b", muted: "#6b665a", border: "#d8cfb8", inputBg: "#fbf7ea", inputText: "#0d0c0b", onAccent: "#f4eedb", glow: "rgba(13,12,11,0.10)", bgImage: "radial-gradient(#d8ceb8 2px, transparent 2.2px)", bgSize: "30px 30px" },
+  doodle:       { label: "Doodle Kiosk (Light + Red)", group: "Kiosk", bg: "#f3f6ff", card: "#ffffff", panel: "#eef1ff", accent: "#e8341c", alt: "#ff7a59", text: "#1d1b3a", muted: "#6b6f99", border: "#d8def5", inputBg: "#f5f7ff", inputText: "#1d1b3a", onAccent: "#ffffff", glow: "rgba(232,52,28,0.16)" },
+
+  /* ---- Aesthetic ---- */
+  sakura:       { label: "Soft Sakura", group: "Aesthetic", bg: "#fff1f5", card: "#ffffff", panel: "#ffe6ee", accent: "#e0658f", alt: "#f6a5c0", text: "#5a2a3c", muted: "#a87489", border: "#f6d3df", inputBg: "#fff7fa", inputText: "#5a2a3c", onAccent: "#ffffff", glow: "rgba(224,101,143,0.18)", bgImage: "linear-gradient(160deg, #fff1f5 0%, #ffe2ec 55%, #fdeeff 100%)" },
+  cottonCandy:  { label: "Cotton Candy", group: "Aesthetic", bg: "#fdf1fb", card: "#ffffff", panel: "#f6e6fb", accent: "#f0589f", alt: "#6fc2ff", text: "#4a2a55", muted: "#8f72a0", border: "#efd3f4", inputBg: "#fff7fd", inputText: "#4a2a55", onAccent: "#ffffff", glow: "rgba(240,88,159,0.18)", bgImage: "linear-gradient(135deg, #ffe3f4 0%, #e6f2ff 100%)" },
+  lavender:     { label: "Lavender Dream", group: "Aesthetic", bg: "#f5f1ff", card: "#ffffff", panel: "#ece6ff", accent: "#7f62d9", alt: "#b7a2f2", text: "#2e2552", muted: "#7d73a6", border: "#dcd2fb", inputBg: "#f8f5ff", inputText: "#2e2552", onAccent: "#ffffff", glow: "rgba(127,98,217,0.18)", bgImage: "linear-gradient(160deg, #f5f1ff 0%, #e7deff 55%, #fdeaf6 100%)" },
+  matcha:       { label: "Matcha Latte", group: "Aesthetic", bg: "#f3f6ee", card: "#ffffff", panel: "#e6eedb", accent: "#5f8a52", alt: "#9dc18c", text: "#2a3a26", muted: "#6f8567", border: "#d5e3c8", inputBg: "#f8faf4", inputText: "#2a3a26", onAccent: "#ffffff", glow: "rgba(95,138,82,0.18)", bgImage: "linear-gradient(160deg, #f3f6ee 0%, #e2ecd5 60%, #f8f4e6 100%)" },
+  peach:        { label: "Peach Cream", group: "Aesthetic", bg: "#fff5ec", card: "#ffffff", panel: "#ffe8d6", accent: "#e57b4f", alt: "#f6ae85", text: "#4a2e22", muted: "#9a7461", border: "#f8d9c3", inputBg: "#fffaf5", inputText: "#4a2e22", onAccent: "#ffffff", glow: "rgba(229,123,79,0.18)", bgImage: "linear-gradient(160deg, #fff5ec 0%, #ffe4d0 55%, #fff0f3 100%)" },
+  ocean:        { label: "Ocean Breeze", group: "Aesthetic", bg: "#eef8fc", card: "#ffffff", panel: "#dcf0f8", accent: "#2f93bd", alt: "#7bc6e4", text: "#173a4b", muted: "#5f8797", border: "#c6e3ef", inputBg: "#f5fbfe", inputText: "#173a4b", onAccent: "#ffffff", glow: "rgba(47,147,189,0.18)", bgImage: "linear-gradient(160deg, #eef8fc 0%, #d8eef8 55%, #eef2ff 100%)" },
+  vintage:      { label: "Vintage Film", group: "Aesthetic", bg: "#f5edda", card: "#fffaf0", panel: "#eadcbc", accent: "#a4552b", alt: "#d08c4f", text: "#3b2a1a", muted: "#8a7557", border: "#dcc9a0", inputBg: "#fbf5e6", inputText: "#3b2a1a", onAccent: "#ffffff", glow: "rgba(164,85,43,0.18)", bgImage: "linear-gradient(160deg, #f7f0de 0%, #ecdcbc 100%)" },
+  moonlight:    { label: "Moonlit Glow (Dark)", group: "Aesthetic", bg: "#14142b", card: "#1e1e3f", panel: "#272750", accent: "#ff7ac6", alt: "#8a8cff", text: "#f2f0ff", muted: "#a9a6d8", border: "#37376b", inputBg: "#2a2a55", inputText: "#ffffff", onAccent: "#1a1030", glow: "rgba(255,122,198,0.25)", bgImage: "radial-gradient(circle at 20% 10%, #2c2660 0%, #14142b 55%, #0d0d1f 100%)" },
+
+  /* ---- Minimalist ---- */
+  minimalWhite: { label: "Minimal White", group: "Minimalist", bg: "#ffffff", card: "#ffffff", panel: "#f4f4f5", accent: "#111111", alt: "#52525b", text: "#111111", muted: "#71717a", border: "#e4e4e7", inputBg: "#fafafa", inputText: "#111111", onAccent: "#ffffff", glow: "rgba(0,0,0,0.06)" },
+  minimalSand:  { label: "Minimal Sand", group: "Minimalist", bg: "#f6f2ea", card: "#fcfaf6", panel: "#ece6d9", accent: "#2f2a24", alt: "#8a7f6e", text: "#2f2a24", muted: "#857b6b", border: "#ddd5c4", inputBg: "#faf7f1", inputText: "#2f2a24", onAccent: "#ffffff", glow: "rgba(47,42,36,0.07)" },
+  minimalSage:  { label: "Minimal Sage", group: "Minimalist", bg: "#eef1ec", card: "#f9faf8", panel: "#e0e6dc", accent: "#3f4f3a", alt: "#7d8f76", text: "#26302a", muted: "#6a7566", border: "#d2dacd", inputBg: "#f6f8f5", inputText: "#26302a", onAccent: "#ffffff", glow: "rgba(63,79,58,0.08)" },
+  minimalBlack: { label: "Minimal Black", group: "Minimalist", bg: "#0a0a0a", card: "#141414", panel: "#1c1c1c", accent: "#ffffff", alt: "#a1a1aa", text: "#fafafa", muted: "#8a8a8f", border: "#2a2a2a", inputBg: "#1f1f1f", inputText: "#ffffff", onAccent: "#0a0a0a", glow: "rgba(255,255,255,0.06)" },
+  minimal:      { label: "Clean Light Minimal (Blue)", group: "Minimalist", bg: "#f1f5f9", card: "#ffffff", panel: "#e2e8f0", accent: "#0284c7", alt: "#0ea5e9", text: "#0f172a", muted: "#475569", border: "#cbd5e1", inputBg: "#ffffff", inputText: "#0f172a" },
+
+  /* ---- Classic ---- */
+  summerEnergy: { label: "Summer Energy (Pastel Palette)", group: "Classic", bg: "#F2F1ED", card: "#F7DDE8", panel: "#FFCCE1", accent: "#7ca596", alt: "#81a4cd", text: "#2c3e50", muted: "#556b2f", border: "#CDE5D9", inputBg: "#F2EBCC", inputText: "#2c3e50" },
+  cyber:        { label: "Cyber Dark (Neon Cyan)", group: "Classic", bg: "#090a0f", card: "#12151e", panel: "#1a1f2c", accent: "#00f2fe", alt: "#4facfe", text: "#f1f5f9", muted: "#94a3b8", border: "#2d3748", inputBg: "#212635", inputText: "#ffffff" },
+  midnight:     { label: "Midnight Purple", group: "Classic", bg: "#0b0914", card: "#161225", panel: "#211a38", accent: "#d946ef", alt: "#a855f7", text: "#f8fafc", muted: "#a1a1aa", border: "#3f2d54", inputBg: "#2d2447", inputText: "#ffffff" },
+  rose:         { label: "Soft Rose / Wedding", group: "Classic", bg: "#14090d", card: "#221218", panel: "#301a23", accent: "#fb7185", alt: "#f43f5e", text: "#fff1f2", muted: "#fda4af", border: "#4c2431", inputBg: "#3d222e", inputText: "#ffffff" },
+  retro:        { label: "Retro Arcade Amber", group: "Classic", bg: "#120e06", card: "#1d170c", panel: "#2b2112", accent: "#fbbf24", alt: "#f59e0b", text: "#fef3c7", muted: "#d97706", border: "#453416", inputBg: "#382b18", inputText: "#ffffff" }
+};
