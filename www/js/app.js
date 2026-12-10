@@ -1647,6 +1647,7 @@ function clearPrintLogo() {
 
 let layoutFilterKey = 'all';
 let layoutTileCatalog = [];
+let lastLayoutsPerView = 0;
 
 function layoutFormatLabel(photoMode, item) {
   if (photoMode) {
@@ -1836,13 +1837,15 @@ function buildLayoutTiles() {
     pageEl.appendChild(tile);
   });
   lastBuiltPrintMode = config.printMode;
+  lastLayoutsPerView = perPage;
   updateLayoutGridSizing();
   updateLayoutConfirmBar();
 }
 
-// Four choices at a time: two on the top row, two on the bottom, so guests can
-// compare styles without paging through one giant preview at a time.
+// Show 6 styles (2x3) on tall portrait iPads/tablets so the gallery fills the screen,
+// and 4 styles (2x2) on landscape tablets and smaller viewports.
 function layoutsPerView() {
+  if (window.innerWidth >= 681 && window.innerHeight >= 940) return 6;
   return 4;
 }
 
@@ -2333,7 +2336,7 @@ function goToLayoutPage() {
   clearGuestStickers(true);
   resetGuestPhotoPolish(true);
   resetSessionAssets();
-  if (lastBuiltPrintMode !== config.printMode || layoutFilterKey !== 'all') {
+  if (lastBuiltPrintMode !== config.printMode || layoutFilterKey !== 'all' || lastLayoutsPerView !== layoutsPerView()) {
     layoutFilterKey = 'all';
     buildLayoutTiles();
     lastBuiltPrintMode = config.printMode;
@@ -4115,7 +4118,20 @@ function renderBuildInfo() {
 }
 
 window.addEventListener('resize', () => {
-  if (document.getElementById('layout-grid') && currentStep === 'layout') updateLayoutGridSizing();
+  if (document.getElementById('layout-grid') && currentStep === 'layout') {
+    if (lastLayoutsPerView !== layoutsPerView()) {
+      buildLayoutTiles();
+      const chosenId = isPhoto4RMode() ? selected4RStyle : selectedLayout;
+      const tiles = Array.from(document.querySelectorAll('#layout-grid .layout-tile'));
+      const chosenIndex = Math.max(0, tiles.findIndex(t => t.id === 'tile-' + chosenId));
+      const pageIndex = Math.floor(chosenIndex / layoutsPerView());
+      layoutPageCursor = pageIndex;
+      document.getElementById('layout-grid').scrollTo({ left: layoutPageLeft(pageIndex), behavior: 'instant' });
+      updateLayoutCarousel(pageIndex);
+    } else {
+      updateLayoutGridSizing();
+    }
+  }
   // Auto camera rotation depends on portrait/landscape, so refresh on rotate.
   if (typeof applyCameraRotation === 'function') applyCameraRotation();
   renderBuildInfo();

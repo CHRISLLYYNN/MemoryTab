@@ -5030,3 +5030,242 @@ body.capture-live .video-wrapper {
   line-height: 1.6;
 }
 
+/* =========================================================
+   IPAD & TABLET VIEWPORT SCALING (PORTRAIT & LANDSCAPE)
+   ========================================================= */
+
+@media (min-width: 681px) {
+  #page-start.active,
+  #page-style.active,
+  #page-layout.active {
+    flex: 1 0 auto;
+    justify-content: center;
+  }
+
+  /* Start screen: fill tablet canvas comfortably without shrinking */
+  #page-start #start-classic {
+    max-width: min(94%, 860px);
+    padding: clamp(32px, 4.4dvh, 56px) clamp(28px, 4.5vw, 52px) clamp(28px, 4dvh, 46px);
+    gap: clamp(18px, 2.5dvh, 30px);
+  }
+  #page-start .start-gallery-frame {
+    max-width: 100%;
+    padding: clamp(14px, 2vw, 22px);
+    grid-template-rows: clamp(250px, 34dvh, 390px) auto;
+    gap: 12px 16px;
+  }
+  #page-start .studio-print-mat {
+    width: 84%;
+    padding: 10px 10px 12px;
+    gap: 8px;
+  }
+  #page-start .sp-brand {
+    font-size: clamp(10px, 1.35vw, 14px);
+  }
+  #page-start .sp-sub {
+    font-size: clamp(7px, 0.9vw, 9.5px);
+  }
+  #page-start .studio-print-tag {
+    font-size: clamp(9px, 1.05vw, 11.5px);
+    padding: 4px 10px;
+  }
+  #page-start .studio-printer-brand {
+    font-size: clamp(8px, 1vw, 10px);
+  }
+  #page-start .specimen-rcpt-head,
+  #page-start .specimen-rcpt-foot,
+  #page-start .rcpt-frame span {
+    font-size: clamp(7px, 0.95vw, 9.5px);
+  }
+  #page-start .studio-frame-meta {
+    font-size: clamp(10px, 1.15vw, 12px);
+  }
+  #page-start .start-edition-kicker {
+    font-size: clamp(11px, 1.35vw, 13.5px);
+  }
+  #page-start #display-event-title {
+    font-size: clamp(40px, 6vw, 62px);
+  }
+  #page-start .cta-btn {
+    padding: clamp(16px, 2dvh, 22px) clamp(48px, 6vw, 68px);
+    font-size: clamp(14px, 1.7vw, 17px);
+    min-height: 58px;
+  }
+  #page-start .start-steps {
+    font-size: clamp(11px, 1.35vw, 13px);
+    gap: 14px;
+  }
+
+  /* Editorial & strip start modes on tablets */
+  #page-start .start-editorial {
+    max-width: min(94%, 880px);
+    padding: clamp(24px, 3.5dvh, 40px);
+    gap: clamp(18px, 2.4dvh, 28px);
+  }
+  #page-start .ed-title {
+    font-size: clamp(36px, 5.4vw, 56px);
+  }
+  #page-start .ed-frame {
+    width: clamp(220px, calc((var(--ed-h, 760px) - 220px) * 0.72), 380px);
+    height: clamp(280px, calc(var(--ed-h, 760px) - 220px), 520px);
+  }
+  #page-start .ed-feed {
+    width: clamp(132px, 16vw, 196px);
+    height: clamp(280px, calc(var(--ed-h, 760px) - 220px), 520px);
+  }
+  #page-start .ed-cell {
+    height: clamp(80px, 10.5dvh, 114px);
+  }
+  body.layout-strip #page-start .ed-feed {
+    width: clamp(190px, 26vw, 270px);
+  }
+
+  /* Medium selection screen on tablets */
+  #page-style .style-card {
+    max-width: 1080px;
+  }
+  #page-style .style-choices {
+    max-width: 980px;
+    gap: 28px;
+  }
+  #page-style .style-choice-image-box {
+    height: clamp(230px, 28dvh, 320px);
+  }
+  #page-style .style-choice-title {
+    font-size: 24px;
+  }
+  #page-style .style-choice-sub {
+    font-size: 14px;
+  }
+
+  /* Layout picker: larger cards, thumbnails, and touch targets */
+  #page-layout .layout-card {
+    max-width: 1120px;
+    width: 100%;
+    padding: clamp(22px, 2.8dvh, 36px) clamp(22px, 3vw, 36px);
+  }
+  #page-layout .layout-title {
+    font-size: clamp(28px, 4vw, 42px);
+  }
+  #page-layout .layout-subtitle {
+    font-size: clamp(14px, 1.65vw, 16px);
+  }
+  #page-layout .layout-filter-bar {
+    gap: 10px;
+    margin: 14px 0 18px;
+    padding-bottom: 14px;
+  }
+  #page-layout .layout-filter-chip {
+    padding: 10px 18px;
+    font-size: 12px;
+    min-height: 44px;
+  }
+  #page-layout .carousel-arrow {
+    width: 52px;
+    height: 52px;
+    font-size: 26px;
+  }
+  #page-layout .layout-page {
+    gap: clamp(14px, 1.8vw, 20px);
+    grid-auto-rows: minmax(clamp(168px, 20dvh, 224px), auto);
+  }
+  #page-layout .layout-tile {
+    min-height: clamp(168px, 20dvh, 224px);
+    padding: clamp(16px, 2vw, 22px);
+  }
+  #page-layout .tile-inner {
+    gap: clamp(14px, 1.9vw, 20px);
+  }
+  #page-layout .tile-thumb {
+    width: clamp(114px, 13vw, 152px);
+    height: clamp(152px, 17.5vw, 202px);
+    padding: 5px;
+  }
+  #page-layout .tile-zoom-btn {
+    width: 40px;
+    height: 40px;
+    font-size: 16px;
+  }
+  #page-layout .tile-meta {
+    gap: 7px;
+    padding-right: 44px;
+  }
+  #page-layout .tile-popular {
+    font-size: 11px;
+    padding: 3px 10px;
+  }
+  #page-layout .tile-name {
+    font-size: clamp(18px, 2.1vw, 22px);
+  }
+  #page-layout .tile-count,
+  #page-layout .tile-format {
+    font-size: clamp(12px, 1.3vw, 13.5px);
+  }
+  #page-layout .layout-pager-row {
+    margin-top: 18px;
+    gap: 16px;
+  }
+  #page-layout .layout-dots button {
+    width: 10px;
+    height: 10px;
+  }
+  #page-layout .layout-dots button.active {
+    width: 28px;
+  }
+  #page-layout .layout-counter {
+    font-size: 12px;
+  }
+  #page-layout .layout-confirm-bar {
+    padding: 18px 24px;
+    margin-top: 18px;
+  }
+  #page-layout .layout-confirm-name {
+    font-size: clamp(19px, 2.3vw, 24px);
+  }
+  #page-layout .layout-confirm-meta {
+    font-size: 12px;
+  }
+  #page-layout .layout-confirm-actions .btn-secondary,
+  #page-layout .layout-confirm-actions .btn-primary {
+    min-height: 50px;
+    padding: 12px 24px;
+    font-size: 13px;
+  }
+}
+
+/* Portrait iPad & tall tablets: expand start gallery and fill height cleanly with 2x3 layout pages */
+@media (min-width: 681px) and (min-height: 940px) {
+  #page-start #start-classic {
+    max-width: min(96%, 900px);
+    padding: clamp(40px, 5dvh, 64px) clamp(32px, 4.5vw, 56px) clamp(34px, 4.5dvh, 52px);
+    gap: clamp(22px, 2.8dvh, 34px);
+  }
+  #page-start .start-gallery-frame {
+    grid-template-rows: clamp(300px, 36dvh, 440px) auto;
+  }
+  #page-layout.active {
+    justify-content: flex-start;
+  }
+  #page-layout .layout-card {
+    flex: 1 0 auto;
+    justify-content: space-between;
+    padding: clamp(26px, 3dvh, 38px) clamp(24px, 3.2vw, 38px);
+  }
+  #page-layout .layout-carousel {
+    flex: 1;
+  }
+  #page-layout .layout-page {
+    grid-auto-rows: minmax(clamp(186px, 18.5dvh, 242px), auto);
+    gap: clamp(14px, 2vw, 20px);
+  }
+  #page-layout .layout-tile {
+    min-height: clamp(186px, 18.5dvh, 242px);
+  }
+  #page-layout .tile-thumb {
+    width: clamp(124px, 15vw, 166px);
+    height: clamp(166px, 20vw, 222px);
+  }
+}
+
+
+
