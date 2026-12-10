@@ -478,9 +478,9 @@ async function importSettings(event) {
 
 // Applies style, animation, font and color to a start-button element (real button or admin preview)
 function styleCtaElement(el, text, o) {
-  const style = CTA_STYLES[o.style] ? o.style : 'doodle';
-  const anim = CTA_ANIMS[o.anim] ? o.anim : 'pulse';
-  const t = o.theme || THEMES.doodle;
+  const style = CTA_STYLES[o.style] ? o.style : 'pill';
+  const anim = CTA_ANIMS[o.anim] ? o.anim : 'none';
+  const t = o.theme || THEMES.memorytab || THEMES.doodle;
   const custom = /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : '';
   const main = custom || t.accent;
 
@@ -537,7 +537,7 @@ function previewCtaStyle() {
       anim: document.getElementById('cfg-cta-anim').value,
       font: document.getElementById('cfg-cta-font').value,
       color: adminCtaColor,
-      theme: THEMES[document.getElementById('cfg-theme-preset').value] || THEMES.doodle
+      theme: THEMES[document.getElementById('cfg-theme-preset').value] || THEMES.memorytab || THEMES.doodle
     }
   );
 }
@@ -672,8 +672,8 @@ function syncAdminFields() {
   set('cfg-event-title', config.eventTitle);
   set('cfg-studio-name', config.studioName || '');
   set('cfg-cta-text', config.ctaText);
-  set('cfg-cta-style', config.ctaStyle || 'doodle');
-  set('cfg-cta-anim', config.ctaAnim || 'pulse');
+  set('cfg-cta-style', config.ctaStyle || 'pill');
+  set('cfg-cta-anim', config.ctaAnim || 'none');
   set('cfg-start-layout', config.startLayout || 'classic');
   const cashChk = document.getElementById('cfg-pay-cash-enabled');
   if (cashChk) cashChk.checked = !!config.paymentCashEnabled;
@@ -687,7 +687,7 @@ function syncAdminFields() {
   set('cfg-gallery-url', config.galleryUrl || '');
   set('cfg-digital-mode', (config.digitalCopyEnabled === false || !config.galleryUrl) ? 'off' : 'link');
   toggleDigitalSettings();
-  set('cfg-theme-preset', THEMES[config.themePreset] ? config.themePreset : 'doodle');
+  set('cfg-theme-preset', THEMES[config.themePreset] ? config.themePreset : 'memorytab');
   set('cfg-ui-language', config.uiLanguage === 'fil' ? 'fil' : 'en');
   set('cfg-idle-reset', config.idleResetSeconds ?? 40);
   previewCtaStyle();
@@ -981,7 +981,7 @@ function applyAdminSettings() {
   config.photo4rStyle = adminDefault4RStyle;
   selected4RStyle = adminDefault4RStyle;
 
-  const t = THEMES[config.themePreset] || THEMES.doodle;
+  const t = THEMES[config.themePreset] || THEMES.memorytab || THEMES.doodle;
   const root = document.documentElement;
   root.style.setProperty('--bg-color', t.bg);
   root.style.setProperty('--card-bg', t.card);
@@ -1016,8 +1016,9 @@ function applyAdminSettings() {
     displayStartPhoto.src = config.startPhotoData;
     displayStartPhoto.classList.add('active');
   } else {
-    displayStartPhoto.classList.remove('active');
-    displayStartPhoto.removeAttribute('src');
+    const fallbackSrc = displayStartPhoto.getAttribute('data-default-src') || 'assets/images/memorytab_booth_stage.svg';
+    displayStartPhoto.src = fallbackSrc;
+    displayStartPhoto.classList.add('active');
   }
 
   applyStartBackground();
@@ -1087,7 +1088,8 @@ async function previewStartPhoto(event) {
 
 function clearStartPhoto() {
   config.startPhotoData = "";
-  document.getElementById('cfg-start-photo').value = "";
+  const inp = document.getElementById('cfg-start-photo-input') || document.getElementById('cfg-start-photo');
+  if (inp) inp.value = "";
   applyAdminSettings();
   saveConfig();
 }

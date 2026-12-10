@@ -11,6 +11,13 @@
 
   let stream = null;
   let starting = false;
+  let previewSeq = 0;
+  let hwZoom = 1;
+
+  function startSoftZoom() {
+    const target = (typeof config !== 'undefined' && config.cameraZoom) ? config.cameraZoom : 1;
+    return Math.max(1, target / (hwZoom || 1));
+  }
 
   // Build the receipt strip: 8 cells, repeated once so the -50% loop is seamless.
   function buildStrip() {
@@ -18,7 +25,10 @@
     for (let rep = 0; rep < 2; rep++) {
       for (let i = 0; i < 8; i++) {
         const cell = document.createElement('div');
-        cell.className = 'ed-cell ed-cell-' + ((i % 4) + 1) + (i < 4 ? ' ed-bw' : ' ed-color');
+        const idx = (i % 4) + 1;
+        cell.className = 'ed-cell ed-cell-' + idx + (i < 4 ? ' ed-bw' : ' ed-color');
+        cell.dataset.frame = '0' + idx;
+        cell.dataset.kind = i < 4 ? 'BW' : '4R';
         frag.appendChild(cell);
       }
     }
@@ -34,6 +44,10 @@
     return document.body.classList.contains('layout-editorial');
   }
 
+  function isStripOnly() {
+    return document.body.classList.contains('layout-strip');
+  }
+
   function onStartPage() {
     return page.classList.contains('active');
   }
@@ -45,40 +59,89 @@
     document.documentElement.style.setProperty('--ed-h', h + 'px');
   }
 
+  function waitForFirstFrame(videoEl, seq) {
+    if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) return Promise.resolve();
+    return new Promise(function (resolve) {
+      let done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        videoEl.removeEventListener('loadeddata', onReady);
+        videoEl.removeEventListener('playing', onReady);
+        resolve();
+      }
+      function onReady() {
+        if (seq !== previewSeq || videoEl.readyState >= 2) finish();
+      }
+      videoEl.addEventListener('loadeddata', onReady);
+      videoEl.addEventListener('playing', onReady);
+      setTimeout(finish, 800);
+    });
+  }
+
   function startPreview() {
     if (stream || starting) return;
     starting = true;
-    openCameraStream(config.cameraZoom || 1)
+    const seq = ++previewSeq;
+    const zoom = (typeof config !== 'undefined' && config.cameraZoom) ? config.cameraZoom : 1;
+    openCameraStream(zoom)
       .then(function (result) {
+        if (seq !== previewSeq || !isEditorial() || isStripOnly() || !onStartPage()) {
+          if (result && result.stream) {
+            result.stream.getTracks().forEach(function (t) { t.stop(); });
+          }
+          return null;
+        }
         stream = result.stream;
+        hwZoom = (result && result.hw) || 1;
         src.srcObject = stream;
         return src.play().catch(function () {});
       })
       .then(function () {
-        ph.hidden = true;
-        startCameraPreview('start', src, 'start-cam-preview', softZoom);
+        if (seq !== previewSeq || !stream) return null;
+        startCameraPreview('start', src, 'start-cam-preview', startSoftZoom);
+        return waitForFirstFrame(src, seq);
+      })
+      .then(function () {
+        if (seq !== previewSeq || !stream) return;
+        if (ph) ph.hidden = true;
       })
       .catch(function (err) {
+        if (seq !== previewSeq) return;
         console.warn('Start camera preview unavailable:', err);
-        ph.hidden = false;
+        if (ph) ph.hidden = false;
       })
-      .finally(function () { starting = false; });
+      .finally(function () {
+        if (seq === previewSeq) starting = false;
+      });
   }
 
   function stopPreview() {
+    previewSeq++;
+    starting = false;
+    hwZoom = 1;
     stopCameraPreview('start');
     if (stream) {
       stream.getTracks().forEach(function (t) { t.stop(); });
       stream = null;
     }
     src.srcObject = null;
-    ph.hidden = false;
+    const cv = document.getElementById('start-cam-preview');
+    if (cv) {
+      const ctx = cv.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, cv.width, cv.height);
+    }
+    if (ph) ph.hidden = false;
   }
 
   function sync() {
     if (isEditorial() && onStartPage()) {
       sizeToViewport();
-      stopPreview();   // no live camera on the start screen; the silhouette shows instead
+      if (isStripOnly()) {
+        stopPreview();
+      } else {
+        startPreview();
+      }
     } else {
       stopPreview();
     }

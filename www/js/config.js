@@ -447,9 +447,9 @@ let config = {
   studioName: "",            // buyer/studio brand shown in admin and as a small guest credit
   eventTitle: "Memory Tab",
   headerTitle: "Memory Tab",
-  ctaText: "TAP HERE TO START",
+  ctaText: "BEGIN SESSION",
   ctaStyle: "pill",
-  ctaAnim: "pulse",
+  ctaAnim: "none",
   startLayout: "classic",   // "classic" | "editorial" (Admin > Start Screen Layout)
   ctaFont: "",     // "" = the style's own font
   ctaColor: "",    // "" = follow the theme color
@@ -582,7 +582,7 @@ let config = {
 
 const THEMES = {
   /* ---- Kiosk ---- */
-  memorytab:    { label: "Memory Tab (Black + Cream)", group: "Kiosk", bg: "#efe7d8", card: "#fffdf6", panel: "#f4eedb", accent: "#0d0c0b", alt: "#4a463d", text: "#0d0c0b", muted: "#6b665a", border: "#d8cfb8", inputBg: "#fbf7ea", inputText: "#0d0c0b", onAccent: "#f4eedb", glow: "rgba(13,12,11,0.10)", bgImage: "radial-gradient(#d8ceb8 2px, transparent 2.2px)", bgSize: "30px 30px" },
+  memorytab:    { label: "Memory Tab (Editorial Korean Luxury)", group: "Kiosk", bg: "#F5F2EB", card: "#FFFFFF", panel: "#EAE5DA", accent: "#28231F", alt: "#33312E", text: "#28231F", muted: "#8C8275", border: "#D8D1C5", inputBg: "#FDFCFA", inputText: "#28231F", onAccent: "#F5F2EB", glow: "rgba(40,35,31,0.08)", bgImage: "" },
   doodle:       { label: "Doodle Kiosk (Light + Red)", group: "Kiosk", bg: "#f3f6ff", card: "#ffffff", panel: "#eef1ff", accent: "#e8341c", alt: "#ff7a59", text: "#1d1b3a", muted: "#6b6f99", border: "#d8def5", inputBg: "#f5f7ff", inputText: "#1d1b3a", onAccent: "#ffffff", glow: "rgba(232,52,28,0.16)" },
 
   /* ---- Aesthetic ---- */

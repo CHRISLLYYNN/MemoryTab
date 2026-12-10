@@ -209,7 +209,9 @@ function updateStyleCardPrices() {
       badge.className = 'style-price-pill';
       const title = btn.querySelector('.style-choice-title');
       if (title && title.nextSibling) {
-        btn.insertBefore(badge, title.nextSibling);
+        (title.parentNode || btn).insertBefore(badge, title.nextSibling);
+      } else if (title && title.parentNode) {
+        title.parentNode.appendChild(badge);
       } else {
         btn.appendChild(badge);
       }

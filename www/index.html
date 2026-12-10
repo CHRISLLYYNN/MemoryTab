@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
   <title>MEMORY TAB</title>
+  <meta name="description" content="Interactive photo booth web application with 4x6 and thermal receipt templates, camera capture, photo filters, GIF export, and event customization." />
+  <meta property="og:title" content="MEMORY TAB" />
+  <meta property="og:description" content="Interactive photo booth web application with 4x6 and thermal receipt templates, camera capture, photo filters, GIF export, and event customization." />
+  <meta property="og:type" content="website" />
   
   <!-- Fonts and the QR generator are bundled so the booth works with no internet. -->
   <link rel="stylesheet" href="css/fonts.css">
@@ -22,48 +26,114 @@
 
   <header>
     <div id="printer-pill" class="printer-pill state-off" onclick="onPrinterPillTap()" title="Printer status">
-      <span class="dot"></span><span id="printer-pill-text">Printer not connected</span>
+      <span class="dot"></span><span id="printer-pill-text">PRINTER &middot; OFFLINE</span>
     </div>
     <div class="brand-title" id="brand-hotspot" title="Hold to open settings">
-      <p id="header-subtitle">Select your style template and take your receipt memory</p>
+      <h1 class="brand-wordmark">MEMORY TAB</h1>
+      <p id="header-subtitle">SEOUL PHOTO STUDIO ARCHIVE &middot; SELECT TEMPLATE</p>
     </div>
     <button class="admin-nav-btn" onclick="toggleAdminPanel()" aria-hidden="true" tabindex="-1">
-      ⚙️ <span id="admin-btn-label">Settings</span>
+      <span class="admin-nav-icon">&#9881;</span> <span id="admin-btn-label">Studio</span>
     </button>
   </header>
 
   <!-- Guest navigation: always available after the start screen -->
   <nav id="guest-nav" class="guest-nav" aria-label="Guest navigation">
-    <button type="button" class="guest-nav-btn" onclick="guestBack()">← <span data-i18n="nav.back">Back</span></button>
-    <button type="button" class="guest-nav-btn" onclick="goHomeWithConfirm()">⌂ <span data-i18n="nav.home">Home</span></button>
+    <button type="button" class="guest-nav-btn" onclick="guestBack()"><span class="nav-glyph">&larr;</span> <span data-i18n="nav.back">Back</span></button>
+    <button type="button" class="guest-nav-btn" onclick="goHomeWithConfirm()"><span class="nav-glyph">&#8962;</span> <span data-i18n="nav.home">Home</span></button>
   </nav>
 
   <!-- Progress indicator for the guest flow (hidden in admin) -->
   <nav id="stepper" class="stepper" aria-label="Photo booth progress">
-    <div class="step" data-step="start"><span>1</span> <em data-i18n="step.start">Start</em></div>
-    <div class="step" data-step="style"><span>2</span> <em data-i18n="step.style">Style</em></div>
-    <div class="step" data-step="layout"><span>3</span> <em data-i18n="step.layout">Layout</em></div>
-    <div class="step" data-step="pay" id="stepper-pay" hidden><span>4</span> <em data-i18n="step.pay">Pay</em></div>
-    <div class="step" data-step="capture"><span>4</span> <em data-i18n="step.photos">Photos</em></div>
-    <div class="step" data-step="print"><span>5</span> <em data-i18n="step.print">Print</em></div>
-    <div class="step" data-step="qr"><span>6</span> <em data-i18n="step.done">Done</em></div>
+    <div class="step" data-step="start"><span class="step-num">01</span> <em data-i18n="step.start">Start</em></div>
+    <div class="step-divider" aria-hidden="true"></div>
+    <div class="step" data-step="style"><span class="step-num">02</span> <em data-i18n="step.style">Style</em></div>
+    <div class="step-divider" aria-hidden="true"></div>
+    <div class="step" data-step="layout"><span class="step-num">03</span> <em data-i18n="step.layout">Layout</em></div>
+    <div class="step-divider" aria-hidden="true"></div>
+    <div class="step" data-step="pay" id="stepper-pay" hidden><span class="step-num">04</span> <em data-i18n="step.pay">Pay</em></div>
+    <div class="step" data-step="capture"><span class="step-num">04</span> <em data-i18n="step.photos">Capture</em></div>
+    <div class="step-divider" aria-hidden="true"></div>
+    <div class="step" data-step="print"><span class="step-num">05</span> <em data-i18n="step.print">Print</em></div>
+    <div class="step-divider" aria-hidden="true"></div>
+    <div class="step" data-step="qr"><span class="step-num">06</span> <em data-i18n="step.done">Archive</em></div>
   </nav>
 
   <!-- PAGE 0: CUSTOMER START SCREEN -->
 
   <div id="page-start" class="page active">
     <div class="start-card" id="start-classic" onclick="beginGuestSession()">
-      <img id="display-start-photo" class="start-photo-preview" alt="Start Screen Photo" />
-      <h2 id="display-event-title">MEMORY TAB</h2>
-      <div class="cta-btn cta-doodle cta-anim-pulse" id="display-cta-btn">TAP HERE TO START</div>
-      <p class="start-steps">1. Pick a look &nbsp;·&nbsp; 2. Smile for the photos &nbsp;·&nbsp; 3. Print &amp; scan your QR</p>
+      <div class="start-gallery-frame">
+        <img id="display-start-photo" class="start-photo-preview active" src="assets/images/memorytab_booth_stage.svg" data-default-src="assets/images/memorytab_booth_stage.svg" alt="Memory Tab Photobooth Studio" />
+        <div class="studio-medium-stage" aria-hidden="true">
+          <div class="studio-print-card studio-print-color">
+            <div class="studio-print-mat">
+              <div class="specimen-4r-grid">
+                <div class="sp-cell sp-c1"><span class="sp-frame-no">01</span></div>
+                <div class="sp-cell sp-c2"><span class="sp-frame-no">02</span></div>
+                <div class="sp-cell sp-c3"><span class="sp-frame-no">03</span></div>
+                <div class="sp-cell sp-c4"><span class="sp-frame-no">04</span></div>
+              </div>
+              <div class="specimen-4r-caption">
+                <span class="sp-brand">MEMORY TAB</span>
+                <span class="sp-sub">4&times;6 COLOR ARCHIVE</span>
+              </div>
+            </div>
+            <span class="studio-print-tag">01 &middot; 4&times;6 COLOUR</span>
+          </div>
+          <div class="studio-printer-unit">
+            <div class="studio-printer-slit">
+              <span class="studio-printer-dot"></span>
+              <span class="studio-printer-slot-line"></span>
+              <span class="studio-printer-brand">80MM</span>
+            </div>
+            <div class="studio-receipt-chute">
+              <div class="studio-receipt-sheet">
+                <div class="specimen-rcpt-head">
+                  <span>MEMORY TAB</span>
+                  <span>NO. 001</span>
+                </div>
+                <div class="specimen-rcpt-frames">
+                  <div class="rcpt-frame"><span>POSE 01</span></div>
+                  <div class="rcpt-frame"><span>POSE 02</span></div>
+                  <div class="rcpt-frame"><span>POSE 03</span></div>
+                </div>
+                <div class="specimen-rcpt-barcode" aria-hidden="true"></div>
+                <div class="specimen-rcpt-foot">KEEP THIS MEMORY</div>
+              </div>
+            </div>
+            <span class="studio-print-tag">02 &middot; RECEIPT STRIP</span>
+          </div>
+        </div>
+        <span class="studio-shutter-veil" aria-hidden="true"></span>
+        <span class="studio-reg-mark tl" aria-hidden="true">+</span>
+        <span class="studio-reg-mark tr" aria-hidden="true">+</span>
+        <span class="studio-reg-mark bl" aria-hidden="true">+</span>
+        <span class="studio-reg-mark br" aria-hidden="true">+</span>
+        <div class="studio-frame-meta" aria-hidden="true">
+          <span class="meta-tag">4&times;6 COLOUR &amp; 80MM THERMAL RECEIPT</span>
+          <span class="meta-date">SERIES NO. 2026</span>
+        </div>
+      </div>
+      <div class="start-brand-lockup">
+        <span class="start-edition-kicker">FINE ART PHOTO ARCHIVE</span>
+        <h2 id="display-event-title">MEMORY TAB</h2>
+      </div>
+      <div class="cta-btn cta-pill" id="display-cta-btn">BEGIN SESSION</div>
+      <div class="start-steps">
+        <span>01 SELECT STYLE</span>
+        <span class="step-dot" aria-hidden="true">&middot;</span>
+        <span>02 STUDIO CAPTURE</span>
+        <span class="step-dot" aria-hidden="true">&middot;</span>
+        <span>03 FINE PRINT &amp; QR</span>
+      </div>
       <p class="brand-footer" id="start-brand-footer" hidden></p>
     </div>
 
     <!-- Editorial start layout (Admin > Start Screen Layout). Hidden unless body.layout-editorial -->
     <div class="start-editorial" id="start-editorial" onclick="beginGuestSession()">
       <div class="ed-top">
-        <p class="ed-spec"><span>80MM THERMAL</span><span class="ed-dot">•</span><span>4-CUT STRIP</span></p>
+        <p class="ed-spec"><span>80MM THERMAL ARCHIVE</span><span class="ed-dot">&bull;</span><span>4-CUT STRIP</span></p>
         <h2 class="ed-title" id="ed-title">Memory Tab</h2>
       </div>
       <div class="ed-middle">
@@ -71,10 +141,12 @@
           <video id="start-cam-src" class="ed-src" muted playsinline autoplay></video>
           <canvas id="start-cam-preview"></canvas>
           <div class="ed-ph" id="start-cam-ph" aria-hidden="true">
-            <svg viewBox="0 0 64 64" fill="none" stroke="#F2EDE2" stroke-width="1.5">
-              <circle cx="32" cy="24" r="10"/>
-              <path d="M12 58c2-11 10-17 20-17s18 6 20 17"/>
+            <svg viewBox="0 0 64 64" fill="none" stroke="#28231F" stroke-width="1.35">
+              <circle cx="32" cy="32" r="18" stroke-dasharray="3 3"/>
+              <circle cx="32" cy="32" r="9"/>
+              <path d="M32 8v8M32 48v8M8 32h8M48 32h8"/>
             </svg>
+            <span class="ed-ph-label">LIVE VIEWFINDER</span>
           </div>
           <span class="ed-crop tl"></span><span class="ed-crop tr"></span>
           <span class="ed-crop bl"></span><span class="ed-crop br"></span>
@@ -82,7 +154,7 @@
         <div class="ed-feed" aria-hidden="true"><div class="ed-strip" id="ed-strip"></div></div>
       </div>
       <div class="ed-bottom">
-        <div class="ed-cta-wrap"><div class="cta-btn" id="ed-cta-btn">TAP HERE TO START</div></div>
+        <div class="ed-cta-wrap"><div class="cta-btn" id="ed-cta-btn">BEGIN SESSION</div></div>
       </div>
     </div>
   </div>
@@ -90,24 +162,105 @@
   <!-- PAGE 1: CHOOSE PRINT STYLE (colour photo or receipt strip) -->
   <div id="page-style" class="page">
     <div class="card style-card">
-      <div class="layout-title" data-i18n="style.title">How would you like your photo?</div>
-      <p class="layout-subtitle" data-i18n="style.sub">Pick one, then choose your favourite look.</p>
+      <div class="layout-header-group">
+        <span class="layout-step-kicker">STEP 02 &middot; MEDIUM SELECTION</span>
+        <h2 class="layout-title" data-i18n="style.title">Select Your Print Medium</h2>
+        <p class="layout-subtitle" data-i18n="style.sub">Choose between fine-art archival color portraits or raw thermal memory strips.</p>
+      </div>
       <div class="style-choices">
         <button type="button" class="style-choice" data-mode="photo4r" onclick="choosePrintStyle('photo4r')">
-          <span class="style-choice-emoji">🌈</span>
-          <span class="style-choice-title" data-i18n="style.photo">Colour Photo</span>
-          <span class="style-choice-sub" data-i18n="style.photoSub">A 4 × 6 inch print from our template gallery, including cut-and-keep strips. Pick colour or black &amp; white at print time.</span>
-          <span class="style-choice-cta" data-i18n="style.select">Select</span>
+          <div class="style-choice-image-box style-choice-image-box-color">
+            <div class="style-color-stage" aria-hidden="true">
+              <div class="color-stage-glow"></div>
+              <div class="color-print-sheet color-print-sheet-back">
+                <div class="color-strip-col">
+                  <span class="cs-cell cs-1"></span>
+                  <span class="cs-cell cs-2"></span>
+                  <span class="cs-cell cs-3"></span>
+                </div>
+                <span class="color-cut-line"></span>
+                <div class="color-strip-col">
+                  <span class="cs-cell cs-4"></span>
+                  <span class="cs-cell cs-1"></span>
+                  <span class="cs-cell cs-2"></span>
+                </div>
+              </div>
+              <div class="color-print-sheet color-print-sheet-front">
+                <div class="color-print-head">
+                  <span>MEMORY TAB</span>
+                  <span>4&times;6</span>
+                </div>
+                <div class="color-print-grid">
+                  <div class="cp-frame cp-1"></div>
+                  <div class="cp-frame cp-2"></div>
+                  <div class="cp-frame cp-3"></div>
+                  <div class="cp-frame cp-4"></div>
+                </div>
+                <div class="color-print-foot">
+                  <span>ARCHIVAL COLOUR</span>
+                  <span>NO. 04</span>
+                </div>
+              </div>
+              <span class="color-shutter-flash"></span>
+            </div>
+            <span class="choice-badge">10 &times; 15 CM</span>
+          </div>
+          <div class="style-choice-details">
+            <span class="style-choice-title" data-i18n="style.photo">Colour Photo (4 &times; 6)</span>
+            <span class="style-choice-sub" data-i18n="style.photoSub">A studio-grade fine art color print with custom typography, frames and cut-and-keep strips.</span>
+            <span class="style-choice-cta" data-i18n="style.select">Select Medium &rarr;</span>
+          </div>
         </button>
         <button type="button" class="style-choice" data-mode="thermal" onclick="choosePrintStyle('thermal')">
-          <span class="style-choice-emoji">🧾</span>
-          <span class="style-choice-title" data-i18n="style.receipt">Receipt Strip</span>
-          <span class="style-choice-sub" data-i18n="style.receiptSub">The classic little thermal memory strip you can take home.</span>
-          <span class="style-choice-cta" data-i18n="style.select">Select</span>
+          <div class="style-choice-image-box style-choice-image-box-receipt">
+            <div class="style-receipt-stage" aria-hidden="true">
+              <div class="receipt-paper-back">
+                <div class="receipt-back-lines"></div>
+                <div class="receipt-back-barcode"></div>
+              </div>
+              <div class="receipt-dispenser">
+                <div class="receipt-slot-bar">
+                  <span class="receipt-slot-led"></span>
+                  <span class="receipt-slot-aperture"></span>
+                  <span class="receipt-slot-tag">80MM</span>
+                </div>
+                <div class="receipt-chute">
+                  <div class="receipt-roll">
+                    <div class="receipt-strip-card">
+                      <div class="rc-head"><span>MEMORY TAB</span><span>#001</span></div>
+                      <div class="rc-frames">
+                        <div class="rc-cell rc-1"></div>
+                        <div class="rc-cell rc-2"></div>
+                        <div class="rc-cell rc-3"></div>
+                      </div>
+                      <div class="rc-barcode"></div>
+                      <div class="rc-foot">DITHERED MONO</div>
+                    </div>
+                    <div class="receipt-strip-card">
+                      <div class="rc-head"><span>MEMORY TAB</span><span>#002</span></div>
+                      <div class="rc-frames">
+                        <div class="rc-cell rc-2"></div>
+                        <div class="rc-cell rc-3"></div>
+                        <div class="rc-cell rc-1"></div>
+                      </div>
+                      <div class="rc-barcode"></div>
+                      <div class="rc-foot">KEEP THIS MEMORY</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <span class="choice-badge">80 MM RECEIPT</span>
+          </div>
+          <div class="style-choice-details">
+            <span class="style-choice-title" data-i18n="style.receipt">Thermal Receipt Strip</span>
+            <span class="style-choice-sub" data-i18n="style.receiptSub">The iconic monochrome thermal memory strip with barcodes, high-contrast dithering and tangible paper curl.</span>
+            <span class="style-choice-cta" data-i18n="style.select">Select Medium &rarr;</span>
+          </div>
         </button>
       </div>
       <div class="controls">
-        <button class="btn-secondary" onclick="goHomeWithConfirm()">🏠 <span data-i18n="nav.home">Home</span></button>
+        <button class="btn-secondary" onclick="goHomeWithConfirm()">&larr; <span data-i18n="nav.home">Home</span></button>
       </div>
     </div>
   </div>
