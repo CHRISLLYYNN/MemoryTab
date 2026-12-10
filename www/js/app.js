@@ -2719,6 +2719,10 @@ function stopWebcam() {
   if (wrapper) wrapper.classList.remove('cam-live', 'cam-rotate');
   const hint = document.getElementById('camera-placeholder');
   if (hint) hint.querySelector('strong').innerText = 'Warming up the camera…';
+  if (countdownEl) {
+    countdownEl.classList.remove('active');
+    countdownEl.innerText = '';
+  }
 }
 
 // Replace one photo in an already-finished set, then go straight back to print.
@@ -2806,17 +2810,38 @@ async function startPhotoSession() {
 
 function runCountdown(seconds) {
   return new Promise((resolve) => {
-    let count = seconds;
-    countdownEl.innerText = count;
+    if (!countdownEl) { resolve(); return; }
+    let count = Math.max(0, parseInt(seconds, 10) || 0);
+    if (count <= 0) {
+      countdownEl.classList.remove('active');
+      countdownEl.innerText = '';
+      resolve();
+      return;
+    }
+    const showNum = (n) => {
+      countdownEl.classList.remove('active');
+      countdownEl.innerText = n;
+      void countdownEl.offsetWidth;
+      countdownEl.classList.add('active');
+    };
+    showNum(count);
     playBeepSound(count === 1);
     const timer = setInterval(() => {
+      if (currentStep !== 'capture') {
+        clearInterval(timer);
+        countdownEl.classList.remove('active');
+        countdownEl.innerText = '';
+        resolve();
+        return;
+      }
       count--;
       if (count > 0) {
-        countdownEl.innerText = count;
+        showNum(count);
         playBeepSound(count === 1);
       } else {
         clearInterval(timer);
-        countdownEl.innerText = "";
+        countdownEl.classList.remove('active');
+        countdownEl.innerText = '';
         resolve();
       }
     }, 1000);
