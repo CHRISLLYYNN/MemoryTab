@@ -1,0 +1,32 @@
+name: Encantar
+options:
+  bundleIdPrefix: com.memorytab
+  deploymentTarget: "16.0"
+  platform: iOS
+  projectDir: .
+settings:
+  PRODUCT_BUNDLE_IDENTIFIER: com.memorytab.photobooth
+  CODE_SIGNING_ALLOWED: NO
+  CODE_SIGNING_REQUIRED: NO
+  SWIFT_VERSION: "5.0"
+  TARGETED_DEVICE_FAMILY: "1,2"
+  SUPPORTS_MACCATALYST: NO
+  GENERATE_INFOPLIST_FILE: NO
+  INFOPLIST_FILE: Encantar/Info.plist
+  ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+targets:
+  Encantar:
+    type: application
+    platform: iOS
+    sources:
+      - path: Encantar
+        excludes:
+          - Info.plist
+    resources:
+      - path: www
+    postBuildScripts:
+      - name: Bundle web app as www
+        script: |
+          set -e
+          mkdir -p "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/www"
+          cp -R "${SRCROOT}/www/." "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/www/"

@@ -1,0 +1,90 @@
+MEMORY TAB - FRESH GITHUB START
+===============================
+
+DO NOT use any old repo or old IPA.
+
+1. GitHub
+   - Go to https://github.com/new
+   - Repo name: memory-tab-ios
+   - Private: yes
+   - Create repository
+
+2. Upload files
+   - In File Explorer, enable View > Show > Hidden items
+   - Open this extracted folder
+   - Press Ctrl+A
+   - Drag EVERYTHING into GitHub > Add file > Upload files
+   - Make sure the hidden .github folder is included
+   - Click Commit changes
+
+3. Build
+   - Click Actions
+   - Click "Build Memory Tab unsigned IPA"
+   - Click Run workflow
+   - Wait for the green check
+
+4. Download
+   - Scroll to Artifacts
+   - Download "MemoryTab-unsigned-ipa"
+   - Extract it
+   - You should get MemoryTab-unsigned.ipa
+
+5. iPad cleanup
+   - Delete any old Encantar / Memory Tab app from the iPad
+   - Restart the iPad
+
+6. 3uTools
+   - Toolbox > IPA Signature
+   - Add MemoryTab-unsigned.ipa
+   - Sign with Apple ID or certificate
+   - Install
+   - On iPad: Settings > General > VPN & Device Management > Trust
+   - If needed: Settings > Privacy & Security > Developer Mode > On > Restart
+
+The app icon must say MEMORY TAB.
+
+Camera:
+   After installing, open the camera screen and tap Allow when iOS asks.
+   If there is no camera prompt, you are using an old build/Info.plist.
+   Rebuild from this folder and reinstall the new IPA.
+   If the preview is sideways: Admin > Camera > Camera rotation.
+   Try "90 degrees clockwise", then "90 degrees counter-clockwise".
+   The setting changes both the preview and the saved/printed photos.
+
+Orientation:
+   Portrait is now the primary orientation, and landscape still works.
+   The layout adapts automatically when you rotate the iPad.
+
+Full screen on iPadOS 26:
+   iPadOS 26 runs apps in windows by default. No app can force itself full
+   screen in Windowed Apps mode - this is an Apple change.
+   1. Settings > Multitasking & Gestures > Full Screen Apps
+   2. Turn OFF Rotation Lock in Control Center.
+   3. Close Memory Tab completely, then reopen it.
+   4. In Admin, the top line shows the installed build, for example:
+      "App v1.3 (4) - iPadOS 26.x - 1024x1366 - portrait".
+      If it does not show v1.3, the new IPA was not installed.
+
+App icon:
+   The icon is the MEMORY TAB photo strip with the camera lens.
+   It lives in Encantar/Assets.xcassets/AppIcon.appiconset.
+   If the iPad still shows a blank icon, give it 1-2 minutes, or restart
+   the iPad (the Home Screen caches icons). Deleting and reinstalling also
+   refreshes it. A blank white icon means the asset catalog was not
+   uploaded - make sure Encantar/Assets.xcassets is in the repo.
+
+Layout designs:
+   Custom 4R artwork is stored in the app's IndexedDB instead of localStorage,
+   so large layout images now survive a reload on the iPad.
+
+Sideloadly alternative:
+   Instead of 3uTools, you can drag MemoryTab-unsigned.ipa into Sideloadly,
+   enter your Apple ID, click Start, then trust the profile on the iPad.
+
+If GitHub says the workflow is missing:
+   Add file > Create new file > .github/workflows/build.yml
+   Copy the build.yml file from this folder.
+
+If the app says "not found":
+   You used an old IPA, or the .github/workflows/build.yml and project.yml were
+   not uploaded. Start a new repo again using THIS folder only.

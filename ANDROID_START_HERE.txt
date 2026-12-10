@@ -1,0 +1,41 @@
+MEMORY TAB - ANDROID APK MAKER (GITHUB ACTIONS)
+==============================================
+
+You can build an installable Android APK directly on GitHub with no Android Studio or Mac needed.
+
+1. Upload to GitHub
+   - Create a repository on GitHub (public or private) and upload EVERYTHING in this project
+     (including `.github`, `android`, `www`, `Encantar`, etc.).
+   - Make sure the branch is `main` or `master`.
+   - Every push/commit automatically builds both the iOS `.ipa` AND Android `.apk`!
+
+2. Run & Download the APK
+   - Open your GitHub repository -> click the "Actions" tab.
+   - Click "Build Memory Tab Android APK" (and click "Run workflow" if you want to trigger manually).
+   - Once the green check appears, scroll down to "Artifacts".
+   - Download "MemoryTab-Android-APK" and unzip it.
+   - Inside you will find:
+     * MemoryTab-release.apk (installable on any Android tablet/phone)
+     * MemoryTab-debug.apk   (debug build, also installable)
+
+3. Install on your Android Tablet / Phone
+   - Transfer `MemoryTab-release.apk` to the Android device (USB, Google Drive, or download directly).
+   - Tap the `.apk` file and allow "Install unknown apps" when prompted.
+   - Open "Memory Tab" and grant Camera and Bluetooth permissions when asked.
+
+4. Printers on Android
+   - Vozy G80 Thermal Receipt Printer:
+     Turn Bluetooth on, open Admin Panel -> Printer -> Connect Bluetooth Printer.
+     The built-in native Bluetooth bridge works directly inside the APK (no browser needed).
+   - Canon SELPHY CP1500 (4x6 Colour):
+     Install the free "Canon Print Service" or "Mopria Print Service" app from the Play Store,
+     connect the tablet and SELPHY to the same Wi-Fi, and 4R printing opens Android's print dialog.
+
+5. Optional: Persistent Signing Key for Upgrades
+   - By default the workflow signs `MemoryTab-release.apk` cleanly so you can install it immediately.
+   - If you want seamless over-the-top updates later without uninstalling first, add these
+     GitHub Repository Secrets (Settings -> Secrets and variables -> Actions):
+     * ANDROID_KEYSTORE_BASE64   (base64 of your .jks keystore file)
+     * ANDROID_KEY_ALIAS
+     * ANDROID_KEYSTORE_PASSWORD
+     * ANDROID_KEY_PASSWORD

@@ -1,0 +1,10 @@
+{
+  "name": "MEMORY TAB",
+  "description": "Interactive photo booth web application with 4x6 and thermal receipt templates, camera capture, photo filters, GIF export, and event customization.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
