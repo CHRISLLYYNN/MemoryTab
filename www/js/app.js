@@ -262,7 +262,8 @@ function loadConfig() {
       newsTitle: ["PHOTO NEWS"],
       newsHeadline: ["MEMORY OF A LIFETIME"],
       catchTitle: ["Catch Yours"],
-      catchSub: ["PHOTO BOOTH MEMORIES"]
+      catchSub: ["PHOTO BOOTH MEMORIES"],
+      calYear: ["2026"]
     };
     Object.keys(LEGACY_WORD_DEFAULTS).forEach(k => {
       if (LEGACY_WORD_DEFAULTS[k].includes(words4r[k])) {

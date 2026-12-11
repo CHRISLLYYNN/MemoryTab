@@ -185,7 +185,132 @@ const DEFAULT_4R_WORDS = {
   leoCap2: "double the trouble",
   leoDate2: "15.03.2047",
   leoCap3: "memories with you",
-  leoDate3: "27.03.2047"
+  leoDate3: "27.03.2047",
+
+  // 4R AC: Film Negative (4 poses)
+  fnBrand: "FILM NEGATIVE",
+  fnNum1: "13",
+  fnNum2: "13 A",
+  fnNum3: "14",
+  fnNum4: "14 A",
+
+  // 4R AD: Viewfinder (4 poses)
+  vfPrompt: "photo? take here",
+  vfTimecode: "01:04:10:06",
+  vfDate: "Aug.03.2025",
+
+  // 4R AE: Do / Do Not (9 poses)
+  ddTitle: "Do / Do not",
+  ddDate: "2026.03.08",
+  ddSub: "We're the chorus of our youth. Sing it, shout it, save it\nthis is how our story gets written",
+  ddCap1: "That's Right",
+  ddCap2: "Too close",
+  ddCap3: "Too cool ?",
+  ddCap4: "No duck face",
+  ddCap5: "No headset",
+  ddCap6: "No side face",
+  ddCap7: "Stop hiding !",
+  ddCap8: "No messy hair",
+  ddCap9: "No wink",
+  ddFootBrand: "인생네컷",
+  ddFootCopy: "Press play on our youth. A band, a moment, a memory in motion.\nWe collect the noise, the silence, the rush of being young",
+  ddBadgeTop: "LET'S ENJOY OUR YOUTH",
+  ddBadgeBot: "LOVE YOUTH FOREVER",
+
+  // 4R AF: Daily Report (6 poses)
+  drEdition: "SPECIAL\nEDITION",
+  drMasthead: "The 1975",
+  drRightTag: "DAILY\nREPORT",
+  drSubLeft: "DIRTY HIT RECORDS",
+  drSubMid: "BEING FUNNY IN FOREIGN LANGUAGE",
+  drSubDate: "14 OKT 2022",
+  drHeadline: "ABOUT YOU",
+  drCardYear: "2026",
+  drCardScript: "Greyva Phooto",
+  drCardTag: "GREYVA",
+  drCardCity: "KEPANJEN CITY",
+  drCardQuote: "Relationship itu bukan tentang siapa yang paling effort, but who stays when things get hard.",
+
+  // 4R AG: Breaking Edition (4 poses)
+  beHandleTop: "@selfprojectbooth",
+  beHeadline: "BREAKING NEWS",
+  beHandleBot: "selfprojectbooth",
+  beDate: "Saturday, September\n20, 2035",
+
+  // 4R AH: Mart Receipt (3 poses, 2x6x2)
+  mrStore: "SAYCHEESE MART",
+  mrAddr: "Mataram, Nusa Tenggara Barat",
+  mrTel: "Tel. (0370) 111234",
+  mrDate: "10/01/2026",
+  mrTime: "10:20:30 AM",
+  mrInvoice: "Invoice No. 1112233",
+  mrItem1: "1  X  PHOTO STRIP 2X3",
+  mrPrice1: "RP. 25.000",
+  mrItem2: "(+)     XTRA CUTE",
+  mrPrice2: "RP.        0",
+  mrItem3: "XTRA SMILE",
+  mrPrice3: "RP.        0",
+  mrTotalPrice: "RP. 25.000",
+  mrThank: "* THANK YOU *",
+  mrHandle: "@its.saycheese",
+
+  // 4R AI: Insta Collage (4 poses)
+  icUser: "DailyMates",
+  icStudioMain: "Daily",
+  icStudioDrop: "S",
+  icStudioTop: "pace",
+  icStudioBot: "tudio",
+
+  // 4R AJ: Caramel Cinema (4 poses)
+  ccTitle: "CARAMEL CLICK",
+  ccFilm: "FILM: LOVE IN A SNAPSHOT",
+  ccLoc: "Location: Caramel cinema",
+  ccRoom: "Room: 3",
+  ccSeat: "Seat: H7, H8",
+  ccClass: "Adult Gold Class",
+  ccStubBrand: "Caramel Click",
+  ccStubSub: "PHOTOBOOTH",
+  ccQuote: "\"Wish you have a nice time with Caramel Click ! \"",
+  ccBowNote: "the\ncutiest !",
+
+  // 4R AK: Glass Player (3 poses, 2x6x2)
+  gpApp: "iPhoto",
+  gpTitle: "Tjepret Dulu, Senang Kemudian",
+  gpArtist: "Tjepret Box",
+  gpTimeStart: "0.15",
+  gpTimeEnd: "-4.20",
+
+  // 4R AL: Calendar 2027 (3 poses)
+  calBrand: "Photomatics",
+  calTagLeft: "365 Days of Memories",
+  calTagRight: "PHOTOMATICS NEWSPAPER",
+  calTitle: "Photomatics Calendar",
+  calYear: "2027",
+
+  // 4R AM: Lyfe Receipt (5 poses)
+  lyBrand: "LYFE",
+  lyTitle: "RECEIPT",
+  lyItems: "99 ×|INSIDE JOKES\n1 ×|QUALITY TIME\n∞ ×|HAPPINESS",
+  lyNextFrame: "SEE YOU IN THE NEXT FRAME!",
+  lySubtotal: "PRICELESS",
+  lyDiscount: "100% (GOOD VIBES)",
+  lyTotal: "THANK YOU ♡",
+  lyPolicyHead: "RETURN POLICY",
+  lyPolicyBody: "MOMENTS ARE NON-REFUNDABLE.\nPLEASE KEEP THIS RECEIPT FOREVER.",
+
+  // 4R AN: Flight Pass (4 poses)
+  fpAirline: "DETIK AIR",
+  fpFrom: "USA",
+  fpTo: "CN",
+  fpFlight: "GF 6815",
+  fpGate: "15",
+  fpSeat: "18A",
+  fpDepDate: "AUG 16",
+  fpDepTime: "10:15 AM",
+  fpMargin: "DETIK RUPA",
+  fpDestVal: "CHINA",
+  fpFootDate: "AUG 16, 2026",
+  fpBoothVal: "DETIK RUPA"
 };
 
 const TEMPLATE_WORD_GROUPS = [
@@ -384,6 +509,167 @@ const TEMPLATE_WORD_GROUPS = [
     ]
   },
   {
+    title: "AC · Film Negative (4R 4×6)",
+    fields: [
+      { key: "fnBrand", label: "Vertical margin label", max: 24 },
+      { key: "fnNum1", label: "Frame marker 1", max: 8 },
+      { key: "fnNum2", label: "Frame marker 2", max: 8 },
+      { key: "fnNum3", label: "Frame marker 3", max: 8 },
+      { key: "fnNum4", label: "Frame marker 4", max: 8 }
+    ]
+  },
+  {
+    title: "AD · Viewfinder (4R 4×6)",
+    fields: [
+      { key: "vfPrompt", label: "Bottom-left prompt", max: 28 },
+      { key: "vfTimecode", label: "REC timecode overlay", max: 20 },
+      { key: "vfDate", label: "Bottom-right date", max: 24 }
+    ]
+  },
+  {
+    title: "AE · Do / Do Not (4R 4×6)",
+    fields: [
+      { key: "ddTitle", label: "Top headline", max: 24 },
+      { key: "ddDate", label: "Top-right date", max: 20 },
+      { key: "ddSub", label: "Subtitle lines", type: "textarea", rows: 2, max: 140 },
+      { key: "ddCap1", label: "Card 1 (O) label", max: 20 },
+      { key: "ddCap2", label: "Card 2 label", max: 20 },
+      { key: "ddCap3", label: "Card 3 label", max: 20 },
+      { key: "ddCap4", label: "Card 4 label", max: 20 },
+      { key: "ddCap5", label: "Card 5 label", max: 20 },
+      { key: "ddCap6", label: "Card 6 label", max: 20 },
+      { key: "ddCap7", label: "Card 7 label", max: 20 },
+      { key: "ddCap8", label: "Card 8 label", max: 20 },
+      { key: "ddCap9", label: "Card 9 label", max: 20 },
+      { key: "ddFootBrand", label: "Footer brand", max: 20 },
+      { key: "ddFootCopy", label: "Footer copy", type: "textarea", rows: 2, max: 160 },
+      { key: "ddBadgeTop", label: "Ticket badge line 1", max: 30 },
+      { key: "ddBadgeBot", label: "Ticket badge line 2", max: 30 }
+    ]
+  },
+  {
+    title: "AF · Daily Report (4R 4×6)",
+    fields: [
+      { key: "drEdition", label: "Top-left tag", type: "textarea", rows: 2, max: 24 },
+      { key: "drMasthead", label: "Top center masthead", max: 28 },
+      { key: "drRightTag", label: "Top-right tag", type: "textarea", rows: 2, max: 24 },
+      { key: "drSubLeft", label: "Sub-bar left", max: 28 },
+      { key: "drSubMid", label: "Sub-bar center", max: 44 },
+      { key: "drSubDate", label: "Sub-bar date", max: 20 },
+      { key: "drHeadline", label: "Main headline", max: 28 },
+      { key: "drCardYear", label: "Card year", max: 12 },
+      { key: "drCardScript", label: "Card script signature", max: 24 },
+      { key: "drCardTag", label: "Card small tag", max: 16 },
+      { key: "drCardCity", label: "Card bold city/title", max: 26 },
+      { key: "drCardQuote", label: "Card bottom quote", type: "textarea", rows: 2, max: 140 }
+    ]
+  },
+  {
+    title: "AG · Breaking Edition (4R 4×6)",
+    fields: [
+      { key: "beHandleTop", label: "Top script handle", max: 30 },
+      { key: "beHeadline", label: "Big serif headline", max: 28 },
+      { key: "beHandleBot", label: "Bottom-left credit", max: 30 },
+      { key: "beDate", label: "Bottom-right date (2 lines)", type: "textarea", rows: 2, max: 48 }
+    ]
+  },
+  {
+    title: "AH · Mart Receipt (4R 2×6×2)",
+    fields: [
+      { key: "mrStore", label: "Store heading", max: 28 },
+      { key: "mrAddr", label: "Store address", max: 40 },
+      { key: "mrTel", label: "Telephone line", max: 28 },
+      { key: "mrDate", label: "Date", max: 16 },
+      { key: "mrTime", label: "Time", max: 16 },
+      { key: "mrInvoice", label: "Invoice line", max: 28 },
+      { key: "mrItem1", label: "Line item 1", max: 28 },
+      { key: "mrPrice1", label: "Price 1", max: 16 },
+      { key: "mrItem2", label: "Line item 2", max: 28 },
+      { key: "mrPrice2", label: "Price 2", max: 16 },
+      { key: "mrItem3", label: "Line item 3", max: 28 },
+      { key: "mrPrice3", label: "Price 3", max: 16 },
+      { key: "mrTotalPrice", label: "Total amount", max: 16 },
+      { key: "mrThank", label: "Thank you banner", max: 24 },
+      { key: "mrHandle", label: "Bottom handle", max: 28 }
+    ]
+  },
+  {
+    title: "AI · Insta Collage (4R 4×6)",
+    fields: [
+      { key: "icUser", label: "Profile handle", max: 24 },
+      { key: "icStudioMain", label: "Wordmark prefix", max: 16 },
+      { key: "icStudioDrop", label: "Large letter", max: 2 },
+      { key: "icStudioTop", label: "Wordmark top-right", max: 16 },
+      { key: "icStudioBot", label: "Wordmark bottom-right", max: 16 }
+    ]
+  },
+  {
+    title: "AJ · Caramel Cinema (4R 4×6)",
+    fields: [
+      { key: "ccTitle", label: "Ticket heading", max: 28 },
+      { key: "ccFilm", label: "Film subtitle", max: 36 },
+      { key: "ccLoc", label: "Location line", max: 34 },
+      { key: "ccRoom", label: "Room line", max: 24 },
+      { key: "ccSeat", label: "Seat line", max: 24 },
+      { key: "ccClass", label: "Class line", max: 28 },
+      { key: "ccStubBrand", label: "Stub brand", max: 24 },
+      { key: "ccStubSub", label: "Stub subtitle", max: 20 },
+      { key: "ccQuote", label: "Italic note above photos", max: 64 },
+      { key: "ccBowNote", label: "Bow sticker caption", type: "textarea", rows: 2, max: 24 }
+    ]
+  },
+  {
+    title: "AK · Glass Player (4R 2×6×2)",
+    fields: [
+      { key: "gpApp", label: "Small app label", max: 20 },
+      { key: "gpTitle", label: "Track title", max: 40 },
+      { key: "gpArtist", label: "Artist / booth name", max: 32 },
+      { key: "gpTimeStart", label: "Elapsed timestamp", max: 10 },
+      { key: "gpTimeEnd", label: "Remaining timestamp", max: 10 }
+    ]
+  },
+  {
+    title: "AL · Calendar 2027 (4R 4×6)",
+    fields: [
+      { key: "calBrand", label: "Top sparkle script brand", max: 24 },
+      { key: "calTagLeft", label: "Banner left tagline", max: 28 },
+      { key: "calTagRight", label: "Banner right label", max: 28 },
+      { key: "calTitle", label: "Display masthead", max: 32 },
+      { key: "calYear", label: "Calendar year (4 digits)", max: 8 }
+    ]
+  },
+  {
+    title: "AM · Lyfe Receipt (4R 4×6)",
+    fields: [
+      { key: "lyBrand", label: "Top & bottom dot-matrix brand", max: 16 },
+      { key: "lyTitle", label: "Main title", max: 18 },
+      { key: "lyItems", label: "Qty|Item lines (3 lines)", type: "textarea", rows: 3, max: 120 },
+      { key: "lyNextFrame", label: "Above barcode note", max: 36 },
+      { key: "lySubtotal", label: "Subtotal value", max: 24 },
+      { key: "lyDiscount", label: "Discount value", max: 28 },
+      { key: "lyTotal", label: "Total value", max: 24 },
+      { key: "lyPolicyHead", label: "Policy heading", max: 24 },
+      { key: "lyPolicyBody", label: "Policy lines", type: "textarea", rows: 2, max: 120 }
+    ]
+  },
+  {
+    title: "AN · Flight Pass (4R 4×6)",
+    fields: [
+      { key: "fpAirline", label: "Airline banner name", max: 22 },
+      { key: "fpFrom", label: "Origin code", max: 6 },
+      { key: "fpTo", label: "Destination code", max: 6 },
+      { key: "fpFlight", label: "Flight number", max: 14 },
+      { key: "fpGate", label: "Gate", max: 8 },
+      { key: "fpSeat", label: "Seat", max: 8 },
+      { key: "fpDepDate", label: "Departure date", max: 14 },
+      { key: "fpDepTime", label: "Departure time", max: 14 },
+      { key: "fpMargin", label: "Side margin label", max: 24 },
+      { key: "fpDestVal", label: "Footer destination", max: 20 },
+      { key: "fpFootDate", label: "Footer full date", max: 22 },
+      { key: "fpBoothVal", label: "Footer booth name", max: 24 }
+    ]
+  },
+  {
     title: "Newspaper — Photoplace News (Receipt)",
     fields: [
       { key: "rNewsMasthead", label: "Top banner title", max: 32 },
@@ -576,7 +862,11 @@ let config = {
     boarding: true, playlist: true, news: true, catchyours: true,
     tinyarchive: true, breakingnews: true, friendster: true,
     boothycall: true, pictopia: true, certificate: true,
-    receiptcut: true, lovestory: true, leopard: true
+    receiptcut: true, lovestory: true, leopard: true,
+    filmnegative: true, viewfinder: true, dodonot: true,
+    dailyreport: true, breakingedition: true, martreceipt: true,
+    instacollage: true, caramelcinema: true, glassplayer: true,
+    calendar2027: true, lyfereceipt: true, flightpass: true
   }
 };
 

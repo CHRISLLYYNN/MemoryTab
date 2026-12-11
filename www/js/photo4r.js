@@ -2706,6 +2706,1698 @@ function tplLeopard(e) {
   p4cut(e);
 }
 
+/* ---------- AC: film negative (4 photos, 4x6) ---------- */
+function tplFilmNegative(e) {
+  const c = e.ctx;
+  const cream = '#F3EFE6', navy = '#1E2836', ink = '#1B1A17', spineInk = '#3C3A34';
+  const brand = tplTextWord(e, 'fnBrand', 'FILM NEGATIVE', 'title');
+  const nums = [
+    word4r('fnNum1', '13'),
+    word4r('fnNum2', '13 A'),
+    word4r('fnNum3', '14'),
+    word4r('fnNum4', '14 A')
+  ];
+
+  const drawDenimBand = (by, bh) => {
+    c.save();
+    c.fillStyle = navy;
+    c.fillRect(0, by, 1200, bh);
+    // Subtle dark leatherette / denim weave grain
+    for (let i = 0; i < 2400; i++) {
+      const px = prand(by * 17 + i * 13 + 3) * 1200;
+      const py = by + prand(by * 31 + i * 19 + 7) * bh;
+      c.fillStyle = i % 3 === 0 ? 'rgba(195,212,235,0.16)' : (i % 2 === 0 ? 'rgba(10,14,20,0.42)' : 'rgba(90,115,148,0.14)');
+      c.fillRect(px, py, 2 + (i % 3), 2);
+    }
+    c.strokeStyle = 'rgba(255,255,255,0.22)';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(0, by === 0 ? bh - 1 : by + 1);
+    c.lineTo(1200, by === 0 ? bh - 1 : by + 1);
+    c.stroke();
+    c.restore();
+  };
+
+  if (!e.design) {
+    c.fillStyle = cream;
+    c.fillRect(0, 0, 1200, 1800);
+    drawDenimBand(0, 124);
+    drawDenimBand(1676, 124);
+
+    // Subtle dashed fold/cut line down vertical film gutter
+    c.save();
+    c.strokeStyle = 'rgba(70,66,58,0.45)';
+    c.lineWidth = 1.6;
+    c.setLineDash([4, 5]);
+    c.beginPath(); c.moveTo(548, 124); c.lineTo(548, 1676); c.stroke();
+    c.restore();
+  }
+
+  // 2x2 film negative slots (left flush, right inset leaving edge sprocket margin)
+  const slots = [
+    { x: 0,   y: 166, w: 492, h: 716 },
+    { x: 576, y: 166, w: 576, h: 716 },
+    { x: 0,   y: 912, w: 492, h: 716 },
+    { x: 576, y: 912, w: 576, h: 716 }
+  ];
+  slots.forEach((s, idx) => p4slot(e, idx, s.x, s.y, s.w, s.h, 0, null, 0));
+
+  if (!e.design) {
+    const drawVertLabel = (txt, x, y, angle, font, col) => {
+      c.save();
+      c.translate(x, y);
+      c.rotate(angle);
+      c.fillStyle = col;
+      c.font = font;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(txt, 0, 0);
+      c.restore();
+    };
+
+    const marginLabel = String(brand || 'FILM NEGATIVE').toUpperCase();
+    // Vertical "FILM NEGATIVE" along center-left and right film rebates
+    [328, 756, 1074, 1502].forEach(yy => {
+      drawVertLabel(marginLabel, 514, yy, -Math.PI / 2, "700 18px 'Space Grotesk', sans-serif", ink);
+      drawVertLabel(marginLabel, 1178, yy, -Math.PI / 2, "700 18px 'Space Grotesk', sans-serif", ink);
+    });
+
+    // Vertical downward arrows + frame numbers down the center gutter
+    const arrowYs = [310, 686, 1068, 1446];
+    arrowYs.forEach((ay, idx) => {
+      drawVertLabel('→  ' + nums[idx], 561, ay, Math.PI / 2, "600 17px 'Space Grotesk', sans-serif", spineInk);
+    });
+  }
+}
+
+/* ---------- AD: viewfinder (4 photos, 4x6) ---------- */
+function tplViewfinder(e) {
+  const c = e.ctx;
+  const bg = '#060606', white = '#F4F4F4', muted = '#9A9A9A';
+  const prompt = tplTextWord(e, 'vfPrompt', 'photo? take here', 'note');
+  const tc = word4r('vfTimecode', '01:04:10:06');
+  const dt = tplTextWord(e, 'vfDate', 'Aug.03.2025', 'sub');
+
+  if (!e.design) {
+    c.fillStyle = bg;
+    c.fillRect(0, 0, 1200, 1800);
+
+    // Top camera HUD toolbar icons (grid off, timer off, flash A, 4:3, +/-)
+    const iy = 92;
+    c.save();
+    c.strokeStyle = white; c.fillStyle = white; c.lineWidth = 2.6; c.lineCap = 'round'; c.lineJoin = 'round';
+
+    // 1) 3x3 Grid + diagonal slash (x = 342)
+    {
+      const gx = 323, gy = iy - 19, gs = 38;
+      c.strokeRect(gx, gy, gs, gs);
+      for (let k = 1; k < 3; k++) {
+        c.beginPath();
+        c.moveTo(gx + (gs / 3) * k, gy); c.lineTo(gx + (gs / 3) * k, gy + gs);
+        c.moveTo(gx, gy + (gs / 3) * k); c.lineTo(gx + gs, gy + (gs / 3) * k);
+        c.stroke();
+      }
+      c.lineWidth = 4;
+      c.beginPath(); c.moveTo(gx - 5, gy - 5); c.lineTo(gx + gs + 5, gy + gs + 5); c.stroke();
+    }
+
+    // 2) Timer off (x = 472)
+    {
+      const tx = 472, ty = iy + 2, tr = 18;
+      c.lineWidth = 3;
+      c.beginPath(); c.arc(tx, ty, tr, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.moveTo(tx - 6, ty - tr - 5); c.lineTo(tx + 6, ty - tr - 5); c.stroke();
+      c.beginPath(); c.moveTo(tx, ty); c.lineTo(tx + 8, ty - 8); c.stroke();
+      c.lineWidth = 4;
+      c.beginPath(); c.moveTo(tx - 24, ty - 24); c.lineTo(tx + 24, ty + 24); c.stroke();
+    }
+
+    // 3) Flash + Auto (x = 600)
+    {
+      const fx = 598, fy = iy;
+      c.beginPath();
+      c.moveTo(fx + 5, fy - 24);
+      c.lineTo(fx - 13, fy + 2);
+      c.lineTo(fx - 1, fy + 2);
+      c.lineTo(fx - 8, fy + 25);
+      c.lineTo(fx + 14, fy - 3);
+      c.lineTo(fx + 2, fy - 3);
+      c.closePath();
+      c.fill();
+      c.font = "700 13px 'Space Grotesk', sans-serif";
+      c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+      c.fillText('A', fx + 12, fy + 24);
+    }
+
+    // 4) [4:3] frame icon (x = 728)
+    {
+      const ax = 708, ay = iy - 19, aw = 40, ah = 38;
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(ax, ay + 9); c.lineTo(ax, ay); c.lineTo(ax + aw, ay); c.lineTo(ax + aw, ay + 9);
+      c.moveTo(ax, ay + ah - 9); c.lineTo(ax, ay + ah); c.lineTo(ax + aw, ay + ah); c.lineTo(ax + aw, ay + ah - 9);
+      c.stroke();
+      c.font = "700 17px 'Space Grotesk', sans-serif";
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('4:3', ax + aw / 2, iy + 1);
+    }
+
+    // 5) +/- Exposure square (x = 858)
+    {
+      const ex = 839, ey = iy - 19, es = 38;
+      c.lineWidth = 2.6;
+      c.strokeRect(ex, ey, es, es);
+      c.beginPath();
+      c.moveTo(ex, ey + es); c.lineTo(ex + es, ey + es); c.lineTo(ex + es, ey);
+      c.closePath();
+      c.fill();
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.moveTo(ex + 6, ey + 10); c.lineTo(ex + 14, ey + 10);
+      c.moveTo(ex + 10, ey + 6); c.lineTo(ex + 10, ey + 14);
+      c.stroke();
+      c.strokeStyle = bg;
+      c.beginPath();
+      c.moveTo(ex + 23, ey + 28); c.lineTo(ex + 32, ey + 28);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  // 2x2 photo slots
+  const cols = [26, 609], rows = [176, 900], pw = 565, ph = 706;
+  for (let i = 0; i < 4; i++) {
+    const sx = cols[i % 2], sy = rows[Math.floor(i / 2)];
+    p4slot(e, i, sx, sy, pw, ph, 0, null, 0);
+
+    // Camera viewfinder overlays on Slot 1 and Slot 4 (only on real photos / preview)
+    if (!e.design && !blankMode) {
+      if (i === 0) {
+        c.save();
+        // Dark translucent L-brackets inside corners
+        const pad = 22, len = 42;
+        c.strokeStyle = 'rgba(20,20,20,0.68)';
+        c.lineWidth = 4;
+        c.beginPath();
+        // TL
+        c.moveTo(sx + pad, sy + pad + len); c.lineTo(sx + pad, sy + pad); c.lineTo(sx + pad + len, sy + pad);
+        // TR
+        c.moveTo(sx + pw - pad - len, sy + pad); c.lineTo(sx + pw - pad, sy + pad); c.lineTo(sx + pw - pad, sy + pad + len);
+        // BL
+        c.moveTo(sx + pad, sy + ph - pad - len); c.lineTo(sx + pad, sy + ph - pad); c.lineTo(sx + pad + len, sy + ph - pad);
+        // BR
+        c.moveTo(sx + pw - pad - len, sy + ph - pad); c.lineTo(sx + pw - pad, sy + ph - pad); c.lineTo(sx + pw - pad, sy + ph - pad - len);
+        c.stroke();
+
+        // Red REC dot + REC
+        c.fillStyle = '#D9342B';
+        c.beginPath(); c.arc(sx + 46, sy + 52, 6, 0, Math.PI * 2); c.fill();
+        c.fillStyle = 'rgba(28,28,28,0.75)';
+        c.font = "700 16px 'Space Grotesk', sans-serif";
+        c.textAlign = 'left'; c.textBaseline = 'middle';
+        c.fillText('REC', sx + 59, sy + 53);
+
+        // Battery icon top-right
+        const bx = sx + pw - 74, by = sy + 41;
+        c.strokeStyle = 'rgba(28,28,28,0.72)'; c.lineWidth = 2.4;
+        c.strokeRect(bx, by, 34, 19);
+        c.fillStyle = 'rgba(28,28,28,0.72)';
+        c.fillRect(bx + 34, by + 5, 4, 9);
+        for (let b = 0; b < 3; b++) c.fillRect(bx + 4 + b * 9, by + 4, 6, 11);
+
+        // Bottom timecode
+        c.fillStyle = 'rgba(18,18,18,0.78)';
+        c.font = "600 18px 'Space Grotesk', sans-serif";
+        c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+        c.fillText(tc, sx + pw / 2, sy + ph - 24);
+        c.restore();
+      } else if (i === 3) {
+        c.save();
+        c.strokeStyle = 'rgba(255,255,255,0.42)';
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(sx + pw / 3, sy); c.lineTo(sx + pw / 3, sy + ph);
+        c.moveTo(sx + (pw * 2) / 3, sy); c.lineTo(sx + (pw * 2) / 3, sy + ph);
+        c.moveTo(sx, sy + ph / 3); c.lineTo(sx + pw, sy + ph / 3);
+        c.moveTo(sx, sy + (ph * 2) / 3); c.lineTo(sx + pw, sy + (ph * 2) / 3);
+        c.stroke();
+        c.restore();
+      }
+    }
+  }
+
+  if (!e.design) {
+    // Bottom bar controls
+    c.save();
+    c.fillStyle = white;
+    c.font = "400 22px 'Space Grotesk', sans-serif";
+    c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillText(prompt, 52, 1704);
+
+    // Flip camera icon
+    const fx = 416, fy = 1704;
+    c.strokeStyle = white; c.lineWidth = 2.6;
+    c.beginPath(); c.arc(fx, fy, 17, 0.35, Math.PI - 0.35); c.stroke();
+    c.beginPath(); c.arc(fx, fy, 17, Math.PI + 0.35, Math.PI * 2 - 0.35); c.stroke();
+    c.fillStyle = white;
+    c.beginPath(); c.arc(fx, fy, 4, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.moveTo(fx + 13, fy + 8); c.lineTo(fx + 20, fy + 4); c.lineTo(fx + 17, fy + 13); c.fill();
+    c.beginPath(); c.moveTo(fx - 13, fy - 8); c.lineTo(fx - 20, fy - 4); c.lineTo(fx - 17, fy - 13); c.fill();
+
+    // Center white shutter button
+    c.strokeStyle = white; c.lineWidth = 3.5;
+    c.beginPath(); c.arc(600, 1704, 48, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = white;
+    c.beginPath(); c.arc(600, 1704, 39, 0, Math.PI * 2); c.fill();
+
+    // Date bottom right
+    c.fillStyle = muted;
+    c.font = "400 24px 'Space Grotesk', sans-serif";
+    c.textAlign = 'right'; c.textBaseline = 'alphabetic';
+    c.fillText(dt, 1148, 1762);
+    c.restore();
+  }
+}
+
+/* ---------- AE: do / do not (9 photos, 4x6) ---------- */
+function tplDoDoNot(e) {
+  const c = e.ctx;
+  const bg = '#F5F6F8', ink = '#191A1E', muted = '#4B4E56', burgundy = '#8B1D41';
+  const title = tplTextWord(e, 'ddTitle', 'Do / Do not', 'title');
+  const dt = tplTextWord(e, 'ddDate', '2026.03.08', 'sub');
+  const sub = tplTextWord(e, 'ddSub', "We're the chorus of our youth. Sing it, shout it, save it\nthis is how our story gets written", 'note');
+  const caps = [
+    word4r('ddCap1', "That's Right"),
+    word4r('ddCap2', "Too close"),
+    word4r('ddCap3', "Too cool ?"),
+    word4r('ddCap4', "No duck face"),
+    word4r('ddCap5', "No headset"),
+    word4r('ddCap6', "No side face"),
+    word4r('ddCap7', "Stop hiding !"),
+    word4r('ddCap8', "No messy hair"),
+    word4r('ddCap9', "No wink")
+  ];
+  const fBrand = word4r('ddFootBrand', '인생네컷');
+  const fCopy = word4r('ddFootCopy', "Press play on our youth. A band, a moment, a memory in motion.\nWe collect the noise, the silence, the rush of being young");
+  const badgeTop = word4r('ddBadgeTop', "LET'S ENJOY OUR YOUTH");
+  const badgeBot = word4r('ddBadgeBot', "LOVE YOUTH FOREVER");
+
+  if (!e.design) {
+    c.fillStyle = bg;
+    c.fillRect(0, 0, 1200, 1800);
+
+    // Subtle circular watermark seal behind grid
+    c.save();
+    c.translate(600, 960);
+    c.strokeStyle = 'rgba(205, 209, 218, 0.42)';
+    c.lineWidth = 42;
+    c.beginPath(); c.arc(0, 0, 448, 0, Math.PI * 2); c.stroke();
+    c.lineWidth = 3;
+    c.beginPath(); c.arc(0, 0, 392, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.arc(0, 0, 492, 0, Math.PI * 2); c.stroke();
+    c.restore();
+
+    // Header
+    c.fillStyle = ink;
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    fitFont(c, title, 108, 760, "'Playfair Display', serif", 800);
+    c.fillText(title, 92, 180);
+
+    c.textAlign = 'right';
+    c.font = "400 26px 'Space Grotesk', sans-serif";
+    c.fillText(dt, 1110, 180);
+
+    c.textAlign = 'left';
+    c.font = "700 20px 'Space Grotesk', sans-serif";
+    String(sub).split(/\r?\n/).slice(0, 2).forEach((ln, idx) => {
+      c.fillText(ln, 92, 232 + idx * 28);
+    });
+  }
+
+  // 3x3 Polaroid-style cards
+  const x0 = 136, y0 = 336, cw = 286, ch = 390, colGap = 35, rowGap = 24, footH = 62;
+  for (let i = 0; i < 9; i++) {
+    const col = i % 3, row = Math.floor(i / 3);
+    const cx = x0 + col * (cw + colGap);
+    const cy = y0 + row * (ch + rowGap);
+
+    if (!e.design) {
+      c.save();
+      c.shadowColor = 'rgba(0,0,0,0.06)'; c.shadowBlur = 10; c.shadowOffsetY = 3;
+      c.fillStyle = '#FFFFFF';
+      c.fillRect(cx, cy, cw, ch);
+      c.shadowColor = 'transparent';
+      c.strokeStyle = '#B8BAC0';
+      c.lineWidth = 2;
+      c.strokeRect(cx, cy, cw, ch);
+      c.restore();
+    }
+
+    p4slot(e, i, cx + 1, cy + 1, cw - 2, ch - footH - 1, 0, null, 0);
+
+    if (!e.design && !blankMode) {
+      // Divider between photo & label
+      c.strokeStyle = '#D5D7DC'; c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(cx, cy + ch - footH); c.lineTo(cx + cw, cy + ch - footH); c.stroke();
+
+      // O or X mark box on bottom-left
+      const markSize = footH;
+      c.beginPath(); c.moveTo(cx + markSize, cy + ch - footH); c.lineTo(cx + markSize, cy + ch); c.stroke();
+
+      const mx = cx + markSize / 2, my = cy + ch - footH / 2;
+      c.save();
+      c.strokeStyle = burgundy;
+      c.lineWidth = 7.5;
+      c.lineCap = 'round';
+      if (i === 0) {
+        c.beginPath(); c.arc(mx, my, 16, 0, Math.PI * 2); c.stroke();
+      } else {
+        c.beginPath();
+        c.moveTo(mx - 14, my - 14); c.lineTo(mx + 14, my + 14);
+        c.moveTo(mx + 14, my - 14); c.lineTo(mx - 14, my + 14);
+        c.stroke();
+      }
+      c.restore();
+
+      c.fillStyle = ink;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      fitFont(c, caps[i], 21, cw - markSize - 16, "'Space Grotesk', sans-serif", 700);
+      c.fillText(caps[i], cx + markSize + (cw - markSize) / 2, my + 1);
+    }
+  }
+
+  if (!e.design) {
+    // Bottom footer
+    c.fillStyle = ink; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    c.font = "700 20px 'Space Grotesk', sans-serif";
+    c.fillText(fBrand, 76, 1662);
+
+    c.fillStyle = muted;
+    c.font = "400 17px 'Space Grotesk', sans-serif";
+    String(fCopy).split(/\r?\n/).slice(0, 2).forEach((ln, idx) => {
+      c.fillText(ln, 76, 1694 + idx * 24);
+    });
+
+    // Bottom-right vector youth ticket badge
+    const bx = 796, by = 1672;
+    c.save();
+    c.strokeStyle = ink; c.lineWidth = 1.6;
+    c.strokeRect(bx, by, 212, 42);
+    c.strokeRect(bx + 224, by, 100, 42);
+    c.beginPath(); c.moveTo(bx + 62, by); c.lineTo(bx + 62, by + 42); c.stroke();
+    c.beginPath(); c.moveTo(bx + 62, by + 21); c.lineTo(bx + 212, by + 21); c.stroke();
+
+    c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = "800 26px 'Playfair Display', serif";
+    c.fillText('OY', bx + 31, by + 22);
+
+    c.font = "700 10px 'Space Grotesk', sans-serif";
+    c.fillText(badgeTop, bx + 137, by + 11);
+    c.fillText(badgeBot, bx + 137, by + 32);
+
+    // tiny musical clef emblem on far right badge
+    c.font = "700 20px 'Playfair Display', serif";
+    c.fillText('♪ 9 :', bx + 274, by + 22);
+    c.restore();
+  }
+}
+
+/* ---------- AF: daily report (6 photos, 4x6) ---------- */
+function tplDailyReport(e) {
+  const c = e.ctx;
+  const paper = '#F4F4EE', cardPaper = '#F7F5EE', ink = '#141414', muted = '#484844';
+  const edition = word4r('drEdition', 'SPECIAL\nEDITION');
+  const mast = tplTextWord(e, 'drMasthead', 'The 1975', 'title');
+  const rightTag = word4r('drRightTag', 'DAILY\nREPORT');
+  const subLeft = word4r('drSubLeft', 'DIRTY HIT RECORDS');
+  const subMid = word4r('drSubMid', 'BEING FUNNY IN FOREIGN LANGUAGE');
+  const subDate = tplTextWord(e, 'drSubDate', '14 OKT 2022', 'sub');
+  const headline = word4r('drHeadline', 'ABOUT YOU');
+  const cYear = word4r('drCardYear', '2026');
+  const cScript = word4r('drCardScript', 'Greyva Phooto');
+  const cTag = word4r('drCardTag', 'GREYVA');
+  const cCity = word4r('drCardCity', 'KEPANJEN CITY');
+  const cQuote = tplTextWord(e, 'drCardQuote', 'Relationship itu bukan tentang siapa yang paling effort, but who stays when things get hard.', 'note');
+
+  if (!e.design) {
+    c.fillStyle = paper;
+    c.fillRect(0, 0, 1200, 1800);
+
+    // Top newspaper header
+    c.fillStyle = ink;
+    c.textBaseline = 'alphabetic';
+    c.font = "400 28px 'Playfair Display', serif";
+    c.textAlign = 'left';
+    String(edition).split(/\r?\n/).slice(0, 2).forEach((ln, i) => c.fillText(ln, 38, 66 + i * 36));
+    c.textAlign = 'right';
+    String(rightTag).split(/\r?\n/).slice(0, 2).forEach((ln, i) => c.fillText(ln, 1162, 66 + i * 36));
+
+    // Heavy playful serif masthead
+    c.save();
+    c.translate(600, 92);
+    c.rotate(-0.02);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    fitFont(c, mast, 98, 660, "'Abril Fatface', serif", 400);
+    c.fillText(mast, 0, 0);
+    c.restore();
+
+    // Horizontal rules + metadata bar
+    c.fillStyle = ink;
+    c.fillRect(0, 152, 1200, 3);
+    c.fillRect(0, 214, 1200, 3);
+    c.fillRect(0, 396, 1200, 2);
+
+    c.font = "600 22px 'Playfair Display', serif";
+    c.textAlign = 'left';  c.fillText(subLeft, 24, 192);
+    c.textAlign = 'center'; c.fillText(subMid, 574, 192);
+    c.textAlign = 'right'; c.fillText(subDate, 1176, 192);
+
+    // Big serif "ABOUT YOU"
+    c.textAlign = 'center';
+    fitFont(c, headline.toUpperCase(), 148, 1100, "'Playfair Display', serif", 600);
+    c.fillText(headline.toUpperCase(), 600, 354);
+
+    // Background monochrome news columns left/right & clipped insert sheet
+    c.save();
+    c.fillStyle = '#E4E2D8';
+    c.fillRect(102, 434, 996, 510);
+    c.fillStyle = '#2B2B2B';
+    c.fillRect(126, 458, 948, 462);
+    c.fillStyle = 'rgba(255,255,255,0.12)';
+    c.fillRect(410, 458, 10, 462);
+    c.fillRect(780, 458, 10, 462);
+    c.restore();
+
+    // Faint lyric/article columns visible around bottom
+    c.save();
+    c.fillStyle = muted;
+    c.font = "400 22px 'Space Grotesk', sans-serif";
+    c.textAlign = 'left';
+    const leftLines = [
+      'forgot', 'have', 'you', 'go) were', 'go). With not',
+      'could lay and', 'your eyes.', 'pretend'
+    ];
+    leftLines.forEach((ln, i) => c.fillText(ln, 12, 1340 + i * 44));
+    const rightLines = [
+      'damn thing', 'my heart', 'miss you', 'you in the',
+      'know what', 'I think', 'about you', 'have forgotten'
+    ];
+    rightLines.forEach((ln, i) => c.fillText(ln, 1020, 1250 + i * 44));
+
+    c.font = "400 24px 'Space Grotesk', sans-serif";
+    c.fillText("something 'bout you that", 408, 1656);
+    c.fillText("now I can't remember.", 408, 1694);
+    c.fillText("About you. Do you think I", 814, 1648);
+    c.fillText("have forgotten, about you?", 814, 1688);
+    c.restore();
+
+    // Tilted vintage black-and-white newspaper sheet peeking at bottom-left
+    c.save();
+    c.translate(216, 896);
+    c.rotate(0.035);
+    c.shadowColor = 'rgba(0,0,0,0.22)'; c.shadowBlur = 18; c.shadowOffsetY = 6;
+    c.fillStyle = '#F2F0E8';
+    c.fillRect(-190, -470, 460, 880);
+    c.shadowColor = 'transparent';
+    c.fillStyle = ink;
+    c.font = "700 24px 'Space Grotesk', sans-serif";
+    c.fillText('BEING FUNNY IN A FOREIGN LANGUAGE', -140, -424);
+    c.fillStyle = '#8C8B84';
+    c.fillRect(-140, -400, 390, 460);
+    c.fillStyle = '#222';
+    c.font = "800 32px 'Space Grotesk', sans-serif";
+    c.fillText('THE 1975', -132, 110);
+    c.font = "700 15px 'Space Grotesk', sans-serif";
+    const tracks = ['1. THE 1975', '2. HAPPINESS', '3. LOOKING FOR', '4. PART OF THE BAND', '5. OH CAROLINE', '6. I\'M IN LOVE', '7. ALL I NEED', '8. WINTERING', '9. ABOUT YOU'];
+    tracks.forEach((tr, idx) => c.fillText(tr, -132, 146 + idx * 24));
+    c.restore();
+  }
+
+  // Foreground tilted strip card (2x3 = 6 photo slots)
+  const cw = 824, ch = 1170;
+  c.save();
+  c.translate(604, 1054);
+  c.rotate(-0.044);
+
+  if (!e.design) {
+    c.shadowColor = 'rgba(0,0,0,0.28)'; c.shadowBlur = 24; c.shadowOffsetY = 10;
+    c.fillStyle = cardPaper;
+    c.fillRect(-cw / 2, -ch / 2, cw, ch);
+    c.shadowColor = 'transparent';
+    c.strokeStyle = '#E2DED3'; c.lineWidth = 2;
+    c.strokeRect(-cw / 2, -ch / 2, cw, ch);
+
+    // Split top strip header inside card
+    const hx = -cw / 2 + 24, hy = -ch / 2, halfW = (cw - 48) / 2;
+    c.fillStyle = ink;
+    c.textBaseline = 'alphabetic';
+    for (let s = 0; s < 2; s++) {
+      const sx = hx + s * halfW;
+      c.font = "700 14px 'Bebas Neue', sans-serif";
+      c.textAlign = 'left';  c.fillText(cYear, sx + 10, hy + 68);
+      c.textAlign = 'right'; c.fillText(cTag, sx + halfW - 10, hy + 68);
+      c.textAlign = 'center';
+      fitFont(c, cScript, 32, halfW - 120, "'Dancing Script', cursive", 700);
+      c.fillText(cScript, sx + halfW / 2, hy + 72);
+
+      c.fillRect(sx + 6, hy + 92, halfW - 12, 2);
+      fitFont(c, cCity.toUpperCase(), 30, halfW - 22, "'Cinzel', serif", 900);
+      c.fillText(cCity.toUpperCase(), sx + halfW / 2, hy + 138);
+      c.fillRect(sx + 6, hy + 162, halfW - 12, 4);
+    }
+  }
+
+  // 2 cols x 3 rows photos
+  const padX = 24, topOff = 186, botOff = 112, colGap = 18, rowGap = 16;
+  const sw = (cw - padX * 2 - colGap) / 2;
+  const sh = (ch - topOff - botOff - rowGap * 2) / 3;
+  for (let i = 0; i < 6; i++) {
+    const col = i % 2, row = Math.floor(i / 2);
+    p4slot(e, i, -cw / 2 + padX + col * (sw + colGap), -ch / 2 + topOff + row * (sh + rowGap), sw, sh, 0, null, 0);
+  }
+
+  if (!e.design && !blankMode) {
+    c.fillStyle = ink;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    fitFont(c, cQuote, 18, cw - 60, "'Space Grotesk', sans-serif", 400);
+    c.fillText(cQuote, 0, ch / 2 - 48);
+  }
+  c.restore();
+
+  // Bottom-left retro camera sticker overlapping card corner
+  if (!e.design && !blankMode) {
+    c.save();
+    c.translate(164, 1482);
+    c.rotate(-0.42);
+    c.shadowColor = 'rgba(0,0,0,0.3)'; c.shadowBlur = 14; c.shadowOffsetY = 5;
+    p4fillR(c, -96, -56, 192, 112, 10, '#C8CACE');
+    c.shadowColor = 'transparent';
+    c.fillStyle = '#18181A';
+    c.fillRect(-94, -18, 188, 68);
+    c.fillStyle = '#E6E7EA';
+    c.fillRect(-84, -46, 36, 20);
+    c.fillStyle = '#202224';
+    c.beginPath(); c.arc(8, 14, 42, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#EAECEF'; c.lineWidth = 4;
+    c.beginPath(); c.arc(8, 14, 34, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = '#0D0E10';
+    c.beginPath(); c.arc(8, 14, 22, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.45)';
+    c.beginPath(); c.arc(0, 6, 6, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+}
+
+/* ---------- AG: breaking edition (4 photos, 4x6) ---------- */
+function tplBreakingEdition(e) {
+  const c = e.ctx;
+  const paper = '#F7F5EE', ink = '#141414';
+  const topHandle = word4r('beHandleTop', '@selfprojectbooth');
+  const headline = tplTextWord(e, 'beHeadline', 'BREAKING NEWS', 'title');
+  const botHandle = word4r('beHandleBot', 'selfprojectbooth');
+  const dt = tplTextWord(e, 'beDate', 'Saturday, September\n20, 2035', 'sub');
+
+  if (!e.design) {
+    c.fillStyle = paper;
+    c.fillRect(0, 0, 1200, 1800);
+
+    c.fillStyle = ink;
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    fitFont(c, topHandle, 42, 600, "'Pacifico', cursive", 400);
+    c.fillText(topHandle, 600, 88);
+
+    // Bold black newspaper rules
+    c.fillRect(46, 124, 1108, 16);
+    c.fillRect(46, 166, 1108, 3);
+
+    fitFont(c, headline.toUpperCase(), 126, 1104, "'Playfair Display', serif", 900);
+    c.fillText(headline.toUpperCase(), 600, 304);
+
+    c.fillRect(46, 352, 1108, 3);
+  }
+
+  // 2x2 photo grid
+  const cw = 540, ch = 468, gap = 20, x0 = 50, y0 = 434;
+  for (let i = 0; i < 4; i++) {
+    p4slot(e, i, x0 + (i % 2) * (cw + gap), y0 + Math.floor(i / 2) * (ch + gap), cw, ch, 0, null, 0);
+  }
+
+  if (!e.design) {
+    c.fillStyle = ink;
+    c.fillRect(46, 1564, 1108, 4);
+
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    c.font = "600 32px 'Playfair Display', serif";
+    c.fillText(botHandle, 54, 1656);
+
+    c.textAlign = 'right';
+    c.font = "600 30px 'Playfair Display', serif";
+    String(dt).split(/\r?\n/).slice(0, 2).forEach((ln, idx) => {
+      c.fillText(ln, 1146, 1636 + idx * 42);
+    });
+  }
+}
+
+/* ---------- AH: mart receipt (3 photos, 2x6x2) ---------- */
+function tplMartReceipt(e) {
+  const c = e.ctx;
+  const paper = '#F5F5F3', ink = '#141414';
+  const store = tplTextWord(e, 'mrStore', 'SAYCHEESE MART', 'title');
+  const addr = word4r('mrAddr', 'Mataram, Nusa Tenggara Barat');
+  const tel = word4r('mrTel', 'Tel. (0370) 111234');
+  const dt = tplTextWord(e, 'mrDate', '10/01/2026', 'sub');
+  const tm = word4r('mrTime', '10:20:30 AM');
+  const inv = word4r('mrInvoice', 'Invoice No. 1112233');
+  const item1 = word4r('mrItem1', '1  X  PHOTO STRIP 2X3');
+  const price1 = word4r('mrPrice1', 'RP. 25.000');
+  const item2 = word4r('mrItem2', '(+)     XTRA CUTE');
+  const price2 = word4r('mrPrice2', 'RP.        0');
+  const item3 = word4r('mrItem3', 'XTRA SMILE');
+  const price3 = word4r('mrPrice3', 'RP.        0');
+  const totalPrice = word4r('mrTotalPrice', 'RP. 25.000');
+  const thank = tplTextWord(e, 'mrThank', '* THANK YOU *', 'note');
+  const handle = word4r('mrHandle', '@its.saycheese');
+
+  const dashLine = (x1, x2, y) => {
+    c.save();
+    c.strokeStyle = ink; c.lineWidth = 2; c.setLineDash([7, 5]);
+    c.beginPath(); c.moveTo(x1, y); c.lineTo(x2, y); c.stroke();
+    c.restore();
+  };
+
+  if (!e.design) {
+    c.fillStyle = paper;
+    c.fillRect(0, 0, 1200, 1800);
+    // Faint speckled paper texture
+    for (let i = 0; i < 2400; i++) {
+      c.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.035)' : 'rgba(130,130,126,0.045)';
+      c.fillRect(prand(i * 17 + 1) * 1200, prand(i * 29 + 7) * 1800, 2, 2);
+    }
+
+    for (let s = 0; s < 2; s++) {
+      const x = s * 600, lx = x + 36, rx = x + 564, cx = x + 300;
+      c.fillStyle = ink;
+      c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+      fitFont(c, store.toUpperCase(), 44, 520, "'Space Grotesk', sans-serif", 700);
+      c.fillText(store.toUpperCase(), cx, 72);
+
+      c.font = "400 24px 'Courier Prime', monospace";
+      c.fillText(addr, cx, 114);
+      c.fillText(tel, cx, 150);
+
+      dashLine(lx, rx, 170);
+
+      c.font = "400 20px 'Courier Prime', monospace";
+      c.textAlign = 'left';  c.fillText(dt, lx, 198);
+      c.textAlign = 'right'; c.fillText(tm, rx, 198);
+      c.textAlign = 'left';  c.fillText(inv, lx, 226);
+
+      dashLine(lx, rx, 240);
+    }
+  }
+
+  for (let s = 0; s < 2; s++) {
+    const x = s * 600;
+    for (let j = 0; j < 3; j++) {
+      p4slot(e, j, x + 38, 254 + j * 370, 524, 356, 0, null, 0);
+    }
+  }
+
+  if (!e.design) {
+    for (let s = 0; s < 2; s++) {
+      const x = s * 600, lx = x + 36, rx = x + 564, cx = x + 300;
+      c.fillStyle = ink;
+      c.font = "400 21px 'Courier Prime', monospace";
+      c.textAlign = 'left';  c.fillText(item1, lx, 1412);
+      c.textAlign = 'right'; c.fillText(price1, rx, 1412);
+
+      c.textAlign = 'left';  c.fillText(item2, lx + 40, 1442);
+      c.textAlign = 'right'; c.fillText(price2, rx, 1442);
+
+      c.textAlign = 'left';  c.fillText(item3, lx + 126, 1472);
+      c.textAlign = 'right'; c.fillText(price3, rx, 1472);
+
+      c.font = "700 22px 'Courier Prime', monospace";
+      c.textAlign = 'left';  c.fillText('TOTAL', lx + 250, 1506);
+      c.textAlign = 'right'; c.fillText(totalPrice, rx, 1506);
+
+      dashLine(lx, rx, 1528);
+
+      c.textAlign = 'center';
+      c.font = "700 28px 'Space Grotesk', sans-serif";
+      c.fillText(thank, cx, 1588);
+
+      c.fillStyle = ink;
+      drawBarcodeBars(c, lx + 4, 1604, 520, 74, 412 + s * 17);
+
+      dashLine(lx, rx, 1696);
+      c.font = "400 18px 'Courier Prime', monospace";
+      c.fillText(handle, cx, 1724);
+    }
+  }
+  p4cut(e);
+}
+
+/* ---------- AI: insta collage (4 photos, 4x6) ---------- */
+function tplInstaCollage(e) {
+  const c = e.ctx;
+  const bg = '#F6F7F7', ink = '#141414', heartRed = '#EF3E36';
+  const user = tplTextWord(e, 'icUser', 'DailyMates', 'sub');
+  const wMain = word4r('icStudioMain', 'Daily');
+  const wDrop = word4r('icStudioDrop', 'S');
+  const wTop = word4r('icStudioTop', 'pace');
+  const wBot = word4r('icStudioBot', 'tudio');
+
+  const drawCharcoalBand = (rx, ry, rw, rh, seed) => {
+    c.save();
+    c.beginPath(); c.rect(rx, ry, rw, rh); c.clip();
+    for (let i = 0; i < 4200; i++) {
+      const px = rx + prand(seed + i * 17 + 3) * rw;
+      const py = ry + prand(seed + i * 29 + 9) * rh;
+      const sz = 1.4 + prand(seed + i * 37) * 3.4;
+      c.fillStyle = i % 3 === 0 ? 'rgba(28,28,28,0.34)' : 'rgba(62,62,62,0.18)';
+      c.fillRect(px, py, sz, sz);
+    }
+    c.restore();
+  };
+
+  const drawWordmark = (cx, cy) => {
+    c.save();
+    c.translate(cx, cy);
+    c.fillStyle = ink;
+    c.textBaseline = 'alphabetic';
+    c.textAlign = 'right';
+    c.font = "400 50px 'Montserrat', sans-serif";
+    c.fillText(wMain, -46, -12);
+
+    c.textAlign = 'center';
+    c.font = "400 128px 'Comfortaa', sans-serif";
+    c.fillText(wDrop, -10, 42);
+
+    c.textAlign = 'left';
+    c.font = "400 48px 'Montserrat', sans-serif";
+    c.fillText(wTop, 28, -14);
+    c.fillText(wBot, 28, 36);
+    c.restore();
+  };
+
+  const drawIgCardChrome = (x, y, w, h, liked) => {
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,0.14)'; c.shadowBlur = 14; c.shadowOffsetY = 5;
+    c.fillStyle = '#FFFFFF';
+    c.fillRect(x, y, w, h);
+    c.shadowColor = 'transparent';
+    c.strokeStyle = '#333333'; c.lineWidth = 2;
+    c.strokeRect(x, y, w, h);
+
+    // Top bar: avatar ring + username + 3 dots
+    const avX = x + 36, avY = y + 31;
+    const grad = c.createLinearGradient(avX - 18, avY - 18, avX + 18, avY + 18);
+    grad.addColorStop(0, '#F58529'); grad.addColorStop(0.5, '#DD2A7B'); grad.addColorStop(1, '#515BD4');
+    c.strokeStyle = grad; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(avX, avY, 17, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = '#EAECEF';
+    c.beginPath(); c.arc(avX, avY, 13, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#B8BCC4';
+    c.beginPath(); c.arc(avX, avY - 3, 4.5, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(avX, avY + 8, 7.5, Math.PI, Math.PI * 2); c.fill();
+
+    c.fillStyle = ink; c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.font = "600 22px 'Space Grotesk', sans-serif";
+    c.fillText(user, x + 64, avY + 1);
+
+    // Three vertical dots
+    for (let d = -1; d <= 1; d++) {
+      c.beginPath(); c.arc(x + w - 28, avY + d * 8, 2.6, 0, Math.PI * 2); c.fill();
+    }
+
+    // Bottom Instagram actions (heart, comment, send, bookmark)
+    const ay = y + h - 40;
+    // Heart
+    c.save();
+    c.translate(x + 36, ay);
+    c.beginPath();
+    c.moveTo(0, 13);
+    c.bezierCurveTo(-22, -2, -11, -18, 0, -6);
+    c.bezierCurveTo(11, -18, 22, -2, 0, 13);
+    c.closePath();
+    if (liked) {
+      c.fillStyle = heartRed; c.fill();
+    } else {
+      c.strokeStyle = ink; c.lineWidth = 2.6; c.stroke();
+    }
+    c.restore();
+
+    // Comment bubble
+    c.save();
+    c.translate(x + 86, ay);
+    c.strokeStyle = ink; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(0, 0, 14, 0.75, Math.PI * 2 + 0.15);
+    c.lineTo(13, 14); c.lineTo(4, 11); c.stroke();
+    c.restore();
+
+    // Share paper plane
+    c.save();
+    c.translate(x + 136, ay);
+    c.strokeStyle = ink; c.lineWidth = 2.4; c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(-14, -10); c.lineTo(15, -10); c.lineTo(-2, 13); c.lineTo(-4, 0); c.closePath();
+    c.moveTo(-4, 0); c.lineTo(15, -10);
+    c.stroke();
+    c.restore();
+
+    // Bookmark icon
+    c.save();
+    c.translate(x + w - 34, ay);
+    c.strokeStyle = ink; c.lineWidth = 2.5; c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(-11, -13); c.lineTo(11, -13); c.lineTo(11, 14);
+    c.lineTo(0, 5); c.lineTo(-11, 14); c.closePath();
+    c.stroke();
+    c.restore();
+    c.restore();
+  };
+
+  if (!e.design) {
+    c.fillStyle = bg;
+    c.fillRect(0, 0, 1200, 1800);
+    // Expressive charcoal stipple bands behind cards
+    drawCharcoalBand(28, 36, 420, 1720, 101);
+    drawCharcoalBand(680, 100, 490, 1660, 203);
+    drawWordmark(264, 126);
+    drawWordmark(904, 1648);
+  }
+
+  const cards = [
+    { x: 28,  y: 222, w: 536, h: 686, liked: true },
+    { x: 634, y: 58,  w: 536, h: 686, liked: false },
+    { x: 28,  y: 958, w: 536, h: 686, liked: false },
+    { x: 634, y: 788, w: 536, h: 686, liked: true }
+  ];
+
+  cards.forEach((cd, idx) => {
+    if (!e.design) drawIgCardChrome(cd.x, cd.y, cd.w, cd.h, cd.liked);
+    p4slot(e, idx, cd.x + 2, cd.y + 62, cd.w - 4, cd.h - 144, 0, null, 0);
+  });
+}
+
+/* ---------- AJ: caramel cinema (4 photos, 4x6) ---------- */
+function tplCaramelCinema(e) {
+  const c = e.ctx;
+  const woodDark = '#3E281D', cream = '#E7D6B6', ink = '#1C1410', redAccent = '#D62828';
+  const title = tplTextWord(e, 'ccTitle', 'CARAMEL CLICK', 'title');
+  const film = word4r('ccFilm', 'FILM: LOVE IN A SNAPSHOT');
+  const loc = word4r('ccLoc', 'Location: Caramel cinema');
+  const room = word4r('ccRoom', 'Room: 3');
+  const seat = word4r('ccSeat', 'Seat: H7, H8');
+  const cls = word4r('ccClass', 'Adult Gold Class');
+  const sBrand = word4r('ccStubBrand', 'Caramel Click');
+  const sSub = word4r('ccStubSub', 'PHOTOBOOTH');
+  const quote = tplTextWord(e, 'ccQuote', '"Wish you have a nice time with Caramel Click ! "', 'note');
+  const bowNote = word4r('ccBowNote', 'the\ncutiest !');
+
+  const drawScallopedTicket = (x, y, w, h, fill) => {
+    c.save();
+    c.fillStyle = fill;
+    c.fillRect(x, y, w, h);
+    // Carve semicircular postage-stamp scallops along all 4 sides using woodDark bites
+    c.fillStyle = woodDark;
+    const step = 38, r = 11;
+    for (let px = x + step; px < x + w - 10; px += step) {
+      c.beginPath(); c.arc(px, y, r, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(px, y + h, r, 0, Math.PI * 2); c.fill();
+    }
+    for (let py = y + step; py < y + h - 10; py += step) {
+      c.beginPath(); c.arc(x, py, r, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(x + w, py, r, 0, Math.PI * 2); c.fill();
+    }
+    // Corner bites
+    [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(([cx, cy]) => {
+      c.beginPath(); c.arc(cx, cy, r + 4, 0, Math.PI * 2); c.fill();
+    });
+    c.restore();
+  };
+
+  if (!e.design) {
+    // Woodgrain espresso outer frame
+    c.fillStyle = woodDark;
+    c.fillRect(0, 0, 1200, 1800);
+    for (let i = 0; i < 160; i++) {
+      c.fillStyle = i % 2 === 0 ? 'rgba(20,10,6,0.22)' : 'rgba(105,74,54,0.16)';
+      c.fillRect(prand(i * 19 + 3) * 1200, 0, 2 + (i % 5), 1800);
+    }
+
+    // Scattered cream stars around wood border
+    const borderStars = [
+      [368, 42, 24], [818, 44, 24], [978, 36, 26], [1166, 94, 26],
+      [28, 224, 26], [1174, 262, 24], [34, 672, 26], [28, 1344, 26],
+      [1168, 1296, 26], [30, 1696, 26], [336, 1768, 24], [898, 1756, 28]
+    ];
+    borderStars.forEach(([sx, sy, sr]) => p4star(c, sx, sy, sr, cream));
+
+    // Inner cream scalloped ticket card
+    drawScallopedTicket(72, 72, 1056, 1656, cream);
+
+    // Header text (left main block)
+    c.fillStyle = ink;
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    fitFont(c, title.toUpperCase(), 54, 710, "'Cinzel', serif", 700);
+    c.fillText(title.toUpperCase(), 474, 162);
+
+    fitFont(c, film.toUpperCase(), 30, 710, "'Cinzel', serif", 600);
+    c.fillText(film.toUpperCase(), 474, 232);
+
+    // Dashed rule
+    c.save();
+    c.strokeStyle = ink; c.lineWidth = 2.5; c.setLineDash([12, 12]);
+    c.beginPath(); c.moveTo(186, 264); c.lineTo(754, 264); c.stroke();
+    c.restore();
+
+    c.font = "400 26px 'Space Grotesk', sans-serif";
+    c.textAlign = 'left';
+    c.fillText(loc, 156, 314);
+    c.fillText(room, 156, 356);
+    c.fillText(seat, 586, 314);
+    c.fillText(cls, 586, 356);
+
+    // Vertical tear perforation & pill notch at x = 868
+    c.save();
+    for (let yy = 104; yy <= 394; yy += 16) {
+      if (yy > 236 && yy < 332) continue;
+      c.fillStyle = woodDark;
+      c.beginPath(); c.arc(868, yy, 5, 0, Math.PI * 2); c.fill();
+    }
+    p4fillR(c, 846, 224, 44, 128, 22, woodDark);
+    p4star(c, 868, 304, 28, cream);
+    c.restore();
+
+    // Right stub camera emblem + brand + barcode
+    c.save();
+    const rx = 1004;
+    c.fillStyle = '#733822';
+    p4fillR(c, rx - 30, 134, 60, 42, 7, '#733822');
+    c.fillRect(rx - 14, 125, 28, 10);
+    c.fillStyle = cream;
+    c.beginPath(); c.arc(rx, 155, 13, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#733822';
+    c.beginPath(); c.arc(rx, 155, 7, 0, Math.PI * 2); c.fill();
+
+    c.textAlign = 'center';
+    c.font = "700 22px 'Space Grotesk', sans-serif";
+    c.fillText(sBrand, rx, 206);
+    c.font = "600 13px 'Space Grotesk', sans-serif";
+    c.fillText(sSub, rx, 226);
+
+    c.fillStyle = ink;
+    drawBarcodeBars(c, 906, 290, 198, 66, 777);
+    c.font = "600 11px 'Space Grotesk', sans-serif";
+    c.fillText('0 35545 62336 78 1', rx, 372);
+    c.restore();
+
+    // Italic quote above photos
+    c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    fitFont(c, quote, 20, 740, "'Playfair Display', serif", 'italic 400');
+    c.fillText(quote, 520, 430);
+  }
+
+  // 2x2 photos
+  const cols = [110, 610], rows = [446, 1054], pw = 478, ph = 590;
+  for (let i = 0; i < 4; i++) {
+    p4slot(e, i, cols[i % 2], rows[Math.floor(i / 2)], pw, ph, 0, null, 0);
+  }
+
+  // Vector stickers overlapping frame edges (skipped on blankMode / custom design)
+  if (!e.design && !blankMode) {
+    // 1) Lace oval bow sticker "the cutest !" (top-left of photo 1)
+    c.save();
+    c.translate(124, 494);
+    c.rotate(-0.18);
+    c.shadowColor = 'rgba(0,0,0,0.22)'; c.shadowBlur = 10; c.shadowOffsetY = 4;
+    c.fillStyle = '#FAF6EE';
+    c.beginPath(); c.ellipse(0, 0, 106, 54, 0, 0, Math.PI * 2); c.fill();
+    c.shadowColor = 'transparent';
+    c.strokeStyle = '#DDD4C4'; c.lineWidth = 3; c.setLineDash([4, 5]);
+    c.beginPath(); c.ellipse(0, 0, 94, 44, 0, 0, Math.PI * 2); c.stroke();
+    c.setLineDash([]);
+    // Bow ribbon on top
+    c.strokeStyle = '#222222'; c.lineWidth = 2.8;
+    c.beginPath();
+    c.moveTo(0, -52); c.bezierCurveTo(-46, -86, -54, -40, 0, -48);
+    c.moveTo(0, -52); c.bezierCurveTo(46, -86, 54, -40, 0, -48);
+    c.moveTo(0, -48); c.quadraticCurveTo(-18, -16, -24, 16);
+    c.moveTo(0, -48); c.quadraticCurveTo(18, -16, 24, 16);
+    c.stroke();
+    c.fillStyle = '#8F312A';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = "700 32px 'Dancing Script', cursive";
+    const bl = String(bowNote).split(/\r?\n/);
+    c.fillText(bl[0] || 'the', 0, -14);
+    if (bl[1]) c.fillText(bl[1], 0, 16);
+    c.restore();
+
+    // 2) White-outlined red exclamation sticker (top-right of photo 2)
+    c.save();
+    c.translate(1072, 574);
+    c.rotate(0.12);
+    c.strokeStyle = '#FFFFFF'; c.lineWidth = 14; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(-4, -36); c.lineTo(4, 12); c.stroke();
+    c.beginPath(); c.arc(0, 34, 11, 0, Math.PI * 2); c.fillStyle = '#FFFFFF'; c.fill();
+    c.strokeStyle = redAccent; c.lineWidth = 7;
+    c.beginPath(); c.moveTo(-4, -36); c.lineTo(4, 12); c.stroke();
+    c.fillStyle = redAccent;
+    c.beginPath(); c.arc(0, 34, 6, 0, Math.PI * 2); c.fill();
+    c.restore();
+
+    // 3) Puffy cream 3D star cluster (right divider of row 1)
+    const drawPuffyStar = (sx, sy, sr, rot) => {
+      c.save();
+      c.translate(sx, sy); c.rotate(rot);
+      c.shadowColor = 'rgba(0,0,0,0.28)'; c.shadowBlur = 10; c.shadowOffsetY = 5;
+      p4star(c, 0, 0, sr, '#F8F2E6');
+      c.shadowColor = 'transparent';
+      p4star(c, -2, -2, sr * 0.72, '#FFFFFF');
+      c.restore();
+    };
+    drawPuffyStar(1072, 1054, 48, 0.25);
+    drawPuffyStar(1148, 1018, 28, -0.2);
+
+    // 4) Center hand-drawn white fan/sparkle doodle (between bottom two photos)
+    c.save();
+    c.translate(602, 1212);
+    c.strokeStyle = '#181818'; c.lineWidth = 4; c.fillStyle = '#FFFFFF';
+    [-0.55, -0.18, 0.18, 0.55].forEach(ang => {
+      c.save(); c.rotate(ang);
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(-9, -36); c.lineTo(9, -36); c.closePath();
+      c.fill(); c.stroke();
+      c.restore();
+    });
+    c.restore();
+
+    // 5) Bottom-right vintage film reel + clapperboard sticker
+    c.save();
+    c.translate(1038, 1666);
+    c.shadowColor = 'rgba(0,0,0,0.22)'; c.shadowBlur = 10; c.shadowOffsetY = 4;
+    // Clapperboard
+    c.save();
+    c.translate(30, -14); c.rotate(0.18);
+    p4fillR(c, -42, -22, 84, 54, 5, '#5E2E22');
+    c.fillStyle = '#F7F1E3';
+    for (let k = -36; k < 36; k += 18) c.fillRect(k, -20, 8, 10);
+    c.restore();
+    // Film reel circle
+    c.fillStyle = '#8B5A3C';
+    c.beginPath(); c.arc(-26, -12, 40, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#EBD9BC';
+    for (let k = 0; k < 5; k++) {
+      const a = (k * Math.PI * 2) / 5;
+      c.beginPath(); c.arc(-26 + Math.cos(a) * 20, -12 + Math.sin(a) * 20, 8, 0, Math.PI * 2); c.fill();
+    }
+    // Wavy film tail
+    c.strokeStyle = '#5E2E22'; c.lineWidth = 14;
+    c.beginPath(); c.moveTo(-66, 20); c.bezierCurveTo(-18, 50, 28, 10, 74, 42); c.stroke();
+    c.strokeStyle = '#F7F1E3'; c.lineWidth = 4; c.setLineDash([4, 6]);
+    c.beginPath(); c.moveTo(-66, 20); c.bezierCurveTo(-18, 50, 28, 10, 74, 42); c.stroke();
+    c.restore();
+  }
+}
+
+/* ---------- AK: glass player (3 photos, 2x6x2) ---------- */
+function tplGlassPlayer(e) {
+  const c = e.ctx;
+  const white = '#FFFFFF', soft = 'rgba(255,255,255,0.62)';
+  const app = word4r('gpApp', 'iPhoto');
+  const title = tplTextWord(e, 'gpTitle', 'Tjepret Dulu, Senang Kemudian', 'title');
+  const artist = tplTextWord(e, 'gpArtist', 'Tjepret Box', 'sub');
+  const tStart = word4r('gpTimeStart', '0.15');
+  const tEnd = word4r('gpTimeEnd', '-4.20');
+
+  if (!e.design) {
+    // Rich blurred atmospheric forest green & burgundy backdrop
+    const baseG = c.createLinearGradient(0, 0, 1200, 1800);
+    baseG.addColorStop(0, '#5A5A5E');
+    baseG.addColorStop(0.25, '#2E2B2E');
+    baseG.addColorStop(0.65, '#3E2226');
+    baseG.addColorStop(1, '#4C4A4E');
+    c.fillStyle = baseG;
+    c.fillRect(0, 0, 1200, 1800);
+
+    for (let s = 0; s < 2; s++) {
+      const x = s * 600;
+      const gGreen = c.createRadialGradient(x + 260, 320, 40, x + 260, 320, 460);
+      gGreen.addColorStop(0, 'rgba(35, 118, 86, 0.72)');
+      gGreen.addColorStop(1, 'rgba(35, 118, 86, 0)');
+      c.fillStyle = gGreen; c.fillRect(x, 0, 600, 1800);
+
+      const gBurg = c.createRadialGradient(x + 420, 1340, 40, x + 420, 1340, 420);
+      gBurg.addColorStop(0, 'rgba(132, 46, 56, 0.78)');
+      gBurg.addColorStop(1, 'rgba(132, 46, 56, 0)');
+      c.fillStyle = gBurg; c.fillRect(x, 0, 600, 1800);
+
+      const gMint = c.createRadialGradient(x + 170, 1480, 30, x + 170, 1480, 340);
+      gMint.addColorStop(0, 'rgba(30, 154, 96, 0.72)');
+      gMint.addColorStop(1, 'rgba(30, 154, 96, 0)');
+      c.fillStyle = gMint; c.fillRect(x, 0, 600, 1800);
+
+      // Frosted dark translucent glass card
+      c.save();
+      c.shadowColor = 'rgba(0,0,0,0.42)'; c.shadowBlur = 32; c.shadowOffsetY = 12;
+      const cg = c.createLinearGradient(x + 30, 86, x + 570, 1640);
+      cg.addColorStop(0, 'rgba(28, 34, 30, 0.70)');
+      cg.addColorStop(0.55, 'rgba(22, 26, 25, 0.64)');
+      cg.addColorStop(1, 'rgba(30, 26, 28, 0.68)');
+      p4fillR(c, x + 30, 86, 540, 1554, 34, cg);
+      c.shadowColor = 'transparent';
+      p4strokeR(c, x + 30, 86, 540, 1554, 34, 'rgba(255,255,255,0.16)', 1.5);
+      c.restore();
+    }
+  }
+
+  for (let s = 0; s < 2; s++) {
+    const x = s * 600;
+    for (let j = 0; j < 3; j++) {
+      p4slot(e, j, x + 58, 128 + j * 358, 484, 328, 22, null, 0);
+    }
+  }
+
+  if (!e.design) {
+    for (let s = 0; s < 2; s++) {
+      const x = s * 600, lx = x + 64, rx = x + 536, rw = rx - lx, cx = x + 300;
+      c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+
+      c.fillStyle = soft;
+      c.font = "400 17px 'Space Grotesk', sans-serif";
+      c.fillText(app, lx, 1228);
+
+      c.fillStyle = white;
+      fitFont(c, title, 28, rw - 44, "'Space Grotesk', sans-serif", 700);
+      c.fillText(title, lx, 1266);
+
+      c.fillStyle = soft;
+      c.font = "400 22px 'Space Grotesk', sans-serif";
+      c.fillText(artist, lx, 1298);
+
+      // Tiny animated waveform bars on right
+      const heights = [6, 12, 18, 10, 16, 8];
+      heights.forEach((hh, idx) => {
+        p4fillR(c, rx - 30 + idx * 5, 1290 - hh / 2, 3, hh, 1.5, 'rgba(255,255,255,0.55)');
+      });
+
+      // Timestamps & scrubber bar
+      c.fillStyle = soft;
+      c.font = "400 15px 'Space Grotesk', sans-serif";
+      c.textAlign = 'left';  c.fillText(tStart, lx, 1344);
+      c.textAlign = 'right'; c.fillText(tEnd, rx, 1344);
+
+      p4fillR(c, lx, 1356, rw, 8, 4, 'rgba(255,255,255,0.22)');
+      p4fillR(c, lx, 1356, rw * 0.24, 8, 4, 'rgba(255,255,255,0.88)');
+
+      // Media playback controls: <<  ||  >>  and AirPlay
+      const my = 1432;
+      c.fillStyle = white;
+      // double left triangle
+      for (let t = 0; t < 2; t++) {
+        const tx = cx - 96 - t * 22;
+        c.beginPath(); c.moveTo(tx, my - 15); c.lineTo(tx - 24, my); c.lineTo(tx, my + 15); c.closePath(); c.fill();
+      }
+      // Pause bars
+      p4fillR(c, cx - 18, my - 24, 13, 48, 3, white);
+      p4fillR(c, cx + 6, my - 24, 13, 48, 3, white);
+      // double right triangle
+      for (let t = 0; t < 2; t++) {
+        const tx = cx + 96 + t * 22;
+        c.beginPath(); c.moveTo(tx, my - 15); c.lineTo(tx + 24, my); c.lineTo(tx, my + 15); c.closePath(); c.fill();
+      }
+      // AirPlay emblem right
+      c.save();
+      c.strokeStyle = 'rgba(255,255,255,0.48)'; c.lineWidth = 2.4;
+      c.beginPath(); c.arc(rx - 18, my, 18, Math.PI * 0.72, Math.PI * 2.28); c.stroke();
+      c.beginPath(); c.arc(rx - 18, my, 11, Math.PI * 0.72, Math.PI * 2.28); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,0.58)';
+      c.beginPath(); c.moveTo(rx - 18, my + 4); c.lineTo(rx - 28, my + 18); c.lineTo(rx - 8, my + 18); c.closePath(); c.fill();
+      c.restore();
+
+      // Volume slider bar + speaker icons
+      const vy = 1518;
+      c.fillStyle = soft;
+      c.beginPath(); c.moveTo(lx + 4, vy - 5); c.lineTo(lx + 14, vy - 11); c.lineTo(lx + 14, vy + 11); c.lineTo(lx + 4, vy + 5); c.closePath(); c.fill();
+      p4fillR(c, lx + 30, vy - 4, rw - 68, 8, 4, 'rgba(255,255,255,0.22)');
+      p4fillR(c, lx + 30, vy - 4, (rw - 68) * 0.27, 8, 4, 'rgba(255,255,255,0.88)');
+      c.beginPath(); c.moveTo(rx - 26, vy - 5); c.lineTo(rx - 16, vy - 11); c.lineTo(rx - 16, vy + 11); c.lineTo(rx - 26, vy + 5); c.closePath(); c.fill();
+      c.strokeStyle = soft; c.lineWidth = 2;
+      c.beginPath(); c.arc(rx - 13, vy, 6, -0.8, 0.8); c.stroke();
+      c.beginPath(); c.arc(rx - 11, vy, 11, -0.8, 0.8); c.stroke();
+
+      // Bottom iOS home indicator pill
+      p4fillR(c, cx - 94, 1756, 188, 6, 3, 'rgba(255,255,255,0.82)');
+    }
+  }
+  p4cut(e);
+}
+
+/* ---------- AL: calendar 2027 (3 photos, 4x6) ---------- */
+function tplCalendar2027(e) {
+  const c = e.ctx;
+  const paper = '#FFFFFF', ink = '#141414';
+  const brand = word4r('calBrand', 'Photomatics');
+  const tagL = word4r('calTagLeft', '365 Days of Memories');
+  const tagR = word4r('calTagRight', 'PHOTOMATICS NEWSPAPER');
+  const title = tplTextWord(e, 'calTitle', 'Photomatics Calendar', 'title');
+  const yrStr = tplTextWord(e, 'calYear', '2027', 'sub');
+  const yearNum = /^\d{4}$/.test(String(yrStr).trim()) ? parseInt(String(yrStr).trim(), 10) : 2027;
+
+  const drawSparkle = (cx, cy, r) => {
+    c.save();
+    c.translate(cx, cy);
+    c.fillStyle = ink;
+    c.beginPath();
+    c.moveTo(0, -r); c.quadraticCurveTo(0, 0, r, 0);
+    c.quadraticCurveTo(0, 0, 0, r); c.quadraticCurveTo(0, 0, -r, 0);
+    c.quadraticCurveTo(0, 0, 0, -r);
+    c.fill();
+    c.restore();
+  };
+
+  const drawMonthGrid = (mIdx, bx, by, colW) => {
+    const months = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+    const daysHdr = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    const firstDay = new Date(yearNum, mIdx, 1).getDay();
+    const totalDays = new Date(yearNum, mIdx + 1, 0).getDate();
+    const cellW = colW / 7;
+
+    c.fillStyle = ink;
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.font = "700 20px 'Space Grotesk', sans-serif";
+    c.fillText(months[mIdx], bx + colW / 2, by);
+
+    c.font = "700 15px 'Space Grotesk', sans-serif";
+    daysHdr.forEach((d, di) => {
+      c.fillText(d, bx + di * cellW + cellW / 2, by + 28);
+    });
+
+    c.font = "400 15px 'Space Grotesk', sans-serif";
+    for (let d = 1; d <= totalDays; d++) {
+      const slot = firstDay + (d - 1);
+      const col = slot % 7, row = Math.floor(slot / 7);
+      c.fillText(String(d), bx + col * cellW + cellW / 2, by + 56 + row * 28);
+    }
+  };
+
+  if (!e.design) {
+    c.fillStyle = paper;
+    c.fillRect(0, 0, 1200, 1800);
+
+    // Top sparkle script brand
+    c.fillStyle = ink;
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    fitFont(c, brand, 40, 420, "'Dancing Script', cursive", 700);
+    c.fillText(brand, 600, 74);
+    drawSparkle(492, 64, 14);
+    drawSparkle(694, 52, 14);
+    drawSparkle(682, 74, 8);
+
+    // Black bar banner
+    c.fillStyle = ink;
+    c.fillRect(38, 102, 1124, 60);
+    c.fillStyle = paper;
+    c.font = "700 30px 'Playfair Display', serif";
+    c.textAlign = 'left';  c.fillText(tagL, 58, 143);
+    c.textAlign = 'right'; c.fillText(tagR, 1142, 143);
+
+    c.fillStyle = ink;
+    c.fillRect(38, 170, 1124, 4);
+
+    // Bold blackletter-style display headline + rules + 2027
+    c.textAlign = 'center';
+    fitFont(c, title, 86, 1080, "'Abril Fatface', serif", 400);
+    c.fillText(title, 600, 260);
+
+    c.fillRect(38, 286, 1124, 4);
+
+    c.font = "900 72px 'Playfair Display', serif";
+    c.fillText(String(yrStr), 600, 360);
+
+    c.fillRect(38, 378, 1124, 4);
+
+    // Left 6 months (Jan-Jun) & Right 6 months (Jul-Dec)
+    for (let m = 0; m < 6; m++) {
+      drawMonthGrid(m, 38, 434 + m * 224, 276);
+      drawMonthGrid(m + 6, 886, 434 + m * 224, 276);
+    }
+  }
+
+  // Center column: 3 stacked crisp photos
+  for (let i = 0; i < 3; i++) {
+    p4slot(e, i, 336, 406 + i * 448, 528, 428, 0, null, 0);
+  }
+}
+
+/* ---------- AM: lyfe receipt (5 photos, 4x6) ---------- */
+function tplLyfeReceipt(e) {
+  const c = e.ctx;
+  const paper = '#F5F4EE', ink = '#1A1917';
+  const brand = word4r('lyBrand', 'LYFE');
+  const title = tplTextWord(e, 'lyTitle', 'RECEIPT', 'title');
+  const items = word4r('lyItems', '99 ×|INSIDE JOKES\n1 ×|QUALITY TIME\n∞ ×|HAPPINESS');
+  const nextFrame = tplTextWord(e, 'lyNextFrame', 'SEE YOU IN THE NEXT FRAME!', 'note');
+  const subVal = word4r('lySubtotal', 'PRICELESS');
+  const discVal = word4r('lyDiscount', '100% (GOOD VIBES)');
+  const totVal = word4r('lyTotal', 'THANK YOU ♡');
+  const polHead = word4r('lyPolicyHead', 'RETURN POLICY');
+  const polBody = word4r('lyPolicyBody', 'MOMENTS ARE NON-REFUNDABLE.\nPLEASE KEEP THIS RECEIPT FOREVER.');
+
+  const drawDotBrand = (cx, y) => {
+    c.save();
+    c.fillStyle = ink;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = "800 36px 'Space Grotesk', sans-serif";
+    c.fillText(brand, cx, y);
+    // Retro vertical scan lines cut into brand look
+    c.fillStyle = paper;
+    for (let sx = cx - 54; sx <= cx + 54; sx += 11) {
+      c.fillRect(sx, y - 16, 2, 32);
+    }
+    c.restore();
+  };
+
+  const dash = (x1, x2, y) => {
+    c.save();
+    c.strokeStyle = ink; c.lineWidth = 3; c.setLineDash([12, 10]);
+    c.beginPath(); c.moveTo(x1, y); c.lineTo(x2, y); c.stroke();
+    c.restore();
+  };
+
+  if (!e.design) {
+    c.fillStyle = paper;
+    c.fillRect(0, 0, 1200, 1800);
+
+    // Left column receipt header
+    drawDotBrand(296, 66);
+    p4heart(c, 98, 154, 18, ink);
+    p4heart(c, 488, 154, 18, ink);
+    c.fillStyle = ink;
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    fitFont(c, title.toUpperCase(), 92, 320, "'Bebas Neue', sans-serif", 400);
+    c.fillText(title.toUpperCase(), 296, 190);
+
+    dash(36, 556, 224);
+    c.font = "600 22px 'Space Grotesk', sans-serif";
+    c.textAlign = 'left';
+    c.fillText('QTY', 36, 266);
+    c.fillText('ITEMS', 154, 266);
+    dash(36, 556, 286);
+
+    c.font = "400 22px 'Space Grotesk', sans-serif";
+    String(items).split(/\r?\n/).slice(0, 3).forEach((ln, idx) => {
+      const parts = ln.split('|');
+      const qty = (parts[0] || '').trim(), nm = (parts[1] || ln).trim();
+      c.fillText(qty, 36, 330 + idx * 36);
+      c.fillText(nm, 154, 330 + idx * 36);
+    });
+    dash(36, 556, 426);
+
+    // Right column top dashed border
+    dash(640, 1160, 44);
+  }
+
+  // Left 3 rounded photos
+  for (let i = 0; i < 3; i++) {
+    p4slot(e, i, 36, 448 + i * 362, 520, 344, 24, ink, 3);
+  }
+  // Right 2 tall rounded photos
+  for (let j = 0; j < 2; j++) {
+    p4slot(e, 3 + j, 640, 68 + j * 646, 520, 626, 28, ink, 3);
+  }
+
+  if (!e.design) {
+    // Left footer: next frame + tall barcode
+    dash(36, 556, 1548);
+    c.fillStyle = ink;
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    fitFont(c, '•••• ' + nextFrame.toUpperCase() + ' ••••', 24, 520, "'Space Grotesk', sans-serif", 700);
+    c.fillText('•••• ' + nextFrame.toUpperCase() + ' ••••', 296, 1592);
+    c.fillStyle = ink;
+    drawBarcodeBars(c, 36, 1608, 520, 146, 901);
+
+    // Right footer: totals + return policy + LYFE mark
+    dash(640, 1160, 1384);
+    c.fillStyle = ink; c.textAlign = 'left';
+    c.font = "400 27px 'Space Grotesk', sans-serif";
+    const rows = [
+      ['SUBTOTAL', subVal],
+      ['DISCOUNT', discVal],
+      ['TOTAL', totVal]
+    ];
+    rows.forEach(([k, v], idx) => {
+      c.fillText(k, 646, 1442 + idx * 44);
+      c.fillText(': ' + v, 812, 1442 + idx * 44);
+    });
+
+    dash(640, 1160, 1564);
+    c.font = "700 26px 'Space Grotesk', sans-serif";
+    c.fillText(polHead, 646, 1618);
+    c.font = "400 23px 'Space Grotesk', sans-serif";
+    String(polBody).split(/\r?\n/).slice(0, 2).forEach((ln, idx) => {
+      c.fillText(ln, 646, 1662 + idx * 40);
+    });
+
+    drawDotBrand(900, 1742);
+  }
+}
+
+/* ---------- AN: flight pass (4 photos, 4x6) ---------- */
+function tplFlightPass(e) {
+  const c = e.ctx;
+  const maroon = '#682328', white = '#FFFFFF', ink = '#141414', muted = '#7A7A7A', softRed = '#9D2228';
+  const airline = tplTextWord(e, 'fpAirline', 'DETIK AIR', 'title');
+  const fromC = word4r('fpFrom', 'USA');
+  const toC = word4r('fpTo', 'CN');
+  const flight = word4r('fpFlight', 'GF 6815');
+  const gate = word4r('fpGate', '15');
+  const seat = word4r('fpSeat', '18A');
+  const depDate = tplTextWord(e, 'fpDepDate', 'AUG 16', 'sub');
+  const depTime = word4r('fpDepTime', '10:15 AM');
+  const marginTxt = word4r('fpMargin', 'DETIK RUPA');
+  const destVal = word4r('fpDestVal', 'CHINA');
+  const footDate = word4r('fpFootDate', 'AUG 16, 2026');
+  const boothVal = tplTextWord(e, 'fpBoothVal', 'DETIK RUPA', 'note');
+
+  const drawPlaneUp = (cx, cy, r, col) => {
+    c.save();
+    c.translate(cx, cy);
+    c.rotate(-0.42);
+    c.fillStyle = col;
+    c.beginPath();
+    c.moveTo(r, 0);
+    c.lineTo(r * 0.2, -r * 0.2);
+    c.lineTo(-r * 0.25, -r * 0.95);
+    c.lineTo(-r * 0.45, -r * 0.95);
+    c.lineTo(-r * 0.2, -r * 0.2);
+    c.lineTo(-r * 0.72, -r * 0.16);
+    c.lineTo(-r * 0.95, -r * 0.48);
+    c.lineTo(-r * 1.05, -r * 0.48);
+    c.lineTo(-r * 0.92, 0);
+    c.lineTo(-r * 1.05, r * 0.48);
+    c.lineTo(-r * 0.95, r * 0.48);
+    c.lineTo(-r * 0.72, r * 0.16);
+    c.lineTo(-r * 0.2, r * 0.2);
+    c.lineTo(-r * 0.45, r * 0.95);
+    c.lineTo(-r * 0.25, r * 0.95);
+    c.lineTo(r * 0.2, r * 0.2);
+    c.closePath();
+    c.fill();
+    c.restore();
+  };
+
+  const drawMiniQR = (qx, qy, size) => {
+    c.save();
+    const n = 15, cs = size / n;
+    c.fillStyle = ink;
+    const drawFinder = (fx, fy) => {
+      c.fillRect(qx + fx * cs, qy + fy * cs, 5 * cs, 5 * cs);
+      c.fillStyle = white; c.fillRect(qx + (fx + 1) * cs, qy + (fy + 1) * cs, 3 * cs, 3 * cs);
+      c.fillStyle = ink; c.fillRect(qx + (fx + 2) * cs, qy + (fy + 2) * cs, cs, cs);
+    };
+    drawFinder(0, 0); drawFinder(n - 5, 0); drawFinder(0, n - 5);
+    for (let r = 0; r < n; r++) {
+      for (let col = 0; col < n; col++) {
+        const inF = (r < 6 && col < 6) || (r < 6 && col >= n - 6) || (r >= n - 6 && col < 6);
+        if (!inF && prand(r * 31 + col * 17 + 7) > 0.46) {
+          c.fillRect(qx + col * cs, qy + r * cs, cs, cs);
+        }
+      }
+    }
+    c.restore();
+  };
+
+  if (!e.design) {
+    c.fillStyle = white;
+    c.fillRect(0, 0, 1200, 1800);
+
+    // Top maroon header banner
+    c.fillStyle = maroon;
+    c.fillRect(0, 0, 1200, 118);
+
+    c.fillStyle = white;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    fitFont(c, airline.toUpperCase(), 54, 480, "'Space Grotesk', sans-serif", 700);
+    c.fillText(airline.toUpperCase(), 414, 62);
+    drawPlaneUp(610, 62, 34, white);
+
+    // Stub header
+    fitFont(c, `${fromC}   ${toC}`, 50, 290, "'Space Grotesk', sans-serif", 700);
+    c.fillText(`${fromC}   ${toC}`, 1024, 62);
+    drawPlaneUp(1018, 62, 19, white);
+
+    // Perforation tear line at x = 852 (y = 0..642)
+    c.save();
+    c.strokeStyle = 'rgba(255,255,255,0.45)'; c.lineWidth = 2; c.setLineDash([7, 7]);
+    c.beginPath(); c.moveTo(852, 0); c.lineTo(852, 118); c.stroke();
+    c.strokeStyle = 'rgba(130,130,130,0.45)';
+    c.beginPath(); c.moveTo(852, 118); c.lineTo(852, 642); c.stroke();
+    c.restore();
+
+    // Big USA -> CN hero row
+    c.fillStyle = ink;
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    c.font = "400 156px 'Space Grotesk', sans-serif";
+    c.fillText(fromC, 54, 374);
+    drawPlaneUp(492, 316, 48, '#A6A6A6');
+    c.textAlign = 'right';
+    c.fillText(toC, 796, 374);
+
+    // Horizontal rule & bottom barcode + flight fields
+    c.fillStyle = '#D4D4D4';
+    c.fillRect(46, 456, 780, 2);
+
+    c.fillStyle = ink;
+    drawBarcodeBars(c, 58, 504, 214, 72, 615);
+
+    const cols = [
+      { x: 308, lbl: 'NAME', v1: '', v2: '' },
+      { x: 436, lbl: 'FLIGHT', v1: flight, v2: '' },
+      { x: 562, lbl: 'GATE', v1: gate, v2: '' },
+      { x: 644, lbl: 'SEAT', v1: seat, v2: '' },
+      { x: 746, lbl: 'DEPARTURE', v1: depDate, v2: depTime, red: true }
+    ];
+    cols.forEach((cl, idx) => {
+      if (idx > 0) {
+        c.fillStyle = '#CFCFCF';
+        c.fillRect(cl.x - 8, 502, 1.5, 116);
+      }
+      c.textAlign = 'left';
+      c.fillStyle = muted;
+      c.font = "400 18px 'Space Grotesk', sans-serif";
+      c.fillText(cl.lbl, cl.x, 522);
+      c.fillStyle = cl.red ? softRed : ink;
+      c.font = "700 21px 'Space Grotesk', sans-serif";
+      if (cl.v1) c.fillText(cl.v1, cl.x, 566);
+      if (cl.v2) c.fillText(cl.v2, cl.x, 594);
+    });
+
+    // Right stub info + QR + vertical barcode
+    const sx = 884;
+    c.textAlign = 'left';
+    c.fillStyle = muted; c.font = "400 18px 'Space Grotesk', sans-serif";
+    c.fillText('NAME', sx, 168);
+    c.fillStyle = '#B8B8B8'; c.fillRect(sx, 206, 178, 2);
+
+    c.fillStyle = muted; c.font = "400 18px 'Space Grotesk', sans-serif";
+    c.fillText('FLIGHT', sx, 250);
+    c.fillStyle = ink; c.font = "700 22px 'Space Grotesk', sans-serif";
+    c.fillText(flight, sx, 286);
+
+    c.fillStyle = muted; c.font = "400 18px 'Space Grotesk', sans-serif";
+    c.fillText('GATE', sx, 344);
+    c.fillText('SEAT', sx + 88, 344);
+    c.fillStyle = ink; c.font = "700 28px 'Space Grotesk', sans-serif";
+    c.fillText(gate, sx, 386);
+    c.fillText(seat, sx + 88, 386);
+
+    c.fillStyle = muted; c.font = "400 18px 'Space Grotesk', sans-serif";
+    c.fillText('DEPARTURE', sx, 444);
+    c.fillStyle = ink; c.font = "400 24px 'Space Grotesk', sans-serif";
+    c.fillText(depTime, sx, 480);
+
+    drawMiniQR(sx, 502, 108);
+
+    c.fillStyle = ink;
+    p4verticalBarcode(c, 1094, 150, 62, 424, 818);
+  }
+
+  // 2x2 photo slots
+  const colsP = [60, 616], rowsP = [664, 1172], pw = 524, ph = 486;
+  for (let i = 0; i < 4; i++) {
+    p4slot(e, i, colsP[i % 2], rowsP[Math.floor(i / 2)], pw, ph, 0, null, 0);
+  }
+
+  if (!e.design) {
+    // Vertical margin "DETIK RUPA ——" left of bottom-left photo
+    c.save();
+    c.translate(32, 1510);
+    c.rotate(-Math.PI / 2);
+    c.fillStyle = ink;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = "700 26px 'Space Grotesk', sans-serif";
+    c.fillText(marginTxt, 0, 0);
+    c.fillRect(102, -1.5, 112, 3);
+    c.restore();
+
+    // Bottom maroon footer
+    c.fillStyle = maroon;
+    c.fillRect(0, 1692, 1200, 108);
+
+    // Vertical white dashed dividers
+    c.save();
+    c.strokeStyle = 'rgba(255,255,255,0.65)'; c.lineWidth = 3; c.setLineDash([7, 7]);
+    c.beginPath();
+    c.moveTo(368, 1712); c.lineTo(368, 1780);
+    c.moveTo(774, 1712); c.lineTo(774, 1780);
+    c.stroke();
+    c.restore();
+
+    // Column 1: Globe icon + DESTINATION / CHINA
+    c.save();
+    c.strokeStyle = white; c.lineWidth = 2.2;
+    const gx = 84, gy = 1746;
+    c.beginPath(); c.arc(gx, gy, 24, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.ellipse(gx, gy, 11, 24, 0, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.moveTo(gx - 24, gy); c.lineTo(gx + 24, gy); c.stroke();
+    c.beginPath(); c.moveTo(gx - 20, gy - 11); c.lineTo(gx + 20, gy - 11); c.stroke();
+    c.beginPath(); c.moveTo(gx - 20, gy + 11); c.lineTo(gx + 20, gy + 11); c.stroke();
+    c.restore();
+
+    c.fillStyle = 'rgba(255,255,255,0.78)'; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    c.font = "400 18px 'Space Grotesk', sans-serif";
+    c.fillText('DESTINATION', 124, 1736);
+    c.fillStyle = white; c.font = "600 24px 'Space Grotesk', sans-serif";
+    c.fillText(destVal, 124, 1768);
+
+    // Column 2: Plane icon + DATE / AUG 16, 2026
+    drawPlaneUp(492, 1746, 30, white);
+    c.fillStyle = 'rgba(255,255,255,0.78)';
+    c.font = "400 18px 'Space Grotesk', sans-serif";
+    c.fillText('DATE', 536, 1736);
+    c.fillStyle = white; c.font = "600 24px 'Space Grotesk', sans-serif";
+    c.fillText(footDate, 536, 1768);
+
+    // Column 3: Camera icon + PHOTOBOOTH / DETIK RUPA
+    c.save();
+    const cx3 = 898, cy3 = 1748;
+    p4strokeR(c, cx3 - 32, cy3 - 20, 64, 42, 7, white, 3.2);
+    c.fillStyle = white;
+    c.fillRect(cx3 - 14, cy3 - 26, 28, 7);
+    c.beginPath(); c.arc(cx3, cy3 + 1, 13, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.arc(cx3 + 20, cy3 - 10, 3, 0, Math.PI * 2); c.fill();
+    c.restore();
+
+    c.fillStyle = 'rgba(255,255,255,0.78)';
+    c.font = "400 18px 'Space Grotesk', sans-serif";
+    c.fillText('PHOTOBOOTH', 954, 1736);
+    c.fillStyle = white; c.font = "600 24px 'Space Grotesk', sans-serif";
+    c.fillText(boothVal, 954, 1768);
+  }
+}
+
 /* =========================================================
    CUSTOM-DESIGN LAYOUTS — Layout A to K
    Matches the reference sheet exactly:
@@ -3027,14 +4719,27 @@ const PHOTO4R_TEMPLATES = [
   { id: 'pictopia',     code: 'X',  name: 'Pictopia',      poses: 3, size: '4x6', doubleStrip: true, draw: tplPictopia,     fullBleed: true },
   { id: 'certificate',  code: 'Y',  name: 'Certificate',   poses: 4, size: '4x6', doubleStrip: true, draw: tplCertificate,  fullBleed: true },
   { id: 'receiptcut',   code: 'Z',  name: 'Receipt Strip', poses: 3, size: '4x6', doubleStrip: true, draw: tplReceiptCut,   fullBleed: true },
-  { id: 'lovestory',    code: 'AA', name: 'Love Story',    poses: 3, size: '4x6', doubleStrip: true, draw: tplLoveStory,    fullBleed: true },
-  { id: 'leopard',      code: 'AB', name: 'Leopard Print', poses: 3, size: '4x6', doubleStrip: true, draw: tplLeopard,      fullBleed: true }
+  { id: 'lovestory',       code: 'AA', name: 'Love Story',       poses: 3, size: '4x6', doubleStrip: true, draw: tplLoveStory,       fullBleed: true },
+  { id: 'leopard',         code: 'AB', name: 'Leopard Print',    poses: 3, size: '4x6', doubleStrip: true, draw: tplLeopard,         fullBleed: true },
+  { id: 'filmnegative',    code: 'AC', name: 'Film Negative',    poses: 4, size: '4x6',                    draw: tplFilmNegative,    fullBleed: true },
+  { id: 'viewfinder',      code: 'AD', name: 'Viewfinder',       poses: 4, size: '4x6',                    draw: tplViewfinder,      fullBleed: true },
+  { id: 'dodonot',         code: 'AE', name: 'Do / Do Not',      poses: 9, size: '4x6',                    draw: tplDoDoNot,         fullBleed: true },
+  { id: 'dailyreport',     code: 'AF', name: 'Daily Report',     poses: 6, size: '4x6',                    draw: tplDailyReport,     fullBleed: true },
+  { id: 'breakingedition', code: 'AG', name: 'Breaking Edition', poses: 4, size: '4x6',                    draw: tplBreakingEdition, fullBleed: true },
+  { id: 'martreceipt',     code: 'AH', name: 'Mart Receipt',     poses: 3, size: '4x6', doubleStrip: true, draw: tplMartReceipt,     fullBleed: true },
+  { id: 'instacollage',    code: 'AI', name: 'Insta Collage',    poses: 4, size: '4x6',                    draw: tplInstaCollage,    fullBleed: true },
+  { id: 'caramelcinema',   code: 'AJ', name: 'Caramel Cinema',   poses: 4, size: '4x6',                    draw: tplCaramelCinema,   fullBleed: true },
+  { id: 'glassplayer',     code: 'AK', name: 'Glass Player',     poses: 3, size: '4x6', doubleStrip: true, draw: tplGlassPlayer,     fullBleed: true },
+  { id: 'calendar2027',    code: 'AL', name: 'Calendar 2027',    poses: 3, size: '4x6',                    draw: tplCalendar2027,    fullBleed: true },
+  { id: 'lyfereceipt',     code: 'AM', name: 'Lyfe Receipt',     poses: 5, size: '4x6',                    draw: tplLyfeReceipt,     fullBleed: true },
+  { id: 'flightpass',      code: 'AN', name: 'Flight Pass',      poses: 4, size: '4x6',                    draw: tplFlightPass,      fullBleed: true }
 ];
 
 const LEGACY_4R_IDS = {
   auto: 'd', strip: 'a', collage: 'c', grid: 'c', single: 'd',
   u: 'a', m: 'a', n: 'a', o: 'a', p: 'a', q: 'a', r: 'a', s: 'a', t: 'a', l: 'a',
-  c1: 'a', c2: 'b', c3: 'c', c4: 'd', c5: 'f', c6: 'e', c7: 'k'
+  c1: 'a', c2: 'b', c3: 'c', c4: 'd', c5: 'f', c6: 'e', c7: 'k',
+  calendar2026: 'calendar2027'
 };
 
 
