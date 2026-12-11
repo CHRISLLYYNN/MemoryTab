@@ -1845,10 +1845,8 @@ function buildLayoutTiles() {
   updateLayoutConfirmBar();
 }
 
-// Show 6 styles (2x3) on tall portrait iPads/tablets so the gallery fills the screen,
-// and 4 styles (2x2) on landscape tablets and smaller viewports.
+// Always show 4 styles per page (2x2 on tablets/desktop) so each tile stays large and legible.
 function layoutsPerView() {
-  if (window.innerWidth >= 681 && window.innerHeight >= 940) return 6;
   return 4;
 }
 

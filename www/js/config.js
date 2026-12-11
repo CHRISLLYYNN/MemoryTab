@@ -310,7 +310,23 @@ const DEFAULT_4R_WORDS = {
   fpMargin: "DETIK RUPA",
   fpDestVal: "CHINA",
   fpFootDate: "AUG 16, 2026",
-  fpBoothVal: "DETIK RUPA"
+  fpBoothVal: "DETIK RUPA",
+
+  // 4R AO: Memory Gram (4 poses)
+  mgName: "Memory Tab",
+  mgHandle: "memory.tab",
+  mgPill: "Book your booth",
+  mgPosts: "128",
+  mgFollowers: "4,820",
+  mgFollowing: "212",
+  mgBio1: "Receipt & colour photobooth",
+  mgBio2: "Four frames, one moment.",
+  mgLikes: "1,204 likes",
+  mgCaption: "Four frames, one moment. Colour strips printed while you wait.",
+  mgTags: "#memorytab #photobooth #colourstrip",
+  mgTime: "2 HOURS AGO",
+  mgFootLeft: "RECEIPT & COLOUR PHOTOBOOTH",
+  mgFootRight: "SESSION 0424"
 };
 
 const TEMPLATE_WORD_GROUPS = [
@@ -670,6 +686,25 @@ const TEMPLATE_WORD_GROUPS = [
     ]
   },
   {
+    title: "AO · Memory Gram (4R 4×6)",
+    fields: [
+      { key: "mgName", label: "Display name", max: 28 },
+      { key: "mgHandle", label: "Username handle", max: 28 },
+      { key: "mgPill", label: "CTA button label", max: 24 },
+      { key: "mgPosts", label: "Posts count", max: 12 },
+      { key: "mgFollowers", label: "Followers count", max: 14 },
+      { key: "mgFollowing", label: "Following count", max: 12 },
+      { key: "mgBio1", label: "Bio line 1", max: 44 },
+      { key: "mgBio2", label: "Bio line 2", max: 44 },
+      { key: "mgLikes", label: "Likes count line", max: 28 },
+      { key: "mgCaption", label: "Post caption", type: "textarea", rows: 2, max: 140 },
+      { key: "mgTags", label: "Hashtags line", max: 64 },
+      { key: "mgTime", label: "Timestamp", max: 24 },
+      { key: "mgFootLeft", label: "Footer left label", max: 36 },
+      { key: "mgFootRight", label: "Footer right label", max: 24 }
+    ]
+  },
+  {
     title: "Newspaper — Photoplace News (Receipt)",
     fields: [
       { key: "rNewsMasthead", label: "Top banner title", max: 32 },
@@ -866,7 +901,7 @@ let config = {
     filmnegative: true, viewfinder: true, dodonot: true,
     dailyreport: true, breakingedition: true, martreceipt: true,
     instacollage: true, caramelcinema: true, glassplayer: true,
-    calendar2027: true, lyfereceipt: true, flightpass: true
+    calendar2027: true, lyfereceipt: true, flightpass: true, memorygram: true
   }
 };
 

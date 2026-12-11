@@ -4398,6 +4398,256 @@ function tplFlightPass(e) {
   }
 }
 
+/* ---------- AO: memory gram (4 photos, 4x6) ---------- */
+function tplMemoryGram(e) {
+  const c = e.ctx;
+  const cream = '#F7F5EF', avatarBg = '#EFECE2', ink = '#191714', bodyInk = '#3D3831';
+  const muted = '#787166', divider = '#D2CCC0', pillBg = '#181614', white = '#FFFFFF';
+
+  const name = tplTextWord(e, 'mgName', 'Memory Tab', 'title');
+  const handle = word4r('mgHandle', 'memory.tab');
+  const pill = word4r('mgPill', 'Book your booth');
+  const posts = word4r('mgPosts', '128');
+  const followers = word4r('mgFollowers', '4,820');
+  const following = word4r('mgFollowing', '212');
+  const bio1 = word4r('mgBio1', 'Receipt & colour photobooth');
+  const bio2 = word4r('mgBio2', 'Four frames, one moment.');
+  const likes = word4r('mgLikes', '1,204 likes');
+  const caption = tplTextWord(e, 'mgCaption', 'Four frames, one moment. Colour strips printed while you wait.', 'note');
+  const tags = word4r('mgTags', '#memorytab #photobooth #colourstrip');
+  const timeTxt = tplTextWord(e, 'mgTime', '2 HOURS AGO', 'sub');
+  const footLeft = word4r('mgFootLeft', 'RECEIPT & COLOUR PHOTOBOOTH');
+  const footRight = word4r('mgFootRight', 'SESSION 0424');
+
+  const drawLsText = (txt, x, y, tracking, align) => {
+    c.save();
+    if ('letterSpacing' in c) {
+      c.letterSpacing = tracking + 'px';
+      c.textAlign = align || 'left';
+      c.fillText(txt, x, y);
+      c.letterSpacing = '0px';
+      c.restore();
+      return;
+    }
+    const chars = Array.from(String(txt || ''));
+    const widths = chars.map(ch => c.measureText(ch).width);
+    const total = widths.reduce((a, b) => a + b, 0) + Math.max(0, chars.length - 1) * tracking;
+    let cx = x;
+    if (align === 'right') cx = x - total;
+    else if (align === 'center') cx = x - total / 2;
+    c.textAlign = 'left';
+    chars.forEach((ch, idx) => {
+      c.fillText(ch, cx, y);
+      cx += widths[idx] + tracking;
+    });
+    c.restore();
+  };
+
+  if (!e.design) {
+    c.fillStyle = cream;
+    c.fillRect(0, 0, 1200, 1800);
+
+    // Circular profile avatar with Memory Tab vertical strip booth emblem
+    const cx = 163.5, cy = 214.5, r = 83.5;
+    c.save();
+    c.fillStyle = avatarBg;
+    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+    c.save();
+    c.beginPath(); c.arc(cx, cy, r - 1.5, 0, Math.PI * 2); c.clip();
+
+    // Inner photobooth strip cabinet emblem
+    const bx = cx - 28, by = cy - 72, bw = 56, bh = 144;
+    c.fillStyle = '#F6F4EE';
+    c.fillRect(bx, by, bw, bh);
+    c.strokeStyle = '#332E29';
+    c.lineWidth = 2.2;
+    c.strokeRect(bx, by, bw, bh);
+    // Top decorative cornice curve
+    c.fillStyle = '#E6E1D5';
+    c.beginPath();
+    c.moveTo(bx - 6, by + 10);
+    c.lineTo(bx + bw + 6, by + 10);
+    c.lineTo(bx + bw + 3, by + 20);
+    c.lineTo(bx - 3, by + 20);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    // Side pillars & 3 vertical strip windows
+    c.fillStyle = '#F3F0E7';
+    for (let f = 0; f < 3; f++) {
+      const fy = by + 26 + f * 33;
+      c.fillRect(bx + 9, fy, bw - 18, 25);
+      c.strokeStyle = '#524B43';
+      c.lineWidth = 1.6;
+      c.strokeRect(bx + 9, fy, bw - 18, 25);
+    }
+    // Bottom scalloped / arch apron
+    c.strokeStyle = '#4B443D';
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.moveTo(bx + 10, by + 132);
+    c.quadraticCurveTo(cx, by + 123, bx + bw - 10, by + 132);
+    c.stroke();
+    c.restore();
+
+    c.strokeStyle = '#2A2520';
+    c.lineWidth = 2.5;
+    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke();
+    c.restore();
+
+    // Profile Header (right of avatar at x = 292)
+    const hx = 292;
+    c.fillStyle = ink;
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    fitFont(c, name, 54, 820, "'Playfair Display', serif", 600);
+    c.fillText(name, hx, 128);
+
+    // Handle + dark pill CTA button
+    c.font = "600 25px 'Space Grotesk', sans-serif";
+    c.fillStyle = '#24201C';
+    c.fillText(handle, hx, 176);
+    const handleW = c.measureText(handle).width;
+    const pillX = Math.max(460, Math.round(hx + handleW + 28));
+    const pillY = 146, pillW = 224, pillH = 44;
+    p4fillR(c, pillX, pillY, pillW, pillH, 22, pillBg);
+    c.fillStyle = white;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    fitFont(c, pill, 19, pillW - 32, "'Montserrat', sans-serif", 600);
+    c.fillText(pill, pillX + pillW / 2, pillY + pillH / 2 + 1);
+
+    // Stats block: posts / followers / following
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    const statCols = [
+      { x: hx, num: posts, lbl: 'posts' },
+      { x: hx + 92, num: followers, lbl: 'followers' },
+      { x: hx + 212, num: following, lbl: 'following' }
+    ];
+    statCols.forEach(st => {
+      c.fillStyle = ink;
+      c.font = "700 27px 'Space Grotesk', sans-serif";
+      c.fillText(st.num, st.x, 236);
+      c.fillStyle = muted;
+      c.font = "400 17px 'Montserrat', sans-serif";
+      c.fillText(st.lbl, st.x, 261);
+    });
+
+    // Two-line bio
+    c.fillStyle = bodyInk;
+    c.font = "400 21.5px 'Montserrat', sans-serif";
+    c.fillText(bio1, hx, 303);
+    c.fillText(bio2, hx, 334);
+  }
+
+  // 2x2 Square Photo Grid (80px margins, 508x508 slots, 24px gap)
+  const cols = [80, 612], rows = [370, 902];
+  for (let i = 0; i < 4; i++) {
+    p4slot(e, i, cols[i % 2], rows[Math.floor(i / 2)], 508, 508, 0, null, 0);
+  }
+
+  if (!e.design) {
+    // Action Icons Row (y = 1470)
+    const iy = 1470;
+    c.save();
+    c.strokeStyle = '#141414';
+    c.lineWidth = 3;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+
+    // Heart icon (center ~99)
+    const hx0 = 99;
+    c.beginPath();
+    c.moveTo(hx0, iy + 15);
+    c.bezierCurveTo(hx0 - 21, iy + 2, hx0 - 23, iy - 17, hx0 - 9, iy - 17);
+    c.bezierCurveTo(hx0 - 3, iy - 17, hx0, iy - 11, hx0, iy - 10);
+    c.bezierCurveTo(hx0, iy - 11, hx0 + 3, iy - 17, hx0 + 9, iy - 17);
+    c.bezierCurveTo(hx0 + 23, iy - 17, hx0 + 21, iy + 2, hx0, iy + 15);
+    c.closePath();
+    c.stroke();
+
+    // Comment speech bubble icon (center ~170)
+    const cx0 = 170;
+    c.beginPath();
+    c.arc(cx0, iy - 1, 16, Math.PI * 0.72, Math.PI * 2.52, false);
+    c.lineTo(cx0 - 15, iy + 15);
+    c.closePath();
+    c.stroke();
+
+    // Paper plane share icon (left edge ~224)
+    const px0 = 224;
+    c.beginPath();
+    c.moveTo(px0, iy - 7);
+    c.lineTo(px0 + 33, iy - 15);
+    c.lineTo(px0 + 16, iy + 16);
+    c.lineTo(px0 + 11, iy + 2);
+    c.closePath();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(px0 + 11, iy + 2);
+    c.lineTo(px0 + 33, iy - 15);
+    c.stroke();
+
+    // Bookmark ribbon icon (right-aligned to grid x = 1120)
+    const bx0 = 1106;
+    c.beginPath();
+    c.moveTo(bx0 - 13, iy - 17);
+    c.lineTo(bx0 + 13, iy - 17);
+    c.lineTo(bx0 + 13, iy + 16);
+    c.lineTo(bx0, iy + 6);
+    c.lineTo(bx0 - 13, iy + 16);
+    c.closePath();
+    c.stroke();
+    c.restore();
+
+    // Likes
+    c.fillStyle = ink;
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    c.font = "700 22px 'Space Grotesk', sans-serif";
+    c.fillText(likes, 80, 1542);
+
+    // Inline bold handle + wrapped caption
+    c.font = "700 22px 'Space Grotesk', sans-serif";
+    const capHandle = handle + '  ';
+    c.fillText(capHandle, 80, 1585);
+    const capStart = 80 + c.measureText(capHandle).width;
+
+    c.fillStyle = bodyInk;
+    c.font = "400 21.5px 'Montserrat', sans-serif";
+    const capWords = String(caption || '').trim().split(/\s+/);
+    let line1 = '', line2 = '';
+    const line1Max = Math.max(200, 1120 - capStart);
+    capWords.forEach(w => {
+      const test = line1 ? line1 + ' ' + w : w;
+      if (!line2 && c.measureText(test).width <= line1Max) line1 = test;
+      else line2 = line2 ? line2 + ' ' + w : w;
+    });
+    c.fillText(line1, capStart, 1585);
+    let nextY = 1621;
+    if (line2) {
+      c.fillText(line2, 80, nextY, 1040);
+      nextY += 32;
+    }
+
+    // Hashtags
+    c.fillStyle = '#4A443C';
+    c.font = "400 21.5px 'Montserrat', sans-serif";
+    c.fillText(tags, 80, nextY, 1040);
+
+    // Timestamp
+    c.fillStyle = '#92897C';
+    c.font = "600 15px 'Space Grotesk', sans-serif";
+    drawLsText(String(timeTxt || '').toUpperCase(), 80, Math.min(1660, nextY + 36), 2.2, 'left');
+
+    // Bottom rule + footer credit bar
+    c.fillStyle = divider;
+    c.fillRect(80, 1683, 1040, 1.6);
+
+    c.fillStyle = '#24201B';
+    c.font = "700 16px 'Space Grotesk', sans-serif";
+    drawLsText(String(footLeft || '').toUpperCase(), 80, 1718, 2.4, 'left');
+    drawLsText(String(footRight || '').toUpperCase(), 1120, 1718, 2.4, 'right');
+  }
+}
+
 /* =========================================================
    CUSTOM-DESIGN LAYOUTS — Layout A to K
    Matches the reference sheet exactly:
@@ -4732,7 +4982,8 @@ const PHOTO4R_TEMPLATES = [
   { id: 'glassplayer',     code: 'AK', name: 'Glass Player',     poses: 3, size: '4x6', doubleStrip: true, draw: tplGlassPlayer,     fullBleed: true },
   { id: 'calendar2027',    code: 'AL', name: 'Calendar 2027',    poses: 3, size: '4x6',                    draw: tplCalendar2027,    fullBleed: true },
   { id: 'lyfereceipt',     code: 'AM', name: 'Lyfe Receipt',     poses: 5, size: '4x6',                    draw: tplLyfeReceipt,     fullBleed: true },
-  { id: 'flightpass',      code: 'AN', name: 'Flight Pass',      poses: 4, size: '4x6',                    draw: tplFlightPass,      fullBleed: true }
+  { id: 'flightpass',      code: 'AN', name: 'Flight Pass',      poses: 4, size: '4x6',                    draw: tplFlightPass,      fullBleed: true },
+  { id: 'memorygram',      code: 'AO', name: 'Memory Gram',      poses: 4, size: '4x6',                    draw: tplMemoryGram,      fullBleed: true }
 ];
 
 const LEGACY_4R_IDS = {
