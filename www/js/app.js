@@ -1499,9 +1499,11 @@ function clearAllLayoutDesigns() {
    ========================================================= */
 
 function getAdminPrintSettings() {
+  const b = parseInt(document.getElementById('cfg-print-brightness').value, 10);
+  const c = parseInt(document.getElementById('cfg-print-contrast').value, 10);
   return {
-    brightness: parseInt(document.getElementById('cfg-print-brightness').value) || 0,
-    contrast: parseInt(document.getElementById('cfg-print-contrast').value) || 130,
+    brightness: Number.isFinite(b) ? b : 14,
+    contrast: Number.isFinite(c) ? c : 115,
     method: document.getElementById('cfg-print-dither').value,
     sharpen: document.getElementById('cfg-print-sharpen').checked
   };
@@ -1523,9 +1525,9 @@ function toggleDitherZoom() {
 }
 
 function resetPrintDefaults() {
-  document.getElementById('cfg-print-brightness').value = 0;
-  document.getElementById('cfg-print-contrast').value = 130;
-  document.getElementById('cfg-print-dither').value = 'floyd';
+  document.getElementById('cfg-print-brightness').value = 14;
+  document.getElementById('cfg-print-contrast').value = 115;
+  document.getElementById('cfg-print-dither').value = 'atkinson';
   document.getElementById('cfg-print-sharpen').checked = false;
   updateDitherPreview();
 }

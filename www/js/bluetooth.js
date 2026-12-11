@@ -310,11 +310,11 @@ async function saveAllSettings() {
   }
 }
 
-// Quick presets for the print quality sliders. Sets the controls, then refreshes the preview.
+// Quick presets for the print quality sliders. Sets the controls, saves to config, and refreshes the preview.
 const PRINT_PRESETS = {
-  photo: { brightness: 5,   contrast: 130, dither: 'atkinson',  sharpen: false },
-  text:  { brightness: 0,   contrast: 150, dither: 'threshold', sharpen: true },
-  dark:  { brightness: -15, contrast: 110, dither: 'atkinson',  sharpen: false }
+  photo: { brightness: 14, contrast: 115, dither: 'atkinson',  sharpen: false },
+  text:  { brightness: 0,  contrast: 150, dither: 'threshold', sharpen: true },
+  dark:  { brightness: 26, contrast: 105, dither: 'atkinson',  sharpen: false }
 };
 
 function applyPrintPreset(name) {
@@ -328,10 +328,17 @@ function applyPrintPreset(name) {
   if (sharpen) sharpen.checked = p.sharpen;
   const lblB = document.getElementById('lbl-print-brightness');
   const lblC = document.getElementById('lbl-print-contrast');
-  if (lblB) lblB.innerText = p.brightness;
+  if (lblB) lblB.innerText = (p.brightness > 0 ? '+' : '') + p.brightness;
   if (lblC) lblC.innerText = p.contrast;
+  if (typeof config !== 'undefined') {
+    config.printBrightness = p.brightness;
+    config.printContrast = p.contrast;
+    config.printDither = p.dither;
+    config.printSharpen = p.sharpen;
+    if (typeof saveConfig === 'function') saveConfig();
+  }
   if (typeof updateDitherPreview === 'function') updateDitherPreview();
-  notify('Preset applied. Tap Print test to check it.');
+  notify('Preset applied and saved. Tap Test Print to check it.');
 }
 
 function currentPrintSettings() {

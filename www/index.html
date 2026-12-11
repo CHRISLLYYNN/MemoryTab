@@ -597,6 +597,7 @@
           <button class="btn-bt" style="width: 100%; padding: 12px; margin-top: 8px;" onclick="connectBluetoothPrinter()">🔌 Connect default printer</button>
           <button class="btn-danger" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="disconnectBluetoothPrinter()">❌ Disconnect Printer</button>
           <button class="btn-secondary" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="testPrint()">⚡ Send Thermal Test Print</button>
+          <button class="btn-secondary" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="switchAdminTab('print')">🎚️ Adjust Thermal Darkness &amp; Quality</button>
         </div>
       </div>
 
@@ -703,14 +704,14 @@
           <span class="hint">Tap a preset, then tap Print test to check it. You can fine-tune the sliders after.</span>
         </div>
         <div class="form-group">
-          <label>Brightness: <b id="lbl-print-brightness">0</b></label>
-          <span class="hint">Higher is lighter, lower is darker. Use a negative value if prints are too dark.</span>
-          <input type="range" id="cfg-print-brightness" min="-60" max="60" value="0" oninput="updateDitherPreview()" />
+          <label>Brightness: <b id="lbl-print-brightness">+14</b></label>
+          <span class="hint">Higher (+) is lighter, lower (-) is darker. Increase to a positive value (+15 to +35) if prints are too dark.</span>
+          <input type="range" id="cfg-print-brightness" min="-60" max="60" value="14" oninput="updateDitherPreview()" />
         </div>
         <div class="form-group">
-          <label>Contrast: <b id="lbl-print-contrast">130</b>%</label>
-          <span class="hint">Higher makes blacks and whites stronger. Lower gives softer, greyer prints.</span>
-          <input type="range" id="cfg-print-contrast" min="60" max="220" value="130" oninput="updateDitherPreview()" />
+          <label>Contrast: <b id="lbl-print-contrast">115</b>%</label>
+          <span class="hint">Higher makes blacks and whites stronger. Lower gives softer, lighter prints with better face detail.</span>
+          <input type="range" id="cfg-print-contrast" min="60" max="220" value="115" oninput="updateDitherPreview()" />
         </div>
         <div class="form-group">
           <label>Print Style</label>

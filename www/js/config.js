@@ -472,9 +472,9 @@ let config = {
   paperHeight: 1100,   // every print is exactly this tall (same size for all layouts)
 
   // print quality (thermal printer)
-  printBrightness: 0,        // -60 .. +60
-  printContrast: 130,        // percent, 100 = unchanged
-  printDither: "floyd",      // floyd | atkinson | ordered | threshold
+  printBrightness: 14,       // -60 .. +60 (positive lifts shadows on thermal paper)
+  printContrast: 115,        // percent, 100 = unchanged
+  printDither: "atkinson",   // floyd | atkinson | ordered | threshold
   printSharpen: false,
   galleryUrl: "",            // buyer's upload/gallery link (Apps Script Web app URL or own endpoint)
   digitalCopyEnabled: false, // QR digital copies only work once a link is configured
