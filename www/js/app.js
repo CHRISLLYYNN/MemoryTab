@@ -4256,18 +4256,19 @@ function getCanonSafeMarginPct() {
 }
 
 // Fits a 4R / 2x6x2 print canvas cleanly inside Canon SELPHY's cuttable 4x6 area:
-// - Tear-off tab ends (top & bottom in portrait, left & right in landscape) stay pure #ffffff
-//   just inside the perforation lines so zero dye bleeds onto the cut-off tabs.
-// - Clean 4-inch edges (left & right in portrait, top & bottom in landscape) bleed edge-to-edge
-//   when pct <= 5 so the print fills the full width of the photopaper without shrinking faces.
+// - Tear-off tab ends stay pure #ffffff just inside the perforation lines so zero dye bleeds onto cut-off tabs.
+// - Compensates for Canon SELPHY's ~1.1% top-to-bottom feed offset (removing the thin white sliver at top
+//   while keeping the bottom flush to the perforation).
+// - Clean 4-inch edges bleed edge-to-edge when pct <= 5 so the print fills full paper width without distortion.
 function makeCanonSafePrintCanvas(sourceCanvas) {
   if (!sourceCanvas) return sourceCanvas;
   const pct = getCanonSafeMarginPct();
   if (pct <= 0) return sourceCanvas;
   const w = sourceCanvas.width || 1200;
   const h = sourceCanvas.height || 1800;
-  const insetRatio = pct / 100;
-  const scale = Math.max(0.5, 1 - insetRatio * 2);
+  const botPct = pct;
+  const topPct = (pct <= 5) ? Math.max(0, pct - 1.1) : pct;
+  const scale = Math.max(0.5, 1 - (topPct + botPct) / 100);
   const out = document.createElement('canvas');
   out.width = w;
   out.height = h;
@@ -4279,8 +4280,8 @@ function makeCanonSafePrintCanvas(sourceCanvas) {
   ctx.imageSmoothingQuality = 'high';
   const dw = w * scale;
   const dh = h * scale;
-  const dx = (w - dw) * 0.5;
-  const dy = (h - dh) * 0.5;
+  const dx = (h >= w) ? (w - dw) * 0.5 : w * (topPct / 100);
+  const dy = (h >= w) ? h * (topPct / 100) : (h - dh) * 0.5;
 
   // For calibrated full-width presets (pct <= 5), fill the 4-inch clean edges edge-to-edge
   // while preserving strict 1:1 aspect ratio and pure white tear-off tab guards.
@@ -4522,25 +4523,75 @@ async function printStripInner() {
         updatePrintVisualProgress(100, i + 1, qty, qty > 1 && i + 1 < qty ? `Copy ${i + 1} done! Next copy...` : 'Print complete!');
         await sleep(600);
       } else {
+        const isNativeAirPrint = !!(photoMode && window.booth && typeof window.booth.print === 'function');
         const subtext = photoMode
-          ? 'Sending your 4R photo to the printer - please wait...'
+          ? 'Sending your 4 × 6 photo to Canon SELPHY - please wait...'
           : 'Sending your receipt to the printer - please wait...';
-        showPrintVisualModal(canvasBooth, i + 1, qty, { subtext, doneText: 'Print sent! Grab your print when it comes out.' });
-        updatePrintVisualProgress(8, i + 1, qty, `Preparing ${label}...`, { subtext });
+        showPrintVisualModal(canvasBooth, i + 1, qty, {
+          subtext,
+          doneText: photoMode
+            ? 'Print complete! Grab your 4 × 6 photo from the Canon SELPHY.'
+            : 'Print sent! Grab your print when it comes out.'
+        });
+        updatePrintVisualProgress(4, i + 1, qty, `Preparing ${label}...`, { subtext });
         const printPromise = browserPrint(canvasBooth, photoMode);
-        // animate progress while the system/native print dialog is open
-        let fake = 8;
+
+        // Phase 1: AirPrint spooling / first-time printer picker (0 -> 14%).
+        let fake = 4;
+        const spoolCap = isNativeAirPrint ? 14 : 92;
+        const spoolStepMs = isNativeAirPrint ? 250 : 350;
         const ticker = setInterval(() => {
-          fake = Math.min(92, fake + (fake < 40 ? 10 : fake < 70 ? 6 : 2));
-          updatePrintVisualProgress(fake, i + 1, qty, `Printing ${label}...`, { subtext });
-        }, 350);
+          if (isNativeAirPrint) {
+            fake = Math.min(spoolCap, fake + 1.5);
+          } else {
+            fake = Math.min(spoolCap, fake + (fake < 40 ? 10 : fake < 70 ? 6 : 2));
+          }
+          updatePrintVisualProgress(fake, i + 1, qty, `Sending ${label} (${Math.round(fake)}%)...`, { subtext });
+        }, spoolStepMs);
         try {
           await printPromise;
-        } finally {
+        } catch (err) {
           clearInterval(ticker);
+          failure = { reason: 'airprint', error: err };
+          break;
         }
-        updatePrintVisualProgress(100, i + 1, qty, qty > 1 && i + 1 < qty ? `Copy ${i + 1} done! Next copy...` : 'Print sent!', { subtext: 'Print sent! Grab your print when it comes out.' });
-        await sleep(500);
+        clearInterval(ticker);
+
+        if (isNativeAirPrint) {
+          // Phase 2: Canon SELPHY CP1500 physically prints in 4 dye passes (~42s) after AirPrint spools.
+          // Keep the visual chute animation gliding continuously until the print finishes.
+          const CANON_PRINT_MS = 42000;
+          const startAt = Date.now();
+          while (true) {
+            const elapsed = Date.now() - startAt;
+            const t = Math.min(1, elapsed / CANON_PRINT_MS);
+            const pct = 14 + t * 85;
+            const secsLeft = Math.max(1, Math.ceil((CANON_PRINT_MS - elapsed) / 1000));
+            let stageMsg = `Printing ${label} - ${Math.round(pct)}%`;
+            if (pct < 36) stageMsg = `Printing yellow layer (${label}) - ${Math.round(pct)}%`;
+            else if (pct < 58) stageMsg = `Printing magenta layer (${label}) - ${Math.round(pct)}%`;
+            else if (pct < 80) stageMsg = `Printing cyan layer (${label}) - ${Math.round(pct)}%`;
+            else if (pct < 96) stageMsg = `Applying protective gloss (${label}) - ${Math.round(pct)}%`;
+            else stageMsg = `Finishing ${label} - ${Math.round(pct)}%`;
+
+            const liveSub = `Canon SELPHY is printing (~${secsLeft}s remaining) - please wait...`;
+            statusEl.innerText = stageMsg;
+            updatePrintVisualProgress(pct, i + 1, qty, stageMsg, { subtext: liveSub });
+            if (t >= 1) break;
+            await sleep(250);
+          }
+          updatePrintVisualProgress(
+            100,
+            i + 1,
+            qty,
+            qty > 1 && i + 1 < qty ? `Copy ${i + 1} complete! Starting next copy...` : 'Print complete! 100%',
+            { subtext: 'Grab your 4 × 6 photo from the Canon SELPHY.' }
+          );
+          await sleep(1200);
+        } else {
+          updatePrintVisualProgress(100, i + 1, qty, qty > 1 && i + 1 < qty ? `Copy ${i + 1} done! Next copy...` : 'Print sent!', { subtext: 'Print sent! Grab your print when it comes out.' });
+          await sleep(500);
+        }
       }
 
       printed++;
@@ -4560,9 +4611,12 @@ async function printStripInner() {
     statBump('printFailures');
     statusEl.innerText = '';
     const partial = printed > 0 ? `Only ${printed} of ${qty} ${printed === 1 ? 'copy' : 'copies'} printed. ` : '';
-    setPrintNotice(failure.reason === 'disconnected'
-      ? `${partial}The printer isn't responding right now. Please ask the host for a hand - it may need to be switched on or moved closer. Your digital copy is ready below.`
-      : `${partial}The printer didn't accept the print. Please ask the host to check the paper roll and cover. Your digital copy is ready below.`);
+    const isCancel = !!(failure.error && /cancel/i.test(failure.error.message || ''));
+    setPrintNotice(isCancel
+      ? `${partial}Printing was cancelled. Tap Print again whenever you are ready, or grab your digital copy below.`
+      : (failure.reason === 'disconnected'
+        ? `${partial}The printer isn't responding right now. Please ask the host for a hand - it may need to be switched on or moved closer. Your digital copy is ready below.`
+        : `${partial}The printer didn't accept the print. Please ask the host to check the paper roll and cover. Your digital copy is ready below.`));
     setPrintButtonsBusy(false);
     printBtn.innerText = '🔄 Try printing again';
     updatePrintLimitUI();
