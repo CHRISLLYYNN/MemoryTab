@@ -269,10 +269,11 @@ function loadConfig() {
     if (saved.digitalCopyEnabled === undefined) config.digitalCopyEnabled = !!config.galleryUrl;
     // existing booths are already configured: never show the first-run wizard to them
     if (saved.setupComplete === undefined) config.setupComplete = true;
-    // default 6% tear-off tab guard on older saves that predate canonSafeMarginPct
-    if (saved.canonSafeMarginPct === undefined || !Number.isFinite(Number(config.canonSafeMarginPct))) {
-      config.canonSafeMarginPct = 6;
+    // upgrade older saves (or the previous 6% default) to calibrated 3.7% full-width Canon SELPHY fit
+    if (saved.canonSafeMarginPct === undefined || !Number.isFinite(Number(config.canonSafeMarginPct)) || (!saved.canonSafeFitV2 && Number(config.canonSafeMarginPct) === 6)) {
+      config.canonSafeMarginPct = 3.7;
     }
+    config.canonSafeFitV2 = true;
   } catch (e) {
     console.warn('Ignoring unreadable saved settings:', e);
   }
@@ -834,7 +835,8 @@ function syncAdminFields() {
   document.getElementById('cfg-4r-use-theme').checked = config.photo4rUseTheme !== false;
   document.getElementById('cfg-4r-accent').value = config.photo4rAccent || '#0d0c0b';
   document.getElementById('cfg-4r-paper').value = config.photo4rPaper || '#fffdf6';
-  set('cfg-canon-safe-margin', String(Number.isFinite(Number(config.canonSafeMarginPct)) ? Number(config.canonSafeMarginPct) : 6));
+  const safeMarginVal = Number.isFinite(Number(config.canonSafeMarginPct)) ? Number(config.canonSafeMarginPct) : 3.7;
+  set('cfg-canon-safe-margin', String(safeMarginVal));
   toggle4RSettings();
 
   document.getElementById('cfg-brand-enabled').checked = !!config.brandEnabled;
@@ -1025,7 +1027,8 @@ async function saveAdminSettings() {
   const safeSel = document.getElementById('cfg-canon-safe-margin');
   if (safeSel) {
     const parsedPct = parseFloat(safeSel.value);
-    config.canonSafeMarginPct = Number.isFinite(parsedPct) ? Math.max(0, Math.min(12, parsedPct)) : 6;
+    config.canonSafeMarginPct = Number.isFinite(parsedPct) ? Math.max(0, Math.min(12, parsedPct)) : 3.7;
+    config.canonSafeFitV2 = true;
   }
 
   config.brandEnabled = document.getElementById('cfg-brand-enabled').checked;
@@ -4243,18 +4246,20 @@ function setPrintPageSize(photoMode) {
 }
 
 // Returns the configured pure-white border (%) that keeps Canon SELPHY dye inside
-// the top & bottom tear-off perforations on 4x6 postcard paper.
+// the tear-off perforations on 4x6 postcard paper.
 function getCanonSafeMarginPct() {
   const raw = (typeof config !== 'undefined' && config.canonSafeMarginPct !== undefined)
     ? Number(config.canonSafeMarginPct)
-    : 6;
-  if (!Number.isFinite(raw)) return 6;
+    : 3.7;
+  if (!Number.isFinite(raw)) return 3.7;
   return Math.max(0, Math.min(12, raw));
 }
 
-// Wraps a 4R/2x6 print canvas inside a clean #ffffff frame of the same dimensions
-// and exact 1:1 aspect ratio so neither 2x6 strip is clipped, stretched, or bled
-// onto Canon SELPHY tear-off tabs. Never mutates sourceCanvas.
+// Fits a 4R / 2x6x2 print canvas cleanly inside Canon SELPHY's cuttable 4x6 area:
+// - Tear-off tab ends (top & bottom in portrait, left & right in landscape) stay pure #ffffff
+//   just inside the perforation lines so zero dye bleeds onto the cut-off tabs.
+// - Clean 4-inch edges (left & right in portrait, top & bottom in landscape) bleed edge-to-edge
+//   when pct <= 5 so the print fills the full width of the photopaper without shrinking faces.
 function makeCanonSafePrintCanvas(sourceCanvas) {
   if (!sourceCanvas) return sourceCanvas;
   const pct = getCanonSafeMarginPct();
@@ -4276,6 +4281,22 @@ function makeCanonSafePrintCanvas(sourceCanvas) {
   const dh = h * scale;
   const dx = (w - dw) * 0.5;
   const dy = (h - dh) * 0.5;
+
+  // For calibrated full-width presets (pct <= 5), fill the 4-inch clean edges edge-to-edge
+  // while preserving strict 1:1 aspect ratio and pure white tear-off tab guards.
+  if (pct <= 5) {
+    const slice = Math.max(2, Math.min(4, Math.floor(Math.min(w, h) * 0.005)));
+    if (h >= w) {
+      // Portrait 4x6 / 2x6x2: tear-off tabs are top & bottom; left & right bleed full width.
+      ctx.drawImage(sourceCanvas, 0, 0, slice, h, 0, dy, dx + 2, dh);
+      ctx.drawImage(sourceCanvas, w - slice, 0, slice, h, dx + dw - 2, dy, w - (dx + dw) + 2, dh);
+    } else {
+      // Landscape 4x6L: tear-off tabs are left & right; top & bottom bleed full height.
+      ctx.drawImage(sourceCanvas, 0, 0, w, slice, dx, 0, dw, dy + 2);
+      ctx.drawImage(sourceCanvas, 0, h - slice, w, slice, dx, dy + dh - 2, dw, h - (dy + dh) + 2);
+    }
+  }
+
   ctx.drawImage(sourceCanvas, 0, 0, w, h, dx, dy, dw, dh);
   return out;
 }

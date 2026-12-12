@@ -732,14 +732,15 @@
           <div id="admin-selphy-status" style="color: var(--text-muted); font-size: 12px; margin-top: 4px;">The first 4 × 6 print opens the iPad print dialog.</div>
         </div>
         <div class="form-group">
-          <label for="cfg-canon-safe-margin">Cuttable paper safe margin (tear-off tab guard)</label>
+          <label for="cfg-canon-safe-margin">Cuttable 4 × 6 fit (tear-off tab guard)</label>
           <select id="cfg-canon-safe-margin">
-            <option value="6">Standard Safe Margin (6% — keeps ink inside tear-off tabs)</option>
-            <option value="7.5">Extra Safe Margin (7.5% — widest white border)</option>
-            <option value="4.5">Tight Safe Margin (4.5% — slimmer border)</option>
-            <option value="0">Off (0% — edge-to-edge bleed onto tabs)</option>
+            <option value="3.7">Exact 4 × 6 Fit (3.7% — full width, stops right at tear-off lines)</option>
+            <option value="4.5">Safe Buffer (4.5% — ~2 mm clear of tear-off lines)</option>
+            <option value="3.3">Flush Fit (3.3% — closest to perforations)</option>
+            <option value="6">Framed Border (6% — classic white border all around)</option>
+            <option value="0">Off (0% — edge-to-edge bleed onto tear-off tabs)</option>
           </select>
-          <p class="hint">Canon SELPHY 4 × 6 postcard paper has top and bottom perforated tear-off tabs and overscans slightly at the ends. Keeping a 6% white guard stops ink from printing above or below the cuttable sheet.</p>
+          <p class="hint">Canon SELPHY 4 × 6 postcard paper has tear-off tabs at the top &amp; bottom ends and overscans slightly when printing. Exact 4 × 6 Fit fills the full width edge-to-edge while keeping ink cleanly inside the top and bottom cutting lines.</p>
         </div>
         <div class="form-group">
           <button class="btn-secondary" style="width: 100%; padding: 10px;" onclick="testAirPrint()">🖨️ Send 4 × 6 Test Print</button>
