@@ -1009,14 +1009,13 @@ function p4mediaIcon(c, kind, cx, cy, size, color, innerCol) {
 /* ---------- L: cinema ticket (3 photos) ---------- */
 function tplCinema(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const cream = pal.warmCream, stubCream = pal.cleanPaper;
-  const brown = pal.strongAccent;
-  const ink = pal.inkOnSheet;
-  const burgundy = p4EnsureContrast(pal.alt, cream);
-  const miniInk = p4InkFor(stubCream);
-  const miniAccent = p4EnsureContrast(brown, stubCream);
-  const miniSubInk = p4Mix(miniAccent, miniInk, 0.4);
+  const cream = '#F4EFE4', stubCream = '#FBF8F1';
+  const brown = '#5B4033';
+  const ink = '#2D221B';
+  const burgundy = '#7E2B2A';
+  const miniInk = '#2B221D';
+  const miniAccent = '#6E4C3B';
+  const miniSubInk = '#7A5949';
   const title1 = tplTextWord(e, 'cinemaTitle', 'CINEMA');
   const title2 = tplTextWord(e, 'cinemaTicket', 'TICKET');
   const admit = word4r('cinemaAdmit', 'ADMIT ONE');
@@ -1178,11 +1177,10 @@ function tplCinema(e) {
 /* ---------- M: movie ticket (4 photos) ---------- */
 function tplMovie(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const darkBg = pal.deepFrame;
-  const cream = pal.isDarkTheme ? pal.cleanPaper : pal.warmCream;
-  const maroon = p4EnsureContrast(pal.accent, cream);
-  const tickerInk = p4InkFor(cream);
+  const darkBg = '#1C1615';
+  const cream = '#F7F1E3';
+  const maroon = '#6F1D27';
+  const tickerInk = '#2D221D';
   const movieTitle = tplTextWord(e, 'movieTitle', 'Movie');
   const dayText = tplTextWord(e, 'movieDay', 'Now Showing', 'sub');
   const timeText = word4r('movieTime', '19:30');
@@ -1281,16 +1279,15 @@ function tplMovie(e) {
 /* ---------- N: day pass / western ticket (3 photos) ---------- */
 function tplDayPass(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const paperBg = pal.sheet;
-  const topBar = pal.isDarkTheme ? pal.panel : pal.accent;
-  const onTopBar = p4InkFor(topBar);
-  const stubFill = p4Mix(pal.soft, pal.card, 0.45);
-  const ink = pal.inkOnSheet;
-  const stubInk = p4InkFor(stubFill);
-  const red = pal.strongAccent;
-  const onRed = p4InkFor(red);
-  const stubRed = p4EnsureContrast(pal.accent, stubFill);
+  const paperBg = '#FAF4E8';
+  const topBar = '#C83E2B';
+  const onTopBar = '#FAF4E8';
+  const stubFill = '#F1DFC6';
+  const ink = '#231D1A';
+  const stubInk = '#231D1A';
+  const red = '#C83E2B';
+  const onRed = '#FAF4E8';
+  const stubRed = '#B83222';
   const brandUpper = p4Brand().toUpperCase();
   const spacedBrand = brandUpper.length <= 16 ? brandUpper.split('').join(' ') : brandUpper;
 
@@ -1353,12 +1350,11 @@ function tplDayPass(e) {
 /* ---------- O: pixelbooth western (3 photos) ---------- */
 function tplPixelbooth(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const paper = pal.cleanPaper;
-  const burgundy = pal.isDarkTheme ? pal.deepFrame : p4EnsureContrast(pal.accent, paper);
-  const onBurgundy = p4InkFor(burgundy);
-  const frameEdge = pal.soft;
-  const camAccent = pal.isDarkTheme ? pal.accent : p4Mix(pal.alt, paper, 0.35);
+  const paper = '#FCF8F0';
+  const burgundy = '#5F1622';
+  const onBurgundy = '#FCF8F0';
+  const frameEdge = '#E5D3C0';
+  const camAccent = '#C85342';
   const brand = word4r('pixelBrand', p4Brand().toUpperCase());
   const script1 = tplTextWord(e, 'pixelScript1', 'Special', 'title');
   const script2 = word4r('pixelScript2', 'Day');
@@ -1409,7 +1405,7 @@ function tplPixelbooth(e) {
     }
 
     // Barcode at top of Strip 0 and bottom of Strip 1
-    c.fillStyle = p4InkFor(paper);
+    c.fillStyle = '#241819';
     drawBarcodeBars(c, 58, 88, 484, 124, 61);
     drawBarcodeBars(c, 658, 1546, 484, 152, 73);
   }
@@ -1433,14 +1429,13 @@ function tplPixelbooth(e) {
 /* ---------- P: airline boarding pass (3 photos) ---------- */
 function tplBoarding(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const cream = pal.isDarkTheme ? pal.panel : pal.warmCream;
-  const white = pal.isDarkTheme ? pal.cleanPaper : pal.card;
-  const ink0 = p4InkFor(cream);
-  const ink1 = p4InkFor(white);
-  const spine0 = pal.deepFrame;
-  const spine1 = (pal.alt && pal.alt.toLowerCase() !== spine0.toLowerCase()) ? pal.alt : p4Mix(pal.accent, pal.mutedOnSheet, 0.45);
-  const msgCol = p4EnsureContrast(pal.accent, cream);
+  const cream = '#F4ECD8';
+  const white = '#FFFFFF';
+  const ink0 = '#231E1A';
+  const ink1 = '#1D1D1F';
+  const spine0 = '#6A1E29';
+  const spine1 = '#214A6B';
+  const msgCol = '#7A2531';
 
   const title = word4r('boardingTitle', 'BOARDING PASS');
   const airline1 = word4r('boardingAirline', 'MEMORY');
@@ -1596,34 +1591,28 @@ function tplBoarding(e) {
 /* ---------- Q: music player / playlist (3 photos, light + dark) ---------- */
 function tplPlaylist(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const t1Bg = p4Luma(pal.accent) > 0.72 ? pal.panel : pal.accent;
-  const t1OnBg = p4InkFor(t1Bg);
-  const t1Card = pal.cleanPaper;
-  const t1CardInk = p4InkFor(t1Card);
-  const t1Btn = p4EnsureContrast(pal.accent, t1Card);
   const themes = [
     {
-      bg: pal.sheet,
-      card: pal.deepFrame,
-      titleInk: pal.inkOnSheet,
-      line: pal.strongAccent,
-      ink: pal.inkOnDeep,
-      muted: p4Mix(pal.inkOnDeep, pal.deepFrame, 0.36),
-      trackBg: p4Rgba(pal.inkOnDeep, 0.34),
-      playBtn: pal.inkOnDeep,
-      playTri: pal.deepFrame
+      bg: '#F4EFE4',
+      card: '#18181A',
+      titleInk: '#1E1B18',
+      line: '#1E1B18',
+      ink: '#FFFFFF',
+      muted: '#B3B3B3',
+      trackBg: 'rgba(255,255,255,0.28)',
+      playBtn: '#FFFFFF',
+      playTri: '#18181A'
     },
     {
-      bg: t1Bg,
-      card: t1Card,
-      titleInk: t1OnBg,
-      line: t1OnBg,
-      ink: t1CardInk,
-      muted: p4Mix(t1CardInk, t1Card, 0.42),
-      trackBg: p4Rgba(t1CardInk, 0.25),
-      playBtn: t1Btn,
-      playTri: p4InkFor(t1Btn)
+      bg: '#1F3A32',
+      card: '#FFFFFF',
+      titleInk: '#F7F5EE',
+      line: '#F7F5EE',
+      ink: '#18181A',
+      muted: '#6B6B6E',
+      trackBg: 'rgba(24,24,26,0.20)',
+      playBtn: '#1DB954',
+      playTri: '#FFFFFF'
     }
   ];
   const playlist = tplTextWord(e, 'playlist', p4Brand() + ' Playlist', 'title');
@@ -1688,8 +1677,7 @@ function tplPlaylist(e) {
 /* ---------- R: memory tab news (4 photos, double strip) ---------- */
 function tplNews(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const paper = pal.sheet, ink = pal.inkOnSheet;
+  const paper = '#F4F1EA', ink = '#171717';
   const mast = tplTextWord(e, 'newsTitle', p4Brand() + ' News', 'title');
   const lead = word4r('newsLead', 'Moments in every frame');
   const headline = word4r('newsHeadline', p4Brand().toUpperCase());
@@ -1750,15 +1738,14 @@ function tplNews(e) {
 /* ---------- S: catch yours (3 angled polaroids + ticket) ---------- */
 function tplCatchYours(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const outerBg = pal.isDarkTheme ? pal.deepFrame : pal.accent;
-  const cream = pal.isDarkTheme ? pal.cleanPaper : pal.sheet;
-  const heartCol = p4EnsureContrast(pal.alt, cream);
-  const ticketFill = p4Mix(pal.soft, pal.alt, 0.18);
-  const ink = p4InkFor(cream);
-  const ticketInk = p4InkFor(ticketFill);
-  const cardBg = pal.cleanPaper;
-  const cardInk = p4InkFor(cardBg);
+  const outerBg = '#9E2A3B';
+  const cream = '#FBF4E8';
+  const heartCol = '#D64550';
+  const ticketFill = '#F6DCD5';
+  const ink = '#2B1F1D';
+  const ticketInk = '#3D2224';
+  const cardBg = '#FFFFFF';
+  const cardInk = '#2B1F1D';
 
   const catch1 = tplTextWord(e, 'catchTitle', 'Catch', 'title');
   const catch2 = word4r('catchTitle2', 'Yours');
@@ -2041,9 +2028,8 @@ function p4vintageRangefinderCamera(c, cx, bottomY, w) {
 
 function tplTinyArchive(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const burgundy = pal.isDarkTheme ? pal.deepFrame : pal.accent;
-  const cream = p4InkFor(burgundy, pal.warmCream, '#1c1815');
+  const burgundy = '#5C1823';
+  const cream = '#F4E8D1';
   const caption = tplTextWord(e, 'tinyArchiveCaption', 'A tiny archive', 'note');
 
   const frames = [
@@ -2081,8 +2067,7 @@ function tplTinyArchive(e) {
 /* ---------- U: breaking news editorial (4 photos, 2x6x2) ---------- */
 function tplBreakingNews(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const paper = pal.sheet, ink = pal.inkOnSheet;
+  const paper = '#F3EFE4', ink = '#181818';
   const bName = p4Brand();
   const title = tplTextWord(e, 'bnTitle', 'BREAKING NEWS', 'title');
   const dateStr = tplTextWord(e, 'bnDate', 'EDITION 01', 'sub');
@@ -2202,17 +2187,16 @@ function tplBreakingNews(e) {
 /* ---------- V: retro social feed (3 photos, 2x6x2) ---------- */
 function tplFriendster(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
   const bName = p4Brand();
-  const outerBg = pal.sheet;
-  const white = pal.card;
-  const ink = pal.inkOnCard;
-  const border = p4Rgba(ink, 0.25);
-  const navBlue = p4Luma(pal.accent) > 0.72 ? pal.panel : pal.accent;
-  const onNav = p4InkFor(navBlue);
-  const linkBlue = p4EnsureContrast(pal.accent, outerBg);
-  const cmtHeadBg = pal.soft;
-  const cmtRowBg = p4Mix(white, outerBg, 0.35);
+  const outerBg = '#E5ECF4';
+  const white = '#FFFFFF';
+  const ink = '#1C2430';
+  const border = '#B8C7D9';
+  const navBlue = '#4A77B5';
+  const onNav = '#FFFFFF';
+  const linkBlue = '#2B5B9E';
+  const cmtHeadBg = '#D8E3F0';
+  const cmtRowBg = '#F4F7FB';
 
   const tab1 = word4r('frTab1', 'Home');
   const tab2 = word4r('frTab2', bName);
@@ -2269,7 +2253,7 @@ function tplFriendster(e) {
       c.fillStyle = ink; c.textBaseline = 'alphabetic';
       c.font = "700 25px 'Playfair Display', serif";
       c.fillText(prof, bx + 92, 178);
-      c.fillStyle = pal.mutedOnCard;
+      c.fillStyle = '#5B697A';
       c.font = "500 18px 'Playfair Display', serif";
       c.fillText(profSub, bx + 92, 200);
       c.fillStyle = ink; c.textAlign = 'right';
@@ -2301,7 +2285,7 @@ function tplFriendster(e) {
       c.moveTo(bx, cy); c.lineTo(bx + bw, cy);
       c.moveTo(bx, cy + 62); c.lineTo(bx + bw, cy + 62);
       c.stroke();
-      c.fillStyle = pal.inkOnSoft;
+      c.fillStyle = '#243B5C';
       c.font = "700 28px 'Playfair Display', serif";
       c.fillText(cmtHead, bx + 26, cy + 41);
 
@@ -2314,7 +2298,7 @@ function tplFriendster(e) {
         c.fillStyle = avatarCol;
         c.fillRect(bx + 26, ry + 18, 42, 42);
         if (isPhotoBadge) {
-          c.fillStyle = pal.mutedOnCard; c.fillRect(bx + 32, ry + 26, 30, 18);
+          c.fillStyle = '#D8E3F0'; c.fillRect(bx + 32, ry + 26, 30, 18);
         } else {
           c.fillStyle = p4InkFor(avatarCol);
           c.textAlign = 'center';
@@ -2329,8 +2313,8 @@ function tplFriendster(e) {
         c.font = "400 17px 'Playfair Display', serif";
         c.fillText(msg, bx + 84, ry + 58);
       };
-      drawCommentRow(cy + 62, pal.strongAccent, c1u, c1t, false);
-      drawCommentRow(cy + 140, pal.deepFrame, c2u, c2t, true);
+      drawCommentRow(cy + 62, '#4A77B5', c1u, c1t, false);
+      drawCommentRow(cy + 140, '#E06B53', c2u, c2t, true);
     }
   }
   p4cut(e);
@@ -2339,12 +2323,11 @@ function tplFriendster(e) {
 /* ---------- W: boothy call (3 photos, cream big dots / crimson circle dots) ---------- */
 function tplBoothyCall(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const cream = pal.isDarkTheme ? pal.cleanPaper : pal.sheet;
-  const crimson = pal.isDarkTheme ? pal.deepFrame : p4EnsureContrast(pal.accent, cream);
-  const dotOnCrimson = pal.isDarkTheme ? pal.accent : p4InkFor(crimson, cream, pal.cleanPaper);
-  const green = pal.isDarkTheme ? p4EnsureContrast(pal.accent, '#141414') : (pal.alt === pal.accent ? p4Mix(pal.accent, '#000000', 0.25) : p4EnsureContrast(pal.alt, cream));
-  const badgeText = p4InkFor(green);
+  const cream = '#F7EFE2';
+  const crimson = '#B82534';
+  const dotOnCrimson = '#F7EFE2';
+  const green = '#2D8A56';
+  const badgeText = '#FFFFFF';
   const white = '#FFFFFF';
   const word1 = tplTextWord(e, 'bcBadge1', 'Memory', 'title');
   const word2 = word4r('bcBadge2', 'Call');
@@ -2443,8 +2426,7 @@ function tplBoothyCall(e) {
 /* ---------- X: lyric player dark UI (3 photos, 2x6x2) ---------- */
 function tplPictopia(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const bg = pal.darkSurface, card = pal.darkCard, white = pal.darkInk, muted = pal.darkMuted;
+  const bg = '#1A1419', card = '#7A283B', white = '#FFFFFF', muted = 'rgba(255,255,255,0.72)';
   const bName = p4Brand();
   const brand = word4r('picBrand', bName.toUpperCase());
   const sub = word4r('picSub', 'the\nPhoto Studio');
@@ -2554,12 +2536,11 @@ function tplPictopia(e) {
 /* ---------- Y: certificate of status (4 photos, pastel blue & pink post, 2x6x2) ---------- */
 function tplCertificate(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const bg0 = pal.isDarkTheme ? p4Mix('#FFFFFF', pal.accent, 0.14) : p4Mix(pal.sheet, pal.accent, 0.08);
-  const bg1 = pal.isDarkTheme ? p4Mix('#FFFFFF', pal.alt, 0.16) : p4Mix(pal.panel, pal.alt, 0.10);
-  const ink = p4InkFor(bg0);
-  const redStamp = p4EnsureContrast(pal.accent, bg0);
-  const postBlue = p4EnsureContrast(pal.alt, bg0);
+  const bg0 = '#DCEAF7';
+  const bg1 = '#F7DCE5';
+  const ink = '#232833';
+  const redStamp = '#C93832';
+  const postBlue = '#2C5C99';
   const strips = [
     { bg: bg0, no: word4r('certNo1', 'NO. 001') },
     { bg: bg1, no: word4r('certNo2', 'NO. 002') }
@@ -2705,8 +2686,7 @@ function tplCertificate(e) {
 /* ---------- Z: receipt cut strip (3 photos, 2x6x2) ---------- */
 function tplReceiptCut(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const cream = pal.sheet, ink = pal.inkOnSheet, onInk = p4InkFor(ink);
+  const cream = '#F7F4EC', ink = '#171717', onInk = '#FFFFFF';
   const heading = tplTextWord(e, 'rcHeading', 'RECEIPT', 'title');
   const subhead = word4r('rcSubheading', 'great memories captured here');
   const colHead = word4r('rcColHead', 'No.  Item Unit    price    Qty.  Price');
@@ -2780,12 +2760,11 @@ function tplReceiptCut(e) {
 /* ---------- AA: love story stars player (3 photos, 2x6x2) ---------- */
 function tplLoveStory(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const peach = pal.isDarkTheme ? pal.panel : pal.sheet;
-  const espresso = pal.deepFrame;
-  const starCol = pal.isDarkTheme ? pal.accent : espresso;
-  const white = pal.inkOnDeep;
-  const soft = p4Mix(white, espresso, 0.34);
+  const peach = '#F6D3C1';
+  const espresso = '#36211A';
+  const starCol = '#36211A';
+  const white = '#FAF4EE';
+  const soft = '#D8C2B5';
   const song = tplTextWord(e, 'lsSong', 'Love Story', 'title');
   const artist = tplTextWord(e, 'lsArtist', p4Brand(), 'sub');
 
@@ -2859,13 +2838,12 @@ function tplLoveStory(e) {
 /* ---------- AB: leopard print polaroids (3 photos, 2x6x2) ---------- */
 function tplLeopard(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const tan = pal.isDarkTheme ? pal.panel : p4Mix('#E6D5BE', pal.sheet, 0.45);
-  const spotCore = p4Mix(pal.alt, '#8F5B32', 0.45);
-  const darkInk = pal.deepFrame;
-  const cardBg = pal.cleanPaper;
-  const capCol = p4InkFor(cardBg);
-  const cardBorder = p4Rgba(capCol, 0.16);
+  const tan = '#E6D5BE';
+  const spotCore = '#9A6338';
+  const darkInk = '#2B1B12';
+  const cardBg = '#FFFDF9';
+  const capCol = '#231A14';
+  const cardBorder = 'rgba(43,27,18,0.16)';
   const captions = [
     { cap: tplTextWord(e, 'leoCap1', 'a day to remember', 'title'),  dt: tplTextWord(e, 'leoDate1', '02.03.2026', 'sub') },
     { cap: word4r('leoCap2', 'double the trouble'), dt: word4r('leoDate2', '15.03.2026') },
@@ -2954,9 +2932,8 @@ function tplLeopard(e) {
 /* ---------- AC: film negative (4 photos, 4x6) ---------- */
 function tplFilmNegative(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const cream = pal.sheet, navy = pal.deepFrame, ink = pal.inkOnSheet, spineInk = pal.mutedOnSheet;
-  const bandInk = p4Rgba(pal.inkOnDeep, 0.22);
+  const cream = '#F4EFE3', navy = '#1F314D', ink = '#1C222D', spineInk = '#4E5869';
+  const bandInk = 'rgba(244,239,227,0.24)';
   const brand = tplTextWord(e, 'fnBrand', p4Brand().toUpperCase() + ' FILM', 'title');
   const nums = [
     word4r('fnNum1', '13'),
@@ -2972,7 +2949,7 @@ function tplFilmNegative(e) {
     for (let i = 0; i < 2400; i++) {
       const px = prand(by * 17 + i * 13 + 3) * 1200;
       const py = by + prand(by * 31 + i * 19 + 7) * bh;
-      c.fillStyle = i % 3 === 0 ? p4Rgba(pal.inkOnDeep, 0.16) : (i % 2 === 0 ? p4Rgba('#000000', 0.32) : p4Rgba(pal.alt, 0.16));
+      c.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.14)' : (i % 2 === 0 ? 'rgba(0,0,0,0.32)' : 'rgba(74,112,168,0.22)');
       c.fillRect(px, py, 2 + (i % 3), 2);
     }
     c.strokeStyle = bandInk;
@@ -3035,9 +3012,7 @@ function tplFilmNegative(e) {
 /* ---------- AD: viewfinder (4 photos, 4x6) ---------- */
 function tplViewfinder(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const bg = pal.darkSurface, white = pal.darkInk, muted = pal.darkMuted;
-  const recCol = pal.isDarkTheme ? pal.accent : '#C84B31';
+  const bg = '#111214', white = '#F7F8FA', muted = '#9CA3AF', recCol = '#E53935';
   const prompt = tplTextWord(e, 'vfPrompt', 'photo? take here', 'note');
   const tc = word4r('vfTimecode', '01:04:10:06');
   const dt = tplTextWord(e, 'vfDate', p4Brand().toUpperCase(), 'sub');
@@ -3226,10 +3201,9 @@ function tplViewfinder(e) {
 /* ---------- AE: do / do not (9 photos, 4x6) ---------- */
 function tplDoDoNot(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const bg = pal.sheet, ink = pal.inkOnSheet, muted = pal.mutedOnSheet;
-  const cardBg = pal.cleanPaper, cardInk = p4InkFor(cardBg), cardLine = p4Rgba(cardInk, 0.24);
-  const markCol = p4EnsureContrast(pal.accent, cardBg);
+  const bg = '#F5F2EB', ink = '#18181A', muted = '#5C5C62';
+  const cardBg = '#FFFFFF', cardInk = '#18181A', cardLine = 'rgba(24,24,26,0.22)';
+  const markCol = '#D93B30';
   const title = tplTextWord(e, 'ddTitle', 'Do / Do not', 'title');
   const dt = tplTextWord(e, 'ddDate', '2026', 'sub');
   const sub = tplTextWord(e, 'ddSub', "We're the chorus of our youth. Sing it, shout it, save it\nthis is how our story gets written", 'note');
@@ -3367,10 +3341,9 @@ function tplDoDoNot(e) {
 /* ---------- AF: daily report (6 photos, 4x6) ---------- */
 function tplDailyReport(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const paper = pal.sheet, cardPaper = pal.card, ink = pal.inkOnSheet, muted = pal.mutedOnSheet;
-  const cardInk = pal.inkOnCard;
-  const insertFrame = pal.deepFrame, peekPaper = pal.warmCream, peekInk = p4InkFor(peekPaper);
+  const paper = '#ECE7DC', cardPaper = '#FAF7F0', ink = '#1D1C1A', muted = '#59554E';
+  const cardInk = '#1D1C1A';
+  const insertFrame = '#262422', peekPaper = '#F4EFE4', peekInk = '#1D1C1A';
   const brand = p4Brand();
   const edition = word4r('drEdition', 'SPECIAL\nEDITION');
   const mast = tplTextWord(e, 'drMasthead', brand, 'title');
@@ -3425,11 +3398,11 @@ function tplDailyReport(e) {
 
     // Background monochrome news columns left/right & clipped insert sheet
     c.save();
-    c.fillStyle = pal.soft;
+    c.fillStyle = '#DED7C8';
     c.fillRect(102, 434, 996, 510);
     c.fillStyle = insertFrame;
     c.fillRect(126, 458, 948, 462);
-    c.fillStyle = p4Rgba(pal.inkOnDeep, 0.12);
+    c.fillStyle = 'rgba(255,255,255,0.12)';
     c.fillRect(410, 458, 10, 462);
     c.fillRect(780, 458, 10, 462);
     c.restore();
@@ -3557,8 +3530,7 @@ function tplDailyReport(e) {
 /* ---------- AG: breaking edition (4 photos, 4x6) ---------- */
 function tplBreakingEdition(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const paper = pal.sheet, ink = pal.inkOnSheet;
+  const paper = '#F5F1E6', ink = '#161616';
   const topHandle = word4r('beHandleTop', p4Handle(true));
   const headline = tplTextWord(e, 'beHeadline', 'BREAKING NEWS', 'title');
   const botHandle = word4r('beHandleBot', p4Handle(false));
@@ -3608,8 +3580,7 @@ function tplBreakingEdition(e) {
 /* ---------- AH: mart receipt (3 photos, 2x6x2) ---------- */
 function tplMartReceipt(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const paper = pal.sheet, ink = pal.inkOnSheet;
+  const paper = '#F8F7F3', ink = '#18181A';
   const store = tplTextWord(e, 'mrStore', p4Brand().toUpperCase() + ' MART', 'title');
   const addr = word4r('mrAddr', 'Studio Counter · Booth 01');
   const tel = word4r('mrTel', 'Tel. (00) 0424-0001');
@@ -3709,10 +3680,9 @@ function tplMartReceipt(e) {
 /* ---------- AI: insta collage (4 photos, 4x6) ---------- */
 function tplInstaCollage(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const bg = pal.sheet, ink = pal.inkOnSheet;
-  const cardBg = pal.cleanPaper, cardInk = p4InkFor(cardBg);
-  const heartRed = (pal.isDarkTheme || pal.accent !== '#28231F') ? p4EnsureContrast(pal.accent, cardBg) : '#D9443B';
+  const bg = '#F4F4F4', ink = '#18181A';
+  const cardBg = '#FFFFFF', cardInk = '#18181A';
+  const heartRed = '#E1306C';
   const brand = p4Brand();
   const user = tplTextWord(e, 'icUser', p4Handle(false), 'sub');
   const wMain = word4r('icStudioMain', 'Memory');
@@ -3765,10 +3735,10 @@ function tplInstaCollage(e) {
     // Top bar: avatar ring + username + 3 dots
     const avX = x + 36, avY = y + 31;
     const grad = c.createLinearGradient(avX - 18, avY - 18, avX + 18, avY + 18);
-    grad.addColorStop(0, pal.accent); grad.addColorStop(0.5, pal.strongAccent); grad.addColorStop(1, pal.alt);
+    grad.addColorStop(0, '#F58529'); grad.addColorStop(0.5, '#DD2A7B'); grad.addColorStop(1, '#8134AF');
     c.strokeStyle = grad; c.lineWidth = 2.5;
     c.beginPath(); c.arc(avX, avY, 17, 0, Math.PI * 2); c.stroke();
-    c.fillStyle = p4Mix(cardBg, pal.panel, 0.45);
+    c.fillStyle = '#E8EAEE';
     c.beginPath(); c.arc(avX, avY, 13, 0, Math.PI * 2); c.fill();
     c.fillStyle = p4Mix(cardInk, cardBg, 0.45);
     c.beginPath(); c.arc(avX, avY - 3, 4.5, 0, Math.PI * 2); c.fill();
@@ -3850,11 +3820,7 @@ function tplInstaCollage(e) {
 /* ---------- AJ: studio cinema (4 photos, 4x6) ---------- */
 function tplCaramelCinema(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const woodDark = pal.deepFrame;
-  const cream = pal.isDarkTheme ? pal.cleanPaper : pal.warmCream;
-  const ink = p4InkFor(cream);
-  const redAccent = p4EnsureContrast(pal.accent, cream);
+  const woodDark = '#3B2318', cream = '#F7EFE0', ink = '#281B14', redAccent = '#B82E2E';
   const brand = p4Brand();
   const title = tplTextWord(e, 'ccTitle', brand.toUpperCase() + ' CINEMA', 'title');
   const film = word4r('ccFilm', 'FILM: LOVE IN A SNAPSHOT');
@@ -3891,7 +3857,7 @@ function tplCaramelCinema(e) {
     c.fillStyle = woodDark;
     c.fillRect(0, 0, 1200, 1800);
     for (let i = 0; i < 160; i++) {
-      c.fillStyle = i % 2 === 0 ? 'rgba(10,6,4,0.22)' : p4Rgba(pal.inkOnDeep, 0.08);
+      c.fillStyle = i % 2 === 0 ? 'rgba(10,6,4,0.22)' : 'rgba(255,244,225,0.08)';
       c.fillRect(prand(i * 19 + 3) * 1200, 0, 2 + (i % 5), 1800);
     }
 
@@ -4056,8 +4022,7 @@ function tplCaramelCinema(e) {
 /* ---------- AK: glass player (3 photos, 2x6x2) ---------- */
 function tplGlassPlayer(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const white = pal.darkInk, soft = pal.darkMuted;
+  const white = '#FAF7F0', soft = '#C7C3BD';
   const brand = p4Brand();
   const app = word4r('gpApp', brand);
   const title = tplTextWord(e, 'gpTitle', 'Snap First, Smile Forever', 'title');
@@ -4065,16 +4030,16 @@ function tplGlassPlayer(e) {
   const tStart = word4r('gpTimeStart', '0.15');
   const tEnd = word4r('gpTimeEnd', '-4.20');
 
-  const glow1 = pal.accent === '#28231F' ? '#237656' : pal.accent;
-  const glow2 = pal.alt === '#33312E' ? '#842E38' : pal.alt;
-  const glow3 = pal.accent === '#28231F' ? '#1E9A60' : p4Mix(pal.accent, '#FAF7F0', 0.25);
+  const glow1 = '#237656';
+  const glow2 = '#842E38';
+  const glow3 = '#1E9A60';
 
   if (!e.design) {
     const baseG = c.createLinearGradient(0, 0, 1200, 1800);
-    baseG.addColorStop(0, p4Mix(pal.darkSurface, '#5A5A5E', 0.35));
-    baseG.addColorStop(0.25, pal.darkSurface);
-    baseG.addColorStop(0.65, p4Mix(pal.darkSurface, glow2, 0.25));
-    baseG.addColorStop(1, p4Mix(pal.darkSurface, '#4C4A4E', 0.30));
+    baseG.addColorStop(0, '#262629');
+    baseG.addColorStop(0.25, '#161618');
+    baseG.addColorStop(0.65, '#29191D');
+    baseG.addColorStop(1, '#222124');
     c.fillStyle = baseG;
     c.fillRect(0, 0, 1200, 1800);
 
@@ -4098,9 +4063,9 @@ function tplGlassPlayer(e) {
       c.save();
       c.shadowColor = 'rgba(0,0,0,0.42)'; c.shadowBlur = 32; c.shadowOffsetY = 12;
       const cg = c.createLinearGradient(x + 30, 86, x + 570, 1640);
-      cg.addColorStop(0, p4Rgba(pal.darkCard, 0.72));
-      cg.addColorStop(0.55, p4Rgba(pal.darkSurface, 0.66));
-      cg.addColorStop(1, p4Rgba(pal.darkCard, 0.70));
+      cg.addColorStop(0, 'rgba(36,34,38,0.72)');
+      cg.addColorStop(0.55, 'rgba(22,22,24,0.66)');
+      cg.addColorStop(1, 'rgba(36,34,38,0.70)');
       p4fillR(c, x + 30, 86, 540, 1554, 34, cg);
       c.shadowColor = 'transparent';
       p4strokeR(c, x + 30, 86, 540, 1554, 34, 'rgba(255,255,255,0.16)', 1.5);
@@ -4193,9 +4158,7 @@ function tplGlassPlayer(e) {
 /* ---------- AL: calendar 2027 (3 photos, 4x6) ---------- */
 function tplCalendar2027(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const paper = pal.sheet, ink = pal.inkOnSheet;
-  const barBg = pal.strongAccent, barInk = p4InkFor(barBg);
+  const paper = '#F7F3EA', ink = '#1A1816', barBg = '#1A1816', barInk = '#F7F3EA';
   const brandName = p4Brand();
   const brand = word4r('calBrand', brandName);
   const tagL = word4r('calTagLeft', '365 Days of Memories');
@@ -4292,8 +4255,7 @@ function tplCalendar2027(e) {
 /* ---------- AM: memory receipt (5 photos, 4x6) ---------- */
 function tplLyfeReceipt(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const paper = pal.sheet, ink = pal.inkOnSheet;
+  const paper = '#F8F7F4', ink = '#141414';
   const brand = word4r('lyBrand', p4Brand().toUpperCase());
   const title = tplTextWord(e, 'lyTitle', 'RECEIPT', 'title');
   const items = word4r('lyItems', '99 ×|INSIDE JOKES\n1 ×|QUALITY TIME\n∞ ×|HAPPINESS');
@@ -4406,14 +4368,8 @@ function tplLyfeReceipt(e) {
 /* ---------- AN: flight pass (4 photos, 4x6) ---------- */
 function tplFlightPass(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const maroon = pal.isDarkTheme ? p4Mix(pal.bg, pal.accent, 0.28) : (pal.accent === '#28231F' ? pal.strongAccent : pal.accent);
-  const onBanner = p4InkFor(maroon);
-  const paper = pal.isDarkTheme ? pal.cleanPaper : pal.sheet;
-  const ink = p4InkFor(paper);
-  const muted = p4Mix(ink, paper, 0.44);
-  const softRed = p4EnsureContrast(pal.accent, paper);
-  const lineMute = p4Rgba(ink, 0.22);
+  const maroon = '#7A1C28', onBanner = '#FFFFFF', paper = '#FBF9F5';
+  const ink = '#1D1D1F', muted = '#6E6B66', softRed = '#B8293D', lineMute = 'rgba(29,29,31,0.20)';
   const brand = p4Brand();
   const shortAir = brand.split(/\s+/)[0].toUpperCase() || 'MEMORY';
   const airline = tplTextWord(e, 'fpAirline', shortAir + ' AIR', 'title');
@@ -4639,10 +4595,9 @@ function tplFlightPass(e) {
 /* ---------- AO: memory gram (4 photos, 4x6) ---------- */
 function tplMemoryGram(e) {
   const c = e.ctx;
-  const pal = p4Palette(e);
-  const cream = pal.sheet, avatarBg = pal.soft, ink = pal.inkOnSheet;
-  const bodyInk = p4Mix(ink, cream, 0.18), muted = pal.mutedOnSheet, divider = pal.borderCol;
-  const pillBg = pal.strongAccent, pillInk = p4InkFor(pillBg);
+  const cream = '#FAF7F2', avatarBg = '#EAE3D8', ink = '#1C1917';
+  const bodyInk = '#3D3732', muted = '#7A7269', divider = 'rgba(28,25,23,0.16)';
+  const pillBg = '#231F1D', pillInk = '#FAF7F2';
   const brand = p4Brand(), slug = p4Handle(false);
 
   const name = tplTextWord(e, 'mgName', brand, 'title');
@@ -4697,12 +4652,12 @@ function tplMemoryGram(e) {
     c.beginPath(); c.arc(cx, cy, r - 1.5, 0, Math.PI * 2); c.clip();
 
     const bx = cx - 28, by = cy - 72, bw = 56, bh = 144;
-    c.fillStyle = pal.card;
+    c.fillStyle = '#FFFFFF';
     c.fillRect(bx, by, bw, bh);
     c.strokeStyle = ink;
     c.lineWidth = 2.2;
     c.strokeRect(bx, by, bw, bh);
-    c.fillStyle = pal.panel;
+    c.fillStyle = '#EAE3D8';
     c.beginPath();
     c.moveTo(bx - 6, by + 10);
     c.lineTo(bx + bw + 6, by + 10);
