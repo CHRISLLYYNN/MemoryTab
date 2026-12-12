@@ -841,6 +841,7 @@ let config = {
   photo4rUseTheme: true,     // follow the kiosk theme colours
   photo4rAccent: "#0d0c0b",  // used when photo4rUseTheme is false
   photo4rPaper: "#fffdf6",
+  canonSafeMarginPct: 6,     // % white border added on 4R/2x6 prints so Canon SELPHY ink stays inside tear-off tabs
 
   // payment & voucher gate (before photo capture)
   paymentEnabled: false,

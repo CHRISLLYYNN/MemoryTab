@@ -269,6 +269,10 @@ function loadConfig() {
     if (saved.digitalCopyEnabled === undefined) config.digitalCopyEnabled = !!config.galleryUrl;
     // existing booths are already configured: never show the first-run wizard to them
     if (saved.setupComplete === undefined) config.setupComplete = true;
+    // default 6% tear-off tab guard on older saves that predate canonSafeMarginPct
+    if (saved.canonSafeMarginPct === undefined || !Number.isFinite(Number(config.canonSafeMarginPct))) {
+      config.canonSafeMarginPct = 6;
+    }
   } catch (e) {
     console.warn('Ignoring unreadable saved settings:', e);
   }
@@ -830,6 +834,7 @@ function syncAdminFields() {
   document.getElementById('cfg-4r-use-theme').checked = config.photo4rUseTheme !== false;
   document.getElementById('cfg-4r-accent').value = config.photo4rAccent || '#0d0c0b';
   document.getElementById('cfg-4r-paper').value = config.photo4rPaper || '#fffdf6';
+  set('cfg-canon-safe-margin', String(Number.isFinite(Number(config.canonSafeMarginPct)) ? Number(config.canonSafeMarginPct) : 6));
   toggle4RSettings();
 
   document.getElementById('cfg-brand-enabled').checked = !!config.brandEnabled;
@@ -1017,6 +1022,11 @@ async function saveAdminSettings() {
   config.photo4rUseTheme = document.getElementById('cfg-4r-use-theme').checked;
   config.photo4rAccent = document.getElementById('cfg-4r-accent').value;
   config.photo4rPaper = document.getElementById('cfg-4r-paper').value;
+  const safeSel = document.getElementById('cfg-canon-safe-margin');
+  if (safeSel) {
+    const parsedPct = parseFloat(safeSel.value);
+    config.canonSafeMarginPct = Number.isFinite(parsedPct) ? Math.max(0, Math.min(12, parsedPct)) : 6;
+  }
 
   config.brandEnabled = document.getElementById('cfg-brand-enabled').checked;
   config.brandLogoScale = Math.max(30, Math.min(300, Number(document.getElementById('cfg-brand-logo-scale').value) || 100));
@@ -4232,8 +4242,47 @@ function setPrintPageSize(photoMode) {
   return 'mode-thermal';
 }
 
+// Returns the configured pure-white border (%) that keeps Canon SELPHY dye inside
+// the top & bottom tear-off perforations on 4x6 postcard paper.
+function getCanonSafeMarginPct() {
+  const raw = (typeof config !== 'undefined' && config.canonSafeMarginPct !== undefined)
+    ? Number(config.canonSafeMarginPct)
+    : 6;
+  if (!Number.isFinite(raw)) return 6;
+  return Math.max(0, Math.min(12, raw));
+}
+
+// Wraps a 4R/2x6 print canvas inside a clean #ffffff frame of the same dimensions
+// and exact 1:1 aspect ratio so neither 2x6 strip is clipped, stretched, or bled
+// onto Canon SELPHY tear-off tabs. Never mutates sourceCanvas.
+function makeCanonSafePrintCanvas(sourceCanvas) {
+  if (!sourceCanvas) return sourceCanvas;
+  const pct = getCanonSafeMarginPct();
+  if (pct <= 0) return sourceCanvas;
+  const w = sourceCanvas.width || 1200;
+  const h = sourceCanvas.height || 1800;
+  const insetRatio = pct / 100;
+  const scale = Math.max(0.5, 1 - insetRatio * 2);
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext('2d');
+  // Pure white sends zero dye to the SELPHY head over the tear-off perforations.
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  const dw = w * scale;
+  const dh = h * scale;
+  const dx = (w - dw) * 0.5;
+  const dy = (h - dh) * 0.5;
+  ctx.drawImage(sourceCanvas, 0, 0, w, h, dx, dy, dw, dh);
+  return out;
+}
+
 function browserPrint(canvasBooth, photoMode) {
-  const imgData = canvasBooth.toDataURL('image/png');
+  const printCanvas = photoMode ? makeCanonSafePrintCanvas(canvasBooth) : canvasBooth;
+  const imgData = printCanvas.toDataURL('image/png');
   const printContainer = document.getElementById('print-image-target');
   const modeClass = setPrintPageSize(!!photoMode);
 
@@ -4291,6 +4340,9 @@ async function testAirPrint() {
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#fffdf6';
   ctx.fillRect(0, 0, c.width, c.height);
+  ctx.strokeStyle = '#0d0c0b';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(12, 12, c.width - 24, c.height - 24);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#0d0c0b';
   ctx.font = "700 62px 'Space Grotesk', sans-serif";
@@ -4305,14 +4357,15 @@ async function testAirPrint() {
   ctx.fillRect(120, 820, 960, 120);
   ctx.fillStyle = '#0d0c0b';
   ctx.font = "400 34px 'Space Grotesk', sans-serif";
-  ctx.fillText('If the colours and text look clean, the SELPHY is ready.', 600, 1080);
+  ctx.fillText('If the black border sits inside the perforations, alignment is ready.', 600, 1080);
   ctx.fillStyle = '#6b665a';
   ctx.font = "400 28px 'Space Grotesk', sans-serif";
   ctx.fillText('Choose 4 × 6 in / 10 × 15 cm paper in the print dialog.', 600, 1140);
   ctx.fillText(new Date().toLocaleString(), 600, 1200);
 
-  const dataUrl = c.toDataURL('image/png');
   if (window.booth && typeof window.booth.print === 'function') {
+    const safeCanvas = makeCanonSafePrintCanvas(c);
+    const dataUrl = safeCanvas.toDataURL('image/png');
     setStatus('Sending the test to the SELPHY…', 'var(--text-muted)');
     try {
       await window.booth.print(dataUrl, 101.6, 152.4);

@@ -8,6 +8,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     private var webView: WKWebView!
     private var printController: UIPrintInteractionController?
     private var pendingPrintPaperSize: CGSize?
+    private var cachedSelphyPrinter: UIPrinter?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -113,6 +114,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
 
         case "forgetPrinter":
             UserDefaults.standard.removeObject(forKey: "selphyPrinterID")
+            cachedSelphyPrinter = nil
             respond(id: id, ok: true, value: nil)
 
         default:
@@ -162,8 +164,11 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     /// Wakes the saved SELPHY early (when the guest starts) so it is ready when the photo is sent.
     private func warmSelphy() {
         guard let printerID = UserDefaults.standard.string(forKey: "selphyPrinterID"),
+              !printerID.isEmpty,
               let printerURL = URL(string: printerID) else { return }
-        UIPrinter(url: printerURL).contactPrinter { _ in }
+        let printer = (cachedSelphyPrinter?.url == printerURL) ? cachedSelphyPrinter! : UIPrinter(url: printerURL)
+        cachedSelphyPrinter = printer
+        printer.contactPrinter { _ in }
     }
 
     private func printPhoto(
@@ -178,11 +183,10 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         }
 
         let controller = UIPrintInteractionController.shared
-        controller.printingItem = image
         let info = UIPrintInfo(dictionary: nil)
         info.outputType = .photo
         let isThermal = abs(widthMm - 80.0) < 5.0
-        info.jobName = isThermal ? "Encantar Receipt" : "Encantar 4x6"
+        info.jobName = isThermal ? "Memory Tab Receipt" : "Memory Tab 4x6"
         info.orientation = widthMm > heightMm ? .landscape : .portrait
         info.duplex = .none
         // skip the extra copies and paper screens so the job goes out straight away
@@ -190,6 +194,10 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         controller.showsPaperSelectionForLoadedPapers = false
         controller.printInfo = info
         controller.delegate = self
+        // Use a custom aspect-fit renderer instead of printingItem so AirPrint never
+        // aspect-fill crops or stretches a 4x6 / 2x6x2 layout across Canon tear-off tabs.
+        controller.printingItem = nil
+        controller.printPageRenderer = BoothPhotoPrintRenderer(image: image)
         printController = controller
 
         // Convert requested paper size (mm) to points (72pt/in). Used for paper selection.
@@ -197,27 +205,59 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         let targetH = CGFloat(max(1.0, heightMm) / 25.4 * 72.0)
         pendingPrintPaperSize = CGSize(width: targetW, height: targetH)
 
-        // After the first AirPrint job we remember the SELPHY and print straight to it.
-        if let printerID = UserDefaults.standard.string(forKey: "selphyPrinterID"),
-           let printerURL = URL(string: printerID) {
-            let printer = UIPrinter(url: printerURL)
-            controller.print(to: printer) { _, completed, error in
-                if (error != nil) { UserDefaults.standard.removeObject(forKey: "selphyPrinterID") }
+        let presentPicker = { [weak self] in
+            guard let self = self else {
+                DispatchQueue.main.async { completion(false, "The print view is unavailable.") }
+                return
+            }
+            controller.present(from: self.view.bounds, in: self.view, animated: true) { _, completed, error in
+                if let printerID = controller.printInfo?.printerID, !printerID.isEmpty, completed {
+                    UserDefaults.standard.set(printerID, forKey: "selphyPrinterID")
+                }
                 DispatchQueue.main.async { completion(completed, error?.localizedDescription) }
+            }
+        }
+
+        // After the first AirPrint job we remember the SELPHY and print straight to it.
+        // Always contact the UIPrinter first so iOS populates its Bonjour displayName
+        // (calling print(to:) on an un-contacted UIPrinter(url:) displays "Printing to (null)").
+        if let printerID = UserDefaults.standard.string(forKey: "selphyPrinterID"),
+           !printerID.isEmpty,
+           let printerURL = URL(string: printerID) {
+            let printer = (cachedSelphyPrinter?.url == printerURL) ? cachedSelphyPrinter! : UIPrinter(url: printerURL)
+            cachedSelphyPrinter = printer
+            printer.contactPrinter { [weak self] available in
+                DispatchQueue.main.async {
+                    guard let self = self else {
+                        completion(false, "The print view is unavailable.")
+                        return
+                    }
+                    if available && !printer.displayName.isEmpty {
+                        controller.print(to: printer) { _, completed, error in
+                            if error != nil {
+                                UserDefaults.standard.removeObject(forKey: "selphyPrinterID")
+                                self.cachedSelphyPrinter = nil
+                            }
+                            DispatchQueue.main.async { completion(completed, error?.localizedDescription) }
+                        }
+                    } else {
+                        UserDefaults.standard.removeObject(forKey: "selphyPrinterID")
+                        self.cachedSelphyPrinter = nil
+                        presentPicker()
+                    }
+                }
             }
             return
         }
 
-        controller.present(from: view.frame, in: view, animated: true) { _, completed, error in
-            DispatchQueue.main.async { completion(completed, error?.localizedDescription) }
-        }
+        presentPicker()
     }
 
     func printInteractionController(
         _ printInteractionController: UIPrintInteractionController,
         choosePaper paperList: [UIPrintPaper]
     ) -> UIPrintPaper {
-        if let printerID = printInteractionController.printInfo?.printerID {
+        if let printerID = printInteractionController.printInfo?.printerID, !printerID.isEmpty {
             UserDefaults.standard.set(printerID, forKey: "selphyPrinterID")
         }
 
@@ -228,6 +268,38 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         let orientation = printInteractionController.printInfo?.orientation ?? .portrait
         let target = (orientation == .landscape) ? CGSize(width: 432, height: 288) : CGSize(width: 288, height: 432)
         return UIPrintPaper.bestPaper(forPageSize: target, withPapersFrom: paperList)
+    }
+
+    private final class BoothPhotoPrintRenderer: UIPrintPageRenderer {
+        private let image: UIImage
+
+        init(image: UIImage) {
+            self.image = image
+            super.init()
+            self.headerHeight = 0
+            self.footerHeight = 0
+        }
+
+        override var numberOfPages: Int { 1 }
+
+        override func drawPage(at pageIndex: Int, in printableRect: CGRect) {
+            let targetRect = (printableRect.width > 1 && printableRect.height > 1) ? printableRect : paperRect
+            UIColor.white.setFill()
+            UIRectFill(paperRect.union(targetRect))
+
+            let imgW = max(1, image.size.width)
+            let imgH = max(1, image.size.height)
+            let scale = min(targetRect.width / imgW, targetRect.height / imgH)
+            let drawW = imgW * scale
+            let drawH = imgH * scale
+            let drawRect = CGRect(
+                x: targetRect.midX - drawW * 0.5,
+                y: targetRect.midY - drawH * 0.5,
+                width: drawW,
+                height: drawH
+            )
+            image.draw(in: drawRect)
+        }
     }
 
     // MARK: - Save to Photos
