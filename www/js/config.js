@@ -882,6 +882,13 @@ let config = {
   // uploaded transparent PNG stickers used inside custom layouts, keyed by sticker id
   customStickerImages4R: {},
 
+  // audio & video guestbook (optional prompt after printing)
+  guestbookEnabled: true,
+  guestbookMode: "both",     // "both" | "video" | "audio"
+  guestbookMaxSeconds: 30,   // max recording duration per greeting (seconds)
+  guestbookPromptTitle: "",  // optional custom heading; blank uses event title
+  guestbookPromptSub: "",    // optional custom subtitle
+
   // package limits + paper
   maxCopies: 5,              // copies one guest can print
   printLimit: 0,             // total prints for the event, 0 = unlimited

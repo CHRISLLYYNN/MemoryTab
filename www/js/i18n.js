@@ -112,7 +112,22 @@ const UI_STRINGS = {
     'pay.scanModalSub': 'Hold your GCash, Maya, or bank “Successfully Sent” screen steady inside the frame (make sure Amount and Ref. No. are clear).',
     'pay.verifyNow': 'Verify Receipt',
     'pay.readingAi': 'Checking receipt with AI Vision…',
-    'pay.readingOcr': 'Reading receipt with Offline OCR…'
+    'pay.readingOcr': 'Reading receipt with Offline OCR…',
+
+    'gb.eyebrow': 'Audio & Video Guestbook',
+    'gb.promptSub': 'Your print is on its way. Would you like to leave a short greeting for the host?',
+    'gb.videoTitle': 'Record Video Greeting',
+    'gb.videoSub': 'Camera + microphone',
+    'gb.audioTitle': 'Record Audio Greeting',
+    'gb.audioSub': 'Microphone voice note',
+    'gb.skip': 'No thanks, continue to QR',
+    'gb.backChoices': 'Change Option',
+    'gb.startRecord': 'Start Recording',
+    'gb.stopRecord': 'Stop & Preview',
+    'gb.retake': 'Retake',
+    'gb.cancel': 'Cancel',
+    'gb.save': 'Save Greeting',
+    'gb.retryPerm': 'Retry Permission'
   },
 
   fil: {
@@ -222,7 +237,22 @@ const UI_STRINGS = {
     'pay.scanModalSub': 'Itapat nang maayos ang screen ng “Successfully Sent” sa frame (siguraduhing malinaw ang Halaga at Ref. No.).',
     'pay.verifyNow': 'I-verify ang Resibo',
     'pay.readingAi': 'Sinusuri ang resibo gamit ang AI Vision…',
-    'pay.readingOcr': 'Binabasa ang resibo gamit ang Offline OCR…'
+    'pay.readingOcr': 'Binabasa ang resibo gamit ang Offline OCR…',
+
+    'gb.eyebrow': 'Audio & Video Guestbook',
+    'gb.promptSub': 'Nagpi-print na ang litrato mo. Gusto mo bang mag-iwan ng maikling mensahe para sa host?',
+    'gb.videoTitle': 'Mag-record ng Video Greeting',
+    'gb.videoSub': 'Camera + mikropono',
+    'gb.audioTitle': 'Mag-record ng Audio Greeting',
+    'gb.audioSub': 'Voice message gamit ang mikropono',
+    'gb.skip': 'Hindi na muna, dumiretso sa QR',
+    'gb.backChoices': 'Palitan ang Opsyon',
+    'gb.startRecord': 'Simulan ang Pag-record',
+    'gb.stopRecord': 'Ihinto at Silipin',
+    'gb.retake': 'Ulitin',
+    'gb.cancel': 'Kanselahin',
+    'gb.save': 'I-save ang Mensahe',
+    'gb.retryPerm': 'Subukan Ulit ang Pahintulot'
   }
 };
 

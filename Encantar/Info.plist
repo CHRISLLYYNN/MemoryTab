@@ -67,7 +67,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>The camera is used to take your photobooth photos.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>The microphone is not used, but some browsers request it when the camera opens.</string>
+	<string>The microphone is used to record optional guestbook audio and video greetings.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Bluetooth is used to connect to the Vozy G80 thermal photo printer.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

@@ -530,6 +530,109 @@
     </div>
   </div>
 
+  <!-- PAGE 3B: OPTIONAL AUDIO & VIDEO GUESTBOOK (after print) -->
+  <div id="page-guestbook" class="page">
+    <div class="card gb-card">
+      <!-- STAGE 1: CHOICE PROMPT -->
+      <div id="gb-stage-prompt" class="gb-stage">
+        <span class="gb-eyebrow" data-i18n="gb.eyebrow">Audio &amp; Video Guestbook</span>
+        <h2 id="gb-prompt-title" class="gb-title">Leave a greeting for Memory Tab</h2>
+        <p id="gb-prompt-sub" class="gb-sub" data-i18n="gb.promptSub">Your print is on its way. Would you like to leave a short greeting for the host?</p>
+
+        <div id="gb-choice-grid" class="gb-choice-grid">
+          <button type="button" id="gb-choose-video" class="gb-choice-card" onclick="startGuestbookCapture('video')">
+            <span class="gb-choice-icon" aria-hidden="true">🎥</span>
+            <strong class="gb-choice-title" data-i18n="gb.videoTitle">Record Video Greeting</strong>
+            <span class="gb-choice-sub" data-i18n="gb.videoSub">Camera + microphone</span>
+            <span id="gb-video-limit-label" class="gb-choice-meta">Up to 30s · Camera &amp; Mic</span>
+          </button>
+
+          <button type="button" id="gb-choose-audio" class="gb-choice-card" onclick="startGuestbookCapture('audio')">
+            <span class="gb-choice-icon" aria-hidden="true">🎙️</span>
+            <strong class="gb-choice-title" data-i18n="gb.audioTitle">Record Audio Greeting</strong>
+            <span class="gb-choice-sub" data-i18n="gb.audioSub">Microphone voice note</span>
+            <span id="gb-audio-limit-label" class="gb-choice-meta">Up to 30s · Voice Note</span>
+          </button>
+        </div>
+
+        <div class="gb-prompt-footer">
+          <button type="button" class="btn-secondary gb-skip-btn" onclick="skipGuestbookToQr()" data-i18n="gb.skip">No thanks, continue to QR</button>
+        </div>
+      </div>
+
+      <!-- STAGE 2: LIVE RECORDING -->
+      <div id="gb-stage-record" class="gb-stage" hidden>
+        <div class="gb-stage-head">
+          <span id="gb-rec-indicator" class="gb-rec-indicator">
+            <span class="gb-rec-dot" aria-hidden="true"></span>
+            <span id="gb-record-title">Record Greeting</span>
+          </span>
+          <span id="gb-timer-text" class="gb-timer-text tabular-num">00:00 / 00:30</span>
+        </div>
+
+        <div class="gb-timer-track" aria-hidden="true">
+          <div id="gb-timer-fill" class="gb-timer-fill"></div>
+        </div>
+
+        <div id="gb-video-stage" class="gb-video-stage">
+          <video id="gb-live-video" autoplay playsinline muted></video>
+        </div>
+
+        <div id="gb-audio-stage" class="gb-audio-stage" hidden>
+          <div class="gb-audio-mic-label">Speak comfortably toward the tablet</div>
+          <canvas id="gb-audio-wave" width="640" height="160"></canvas>
+        </div>
+
+        <div class="gb-mic-meter" aria-label="Microphone input level">
+          <span class="gb-mic-meter-label">Mic</span>
+          <div class="gb-mic-meter-track">
+            <div id="gb-mic-meter-fill" class="gb-mic-meter-fill"></div>
+          </div>
+        </div>
+
+        <div id="gb-perm-error" class="gb-perm-error" hidden>
+          <p id="gb-perm-error-text"></p>
+          <div class="gb-perm-actions">
+            <button type="button" class="btn-secondary" onclick="retryGuestbookPermissions()" data-i18n="gb.retryPerm">Retry Permission</button>
+            <button type="button" id="gb-perm-audio-fallback" class="btn-secondary" hidden onclick="startGuestbookCapture('audio')">Switch to Audio Only</button>
+            <button type="button" class="btn-secondary" onclick="skipGuestbookToQr()">Skip to QR</button>
+          </div>
+        </div>
+
+        <p id="gb-record-status" class="gb-record-status">Preparing microphone…</p>
+
+        <div class="gb-controls">
+          <button type="button" id="gb-back-choice-btn" class="btn-secondary" onclick="cancelGuestbookRecording()" data-i18n="gb.backChoices">Change Option</button>
+          <button type="button" class="btn-secondary" onclick="skipGuestbookToQr()" data-i18n="gb.cancel">Cancel</button>
+          <button type="button" id="gb-record-btn" class="btn-primary gb-record-btn" onclick="beginGuestbookRecording()" data-i18n="gb.startRecord">Start Recording</button>
+          <button type="button" id="gb-stop-btn" class="btn-danger gb-stop-btn" hidden onclick="stopGuestbookRecording()" data-i18n="gb.stopRecord">Stop &amp; Preview</button>
+        </div>
+      </div>
+
+      <!-- STAGE 3: PREVIEW, RETAKE, SAVE -->
+      <div id="gb-stage-preview" class="gb-stage" hidden>
+        <span class="gb-eyebrow">Review Your Greeting</span>
+        <h2 class="gb-title">Sounds &amp; looks good?</h2>
+        <p id="gb-preview-meta" class="gb-preview-meta"></p>
+
+        <div id="gb-preview-video-wrap" class="gb-preview-video-wrap">
+          <video id="gb-preview-video" controls playsinline></video>
+        </div>
+
+        <div id="gb-preview-audio-wrap" class="gb-preview-audio-wrap" hidden>
+          <div class="gb-preview-audio-note">Tap play to listen before saving</div>
+          <audio id="gb-preview-audio" controls></audio>
+        </div>
+
+        <div class="gb-controls">
+          <button type="button" class="btn-secondary" onclick="skipGuestbookToQr()" data-i18n="gb.cancel">Cancel</button>
+          <button type="button" class="btn-secondary" onclick="retakeGuestbookRecording()" data-i18n="gb.retake">Retake</button>
+          <button type="button" id="gb-save-btn" class="btn-primary" onclick="saveGuestbookRecording()" data-i18n="gb.save">Save Greeting</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- PAGE 4: QR CODE -->
   <div id="page-qr" class="page">
     <div class="start-card">
@@ -585,6 +688,7 @@
       <button class="admin-tab" data-tab="designs" onclick="switchAdminTab('designs')">🖼️ Layout Designs</button>
       <button class="admin-tab" data-tab="builder" onclick="switchAdminTab('builder')">✨ Create Layout</button>
       <button class="admin-tab" data-tab="payments" onclick="switchAdminTab('payments')">💳 Payments &amp; Vouchers</button>
+      <button class="admin-tab" data-tab="guestbook" onclick="switchAdminTab('guestbook')">🎙️ Guestbook</button>
       <button class="admin-tab" data-tab="display" onclick="switchAdminTab('display')">🎨 Display</button>
       <button class="admin-tab" data-tab="stats" onclick="switchAdminTab('stats')">📊 Stats</button>
       <button class="admin-tab" data-tab="setup" onclick="switchAdminTab('setup')">🚀 Setup</button>
@@ -1291,6 +1395,76 @@
         <p class="hint" style="margin-top: 10px;">Backups include photos and layout artwork, so the file can be large. Keep a copy on iCloud Drive or email it to yourself after every new design.</p>
       </div>
 
+      <!-- AUDIO & VIDEO GUESTBOOK SETTINGS -->
+      <div class="admin-card" data-group="guestbook">
+        <h3>🎙️ Audio &amp; Video Guestbook</h3>
+        <p class="hint">Optionally invite guests to leave a short video or voice greeting right after printing. Recordings stay locally on this device with event metadata, completely separate from prints and QR uploads.</p>
+        <div class="form-group">
+          <label class="check-row">
+            <input type="checkbox" id="cfg-guestbook-enabled" checked />
+            Enable Audio &amp; Video Guestbook after printing
+          </label>
+        </div>
+        <div class="form-group">
+          <label for="cfg-guestbook-mode">Allowed Greeting Formats</label>
+          <select id="cfg-guestbook-mode">
+            <option value="both">Both Video &amp; Audio Greetings</option>
+            <option value="video">Video Greetings Only</option>
+            <option value="audio">Audio Greetings Only</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="cfg-guestbook-max-seconds">Max Recording Duration</label>
+          <select id="cfg-guestbook-max-seconds">
+            <option value="15">15 seconds</option>
+            <option value="30">30 seconds (recommended)</option>
+            <option value="45">45 seconds</option>
+            <option value="60">60 seconds</option>
+            <option value="90">90 seconds</option>
+            <option value="120">2 minutes (120 seconds)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="cfg-guestbook-title">Prompt Headline (optional)</label>
+          <input type="text" id="cfg-guestbook-title" maxlength="64" placeholder="Leave blank to use Event Title" />
+        </div>
+        <div class="form-group">
+          <label for="cfg-guestbook-sub">Prompt Subtitle (optional)</label>
+          <input type="text" id="cfg-guestbook-sub" maxlength="120" placeholder="Your print is on its way. Leave a greeting for the host!" />
+        </div>
+        <button type="button" class="btn-primary" style="width: 100%;" onclick="saveGuestbookAdminSettings()">💾 Save Guestbook Settings</button>
+      </div>
+
+      <!-- AUDIO & VIDEO GUESTBOOK RECORDINGS & EXPORT -->
+      <div class="admin-card gb-admin-wide" data-group="guestbook">
+        <h3>📦 Recorded Greetings &amp; Client Export</h3>
+        <p class="hint">Recordings persist across app restarts and are saved with the event name, date, and timestamp. Export an organized ZIP bundle with folders and an index manifest to deliver to your client.</p>
+
+        <div class="stat-grid gb-stat-grid">
+          <div class="stat"><b id="gb-stat-total" class="tabular-num">0</b><span>Total Saved</span></div>
+          <div class="stat"><b id="gb-stat-video" class="tabular-num">0</b><span>Video</span></div>
+          <div class="stat"><b id="gb-stat-audio" class="tabular-num">0</b><span>Audio</span></div>
+          <div class="stat"><b id="gb-stat-size" class="tabular-num">0 B</b><span>Local Storage</span></div>
+        </div>
+
+        <div class="gb-admin-toolbar">
+          <div class="gb-filter-group">
+            <button type="button" class="gb-filter-btn active" data-gb-filter="all" onclick="setGuestbookAdminTypeFilter('all')">All</button>
+            <button type="button" class="gb-filter-btn" data-gb-filter="video" onclick="setGuestbookAdminTypeFilter('video')">Video</button>
+            <button type="button" class="gb-filter-btn" data-gb-filter="audio" onclick="setGuestbookAdminTypeFilter('audio')">Audio</button>
+          </div>
+          <div class="gb-admin-toolbar-right">
+            <select id="gb-admin-event-filter" aria-label="Filter by event" onchange="setGuestbookAdminEventFilter(this.value)">
+              <option value="all">All Events</option>
+            </select>
+            <button type="button" id="gb-export-zip-btn" class="btn-primary" onclick="exportGuestbookZip()">📦 Export Client ZIP</button>
+            <button type="button" id="gb-clear-all-btn" class="btn-danger" onclick="clearAllGuestbookRecordings()">🗑️ Clear All</button>
+          </div>
+        </div>
+
+        <div id="gb-admin-list" class="gb-admin-list"></div>
+      </div>
+
       <!-- SETUP WIZARD + WHITE-LABEL BRAND -->
       <div class="admin-card" data-group="setup">
         <h3>🚀 Booth Setup &amp; Brand</h3>
@@ -1781,6 +1955,7 @@
   <script src="js/gif-encoder.js"></script>
   <script src="vendor/jsQR.js"></script>
   <script src="js/payments.js"></script>
+  <script src="js/guestbook.js"></script>
   <script src="js/app.js"></script>
 <script>
 /* Hidden admin access: hold the title (header or the big MEMORY TAB title) for 2 seconds to open the password prompt.

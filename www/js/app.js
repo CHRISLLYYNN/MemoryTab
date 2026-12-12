@@ -44,6 +44,7 @@ const STEP_SUBTITLES = {
   pay: 'Pay via QRPh or enter a voucher code',
   capture: 'Smile! Press Take Photo when you are ready',
   print: 'Retake, mirror, or print',
+  guestbook: 'Leave a quick video or audio greeting',
   qr: 'Scan to save your photos'
 };
 
@@ -107,6 +108,7 @@ const pageStyle = document.getElementById('page-style');
 const pageLayout = document.getElementById('page-layout');
 const pageCapture = document.getElementById('page-capture');
 const pagePrint = document.getElementById('page-print');
+const pageGuestbook = document.getElementById('page-guestbook');
 const pageQr = document.getElementById('page-qr');
 const pageAdmin = document.getElementById('page-admin');
 const video = document.getElementById('webcam');
@@ -435,6 +437,7 @@ function submitAdminLogin() {
   switchAdminTab(document.querySelector('.admin-tab.active')?.dataset.tab || 'printer');
   switchLayoutTab('color');
   stopWebcam();
+  if (typeof cleanupGuestbookSession === 'function') cleanupGuestbookSession();
   if (typeof ensurePayAdminAuth === 'function') {
     ensurePayAdminAuth(config.adminPass);
   }
@@ -478,6 +481,11 @@ function guestBack() {
   if (currentStep === 'print') {
     if (!confirmLeaveGuest('Go back to retake photos? Current photos will be cleared.')) return;
     goToCapturePage();
+    return;
+  }
+  if (currentStep === 'guestbook') {
+    if (typeof skipGuestbookToQr === 'function') skipGuestbookToQr();
+    else goToStartPage();
     return;
   }
   if (currentStep === 'qr') { goToStartPage(); return; }
@@ -864,6 +872,7 @@ function syncAdminFields() {
     const chk = document.getElementById('chk4r-' + t.id);
     if (chk) chk.checked = config.enabled4RTemplates[t.id] !== false;
   });
+  if (typeof syncGuestbookAdminFields === 'function') syncGuestbookAdminFields();
 }
 
 function toggleDigitalSettings() {
@@ -1062,6 +1071,8 @@ async function saveAdminSettings() {
       }
     }
   }
+
+  if (typeof readGuestbookAdminFields === 'function') readGuestbookAdminFields();
 
   applyAdminSettings();
   renderStatsAdmin();
@@ -2352,7 +2363,8 @@ function closeLayoutInspect() {
 
 function hideAllPages() {
   const pagePay = document.getElementById('page-pay');
-  [pageStart, pageStyle, pageLayout, pagePay, pageCapture, pagePrint, pageQr, pageAdmin]
+  const pageGb = document.getElementById('page-guestbook');
+  [pageStart, pageStyle, pageLayout, pagePay, pageCapture, pagePrint, pageGb, pageQr, pageAdmin]
     .filter(Boolean)
     .forEach(p => p.classList.remove('active'));
   document.body.classList.remove('on-start');
@@ -2369,14 +2381,15 @@ function updateStepper(step) {
   const order = payOn
     ? ['start', 'style', 'layout', 'pay', 'capture', 'print', 'qr']
     : ['start', 'style', 'layout', 'capture', 'print', 'qr'];
-  const idx = order.indexOf(step);
+  const effectiveStep = (step === 'guestbook') ? 'qr' : step;
+  const idx = order.indexOf(effectiveStep);
   const stepper = document.getElementById('stepper');
   if (!stepper) return;
   stepper.classList.toggle('hidden', idx < 0);
   const visibleSteps = Array.from(stepper.querySelectorAll('.step')).filter(el => !el.hidden);
   visibleSteps.forEach((el, i) => {
-    el.classList.toggle('active', i === idx);
-    el.classList.toggle('done', idx >= 0 && i < idx);
+    el.classList.toggle('active', step !== 'guestbook' && i === idx);
+    el.classList.toggle('done', idx >= 0 && (i < idx || (step === 'guestbook' && i < idx)));
   });
 }
 
@@ -2403,6 +2416,11 @@ function switchAdminTab(name) {
     requestAnimationFrame(() => buildDesignUploadGrid());
   } else if (name === 'payments' && typeof loadPayAdminTab === 'function') {
     requestAnimationFrame(() => loadPayAdminTab());
+  } else if (name === 'guestbook' && typeof renderGuestbookAdmin === 'function') {
+    requestAnimationFrame(() => {
+      if (typeof syncGuestbookAdminFields === 'function') syncGuestbookAdminFields();
+      renderGuestbookAdmin();
+    });
   }
 }
 
@@ -2421,6 +2439,7 @@ function setCaptureLive(on) {
 
 function showStep(step) {
   stopAdminCamera();
+  if (step !== 'guestbook' && typeof cleanupGuestbookSession === 'function') cleanupGuestbookSession();
   if (typeof closeLayoutInspect === 'function') closeLayoutInspect();
   hideAllPages();
   clearQrTimer();
@@ -2498,6 +2517,7 @@ function goHomeWithConfirm() {
 
 function goToStartPage() {
   clearTimeout(idleTimer);
+  if (typeof cleanupGuestbookSession === 'function') cleanupGuestbookSession();
   if (typeof resetPaymentSession === 'function') resetPaymentSession();
   if (typeof syncPublicPaymentConfig === 'function') syncPublicPaymentConfig();
   resetRetakeState();
@@ -4477,7 +4497,11 @@ async function printStripInner() {
   }
 
   statusEl.innerText = '';
-  goToQrPage();
+  if (typeof isGuestbookEnabled === 'function' && isGuestbookEnabled() && typeof goToGuestbookPage === 'function') {
+    goToGuestbookPage();
+  } else {
+    goToQrPage();
+  }
 }
 
 // digital copy only (no print): used when printing is unavailable or the limit is reached
