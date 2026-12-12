@@ -12,10 +12,10 @@ const DEFAULT_4R_WORDS = {
   polaroid3: "one more time",
   customLabel: "Custom Design",
 
-  // Receipt: Newspaper (PHOTOPLACE NEWS — 3 photos)
-  rNewsMasthead: "PHOTOPLACE NEWS",
+  // Receipt: Newspaper (MEMORY TAB NEWS — 3 photos)
+  rNewsMasthead: "MEMORY TAB NEWS",
   rNewsEdition: "NEWSPAPER EDITION",
-  rNewsPublisher: "PHOTOPLACE INDONESIA",
+  rNewsPublisher: "MEMORY TAB STUDIO",
   rNewsYear: "2026",
   rNewsHeadline: "BY THE BESTIES",
   rNewsSubhead: "UNFILTERED EDITION",
@@ -26,13 +26,13 @@ const DEFAULT_4R_WORDS = {
   // Receipt: Life in Grid (6 photos)
   gridLead: "Life in",
   gridScript: "grid",
-  gridBrand: "BY THEMCHC",
-  gridDate: "09.12.22",
+  gridBrand: "MEMORY TAB",
+  gridDate: "2026",
 
-  // Receipt: Spotify Player (2 photos)
-  spotifyBrand: "Spotify",
-  spotifyTitle: "sesipotrait",
-  spotifySubtitle: "warga negara instastory",
+  // Receipt: Music Player (2 photos)
+  spotifyBrand: "Memory Tab",
+  spotifyTitle: "Memory Tab",
+  spotifySubtitle: "Captured in the moment",
   spotifyTimeLeft: "2:30",
   spotifyTimeRight: "4:20",
 
@@ -41,65 +41,65 @@ const DEFAULT_4R_WORDS = {
   cinemaTicket: "TICKET",
   cinemaAdmit: "ADMIT ONE",
   cinemaStubNo: "45612389",
-  cinemaDate: "28/02/26",
+  cinemaDate: "2026",
   cinemaMiniNo: "9891102",
-  cinemaBrand: "Photo Star",
+  cinemaBrand: "Memory Tab",
 
   // 4R M: Movie Ticket
   movieTitle: "Movie",
-  movieDay: "Sunday, May 25th",
+  movieDay: "Now Showing",
   movieTime: "19:30",
   movieRowLabel: "Row",
   movieRow: "01",
   movieSeatLabel: "Seat",
   movieSeat: "23",
-  movieTicker: "PICTASSO",
+  movieTicker: "MEMORY TAB",
   movieAdmit: "ADMIT MORE",
 
   // 4R N: Day Pass
   dayPass: "DAY PASS",
 
   // 4R O: Pixel Booth
-  pixelBrand: "PIX3LBOOTH",
+  pixelBrand: "MEMORY TAB",
   pixelScript1: "Special",
   pixelScript2: "Day",
 
   // 4R P: Boarding Pass
   boardingTitle: "BOARDING PASS",
-  boardingAirline: "SNAP",
-  boardingAirlineSub: "Ched",
-  boardingLany: "Lany",
+  boardingAirline: "MEMORY",
+  boardingAirlineSub: "Tab",
+  boardingLany: "Memory Tab",
   boardingAirTicket: "AIRTICKET",
-  boardingPassenger: "LN1",
-  boardingClass: "INDIE",
-  boardingFlight: "LN-2014",
+  boardingPassenger: "MT-01",
+  boardingClass: "STUDIO",
+  boardingFlight: "MT-0424",
   boardingGate: "08",
   boardingSeat: "20",
-  boardingDate: "13 JUN 2014",
-  boardingMsgLabel: "MASSAGE:",
-  boardingMsg: "Can't talk to you, so\nI talk about you\nwhen I talk to God",
+  boardingDate: "BOARDING NOW",
+  boardingMsgLabel: "MESSAGE:",
+  boardingMsg: "Capturing every\nsmile and candid\nmoment together",
 
   // 4R Q: Playlist
-  playlist: "Poserbox's Playlist",
-  song1: "ABOUT YOU",
-  artist1: "The 1975",
-  song2: "EVERY BREATH YOU TAKE",
-  artist2: "The Police",
+  playlist: "Memory Tab Playlist",
+  song1: "GOLDEN HOUR",
+  artist1: "Memory Tab",
+  song2: "BEST MEMORIES",
+  artist2: "Studio Sessions",
   btnStop: "⏹",
   btnPlay: "▶",
   btnNext: "⏭",
 
-  // 4R R: Photomatics News (4 poses)
-  newsTitle: "Photomatics News",
-  newsLead: "Memory di sudut",
-  newsHeadline: "PHOTOMATICS",
-  newsFooter: "Photomatics",
+  // 4R R: Memory Tab News (4 poses)
+  newsTitle: "Memory Tab News",
+  newsLead: "Moments in every frame",
+  newsHeadline: "MEMORY TAB",
+  newsFooter: "Memory Tab",
 
   // 4R S: Catch Yours
   catchTitle: "Catch",
   catchTitle2: "Yours",
   catchNote: "Chilling out",
-  catchPhotoBrand: "PHOTO\nPLACE",
+  catchPhotoBrand: "MEMORY\nTAB",
   catchSub: "PHOTO\nTICKET",
   catchPassNo: "No. 001064",
   catchColDay: "Day",
@@ -112,44 +112,44 @@ const DEFAULT_4R_WORDS = {
 
   // 4R U: Breaking News (2x6x2)
   bnTitle: "BREAKING NEWS",
-  bnDate: "07/10/2025",
-  bnBrand: "찍고",
-  bnLocation: "South Korea",
-  bnHeadline: "DRIPPIN BEYOND\nTHE BOUNDARIES",
-  bnCol1Body: "Filled with stylish outfits and confident poses, the crew set a new standard for what playful snapshots should look like. Friends stepped into the booth, framed their best angles, and walked away with keepsakes worth framing.",
-  bnKicker: "SOMEONE HAS\nBEEN SNAPPED\nUP IN A COOL\nPHOTO BOOTH\nMADE BY 찍고",
+  bnDate: "EDITION 01",
+  bnBrand: "Memory Tab",
+  bnLocation: "Studio Edition",
+  bnHeadline: "FRAMED BEYOND\nTHE ORDINARY",
+  bnCol1Body: "Filled with stylish outfits and confident poses, the crew set a new standard for what playful snapshots should look like. Friends stepped into the booth, framed their best angles, and walked away with keepsakes worth keeping.",
+  bnKicker: "SOMEONE HAS\nBEEN SNAPPED\nIN A COOL\nPHOTO BOOTH\nAT MEMORY TAB",
   bnCol2Drop: "A",
-  bnCol2Body: "t the corner studio, friends gathered to freeze a fleeting afternoon into crisp newsprint keepsakes. With every flash of the shutter, candid laughter turned into front-page memories stamped in monochrome.",
-  bnFooter: "찍고 PHOTO BOOTH",
+  bnCol2Body: "t the corner studio, friends gathered to freeze a fleeting afternoon into crisp newsprint keepsakes. With every flash of the shutter, candid laughter turned into front-page memories stamped in style.",
+  bnFooter: "MEMORY TAB STUDIO",
 
-  // 4R V: Friendster / Social Retro Strip
+  // 4R V: Retro Social Strip
   frTab1: "Home",
-  frTab2: "TegoerSapa",
+  frTab2: "Memory Tab",
   frTab3: "Social",
   frBanner: "Posts",
   frProfile: "Profile",
   frProfileSub: "you",
   frEditProfile: "Edit Profile",
-  frCaption: "Nostalgia hits hard with this one\nWOHOO XDDD",
+  frCaption: "Nostalgia hits hard with this one\nBEST DAY EVER",
   frCommentsHead: "Comments",
-  frComment1User: "TegoerSapa",
+  frComment1User: "Memory Tab",
   frComment1Text: "IT'S NICE :)",
-  frComment2User: "???",
-  frComment2Text: "no way.. you-",
+  frComment2User: "Bestie",
+  frComment2Text: "frame this forever!",
 
-  // 4R W: Boothy Call
-  bcBadge1: "Boothy",
+  // 4R W: Memory Call
+  bcBadge1: "Memory",
   bcBadge2: "Call",
 
-  // 4R X: Pictopia Music Lyrics Strip
-  picBrand: "PICTOP!A",
-  picSub: "the\nPlaza Semanggi",
-  picSong: "Penjaga Hati",
-  picArtist: "Nadhif Basalamah",
+  // 4R X: Lyric Player Strip
+  picBrand: "MEMORY TAB",
+  picSub: "the\nPhoto Studio",
+  picSong: "Golden Hour",
+  picArtist: "Memory Tab",
   picTimeStart: "0:08",
   picTimeEnd: "-2:55",
   picLyricsTitle: "Lyrics",
-  picLyricsBody: "Karna bersamamu\nsemua terasa indah\nGundah gulana hatiku telah\nhancur sirna",
+  picLyricsBody: "Here together\nevery frame glows warm\nLaughing in the booth\nkeeps the moment alive",
 
   // 4R Y: Certificate of Status
   certStamp: "APPROVED",
@@ -161,7 +161,7 @@ const DEFAULT_4R_WORDS = {
   certStatusHeading: "Status Options (Circle One)",
   certOpt1: "Active",
   certOpt2: "Ongoing",
-  certOpt3: "Undefined",
+  certOpt3: "Timeless",
   certPostBox: "POST BOX",
 
   // 4R Z: Receipt Cut Strip
@@ -171,24 +171,24 @@ const DEFAULT_4R_WORDS = {
   rcLine1: "1 LITTLE MOMENT, BIG MEMORY",
   rcLine2: "2 HEARTS BEATING AS 1",
   rcLine3: "4 EVER WOULDN'T BE LONG ENOUGH",
-  rcFooter: "Have A Nice Day:)",
+  rcFooter: "Have A Nice Day :)",
   rcBarcodeNum: "0 35545 62336 78 1",
-  rcHandle: "@reallygreatsite",
+  rcHandle: "@memory.tab",
 
   // 4R AA: Love Story Stars Player
   lsSong: "Love Story",
-  lsArtist: "Claudia Alves",
+  lsArtist: "Memory Tab",
 
   // 4R AB: Leopard Polaroids
   leoCap1: "a day to remember",
-  leoDate1: "02.03.2047",
+  leoDate1: "02.03.2026",
   leoCap2: "double the trouble",
-  leoDate2: "15.03.2047",
+  leoDate2: "15.03.2026",
   leoCap3: "memories with you",
-  leoDate3: "27.03.2047",
+  leoDate3: "27.03.2026",
 
   // 4R AC: Film Negative (4 poses)
-  fnBrand: "FILM NEGATIVE",
+  fnBrand: "MEMORY TAB FILM",
   fnNum1: "13",
   fnNum2: "13 A",
   fnNum3: "14",
@@ -197,11 +197,11 @@ const DEFAULT_4R_WORDS = {
   // 4R AD: Viewfinder (4 poses)
   vfPrompt: "photo? take here",
   vfTimecode: "01:04:10:06",
-  vfDate: "Aug.03.2025",
+  vfDate: "MEMORY TAB",
 
   // 4R AE: Do / Do Not (9 poses)
   ddTitle: "Do / Do not",
-  ddDate: "2026.03.08",
+  ddDate: "2026",
   ddSub: "We're the chorus of our youth. Sing it, shout it, save it\nthis is how our story gets written",
   ddCap1: "That's Right",
   ddCap2: "Too close",
@@ -212,83 +212,83 @@ const DEFAULT_4R_WORDS = {
   ddCap7: "Stop hiding !",
   ddCap8: "No messy hair",
   ddCap9: "No wink",
-  ddFootBrand: "인생네컷",
-  ddFootCopy: "Press play on our youth. A band, a moment, a memory in motion.\nWe collect the noise, the silence, the rush of being young",
+  ddFootBrand: "MEMORY TAB",
+  ddFootCopy: "Press play on our youth. A smile, a moment, a memory in motion.\nWe collect the laughter, the flash, and the joy of today",
   ddBadgeTop: "LET'S ENJOY OUR YOUTH",
   ddBadgeBot: "LOVE YOUTH FOREVER",
 
   // 4R AF: Daily Report (6 poses)
   drEdition: "SPECIAL\nEDITION",
-  drMasthead: "The 1975",
+  drMasthead: "Memory Tab",
   drRightTag: "DAILY\nREPORT",
-  drSubLeft: "DIRTY HIT RECORDS",
-  drSubMid: "BEING FUNNY IN FOREIGN LANGUAGE",
-  drSubDate: "14 OKT 2022",
-  drHeadline: "ABOUT YOU",
+  drSubLeft: "MEMORY TAB STUDIO",
+  drSubMid: "MEMORIES IN EVERY FRAME",
+  drSubDate: "EDITION 01",
+  drHeadline: "ALL ABOUT US",
   drCardYear: "2026",
-  drCardScript: "Greyva Phooto",
-  drCardTag: "GREYVA",
-  drCardCity: "KEPANJEN CITY",
-  drCardQuote: "Relationship itu bukan tentang siapa yang paling effort, but who stays when things get hard.",
+  drCardScript: "Memory Tab",
+  drCardTag: "MEMORY",
+  drCardCity: "STUDIO EDITION",
+  drCardQuote: "It isn't just about the pose—it's about the people smiling beside you.",
 
   // 4R AG: Breaking Edition (4 poses)
-  beHandleTop: "@selfprojectbooth",
+  beHandleTop: "@memory.tab",
   beHeadline: "BREAKING NEWS",
-  beHandleBot: "selfprojectbooth",
-  beDate: "Saturday, September\n20, 2035",
+  beHandleBot: "memory.tab",
+  beDate: "Memory Tab\nStudio Edition",
 
   // 4R AH: Mart Receipt (3 poses, 2x6x2)
-  mrStore: "SAYCHEESE MART",
-  mrAddr: "Mataram, Nusa Tenggara Barat",
-  mrTel: "Tel. (0370) 111234",
-  mrDate: "10/01/2026",
-  mrTime: "10:20:30 AM",
-  mrInvoice: "Invoice No. 1112233",
-  mrItem1: "1  X  PHOTO STRIP 2X3",
-  mrPrice1: "RP. 25.000",
-  mrItem2: "(+)     XTRA CUTE",
-  mrPrice2: "RP.        0",
-  mrItem3: "XTRA SMILE",
-  mrPrice3: "RP.        0",
-  mrTotalPrice: "RP. 25.000",
+  mrStore: "MEMORY TAB MART",
+  mrAddr: "Studio Counter · Booth 01",
+  mrTel: "Tel. (00) 0424-0001",
+  mrDate: "TODAY",
+  mrTime: "SESSION LIVE",
+  mrInvoice: "Invoice No. 0424",
+  mrItem1: "1  X  PHOTO STRIP 2X6",
+  mrPrice1: "INCLUDED",
+  mrItem2: "(+)     EXTRA CUTE",
+  mrPrice2: "$ 0.00",
+  mrItem3: "EXTRA SMILE",
+  mrPrice3: "$ 0.00",
+  mrTotalPrice: "PRICELESS",
   mrThank: "* THANK YOU *",
-  mrHandle: "@its.saycheese",
+  mrHandle: "@memory.tab",
 
   // 4R AI: Insta Collage (4 poses)
-  icUser: "DailyMates",
-  icStudioMain: "Daily",
-  icStudioDrop: "S",
-  icStudioTop: "pace",
-  icStudioBot: "tudio",
+  icUser: "memory.tab",
+  icStudioMain: "Memory",
+  icStudioDrop: "T",
+  icStudioTop: "ab",
+  icStudioBot: "booth",
 
-  // 4R AJ: Caramel Cinema (4 poses)
-  ccTitle: "CARAMEL CLICK",
+  // 4R AJ: Studio Cinema (4 poses)
+  ccTitle: "MEMORY TAB CINEMA",
   ccFilm: "FILM: LOVE IN A SNAPSHOT",
-  ccLoc: "Location: Caramel cinema",
+  ccLoc: "Location: Memory Tab",
   ccRoom: "Room: 3",
   ccSeat: "Seat: H7, H8",
-  ccClass: "Adult Gold Class",
-  ccStubBrand: "Caramel Click",
+  ccClass: "Studio Gold Class",
+  ccStubBrand: "Memory Tab",
   ccStubSub: "PHOTOBOOTH",
-  ccQuote: "\"Wish you have a nice time with Caramel Click ! \"",
+  ccQuote: "\"Wishing you a wonderful time at Memory Tab!\"",
   ccBowNote: "the\ncutiest !",
 
   // 4R AK: Glass Player (3 poses, 2x6x2)
-  gpApp: "iPhoto",
-  gpTitle: "Tjepret Dulu, Senang Kemudian",
-  gpArtist: "Tjepret Box",
+  gpApp: "Memory Tab",
+  gpTitle: "Snap First, Smile Forever",
+  gpArtist: "Memory Tab",
   gpTimeStart: "0.15",
   gpTimeEnd: "-4.20",
 
   // 4R AL: Calendar 2027 (3 poses)
-  calBrand: "Photomatics",
+  calBrand: "Memory Tab",
   calTagLeft: "365 Days of Memories",
-  calTagRight: "PHOTOMATICS NEWSPAPER",
-  calTitle: "Photomatics Calendar",
+  calTagRight: "MEMORY TAB EDITION",
+  calTitle: "Memory Tab Calendar",
   calYear: "2027",
 
-  // 4R AM: Lyfe Receipt (5 poses)
-  lyBrand: "LYFE",
+  // 4R AM: Memory Receipt (5 poses)
+  lyBrand: "MEMORY TAB",
   lyTitle: "RECEIPT",
   lyItems: "99 ×|INSIDE JOKES\n1 ×|QUALITY TIME\n∞ ×|HAPPINESS",
   lyNextFrame: "SEE YOU IN THE NEXT FRAME!",
@@ -299,18 +299,18 @@ const DEFAULT_4R_WORDS = {
   lyPolicyBody: "MOMENTS ARE NON-REFUNDABLE.\nPLEASE KEEP THIS RECEIPT FOREVER.",
 
   // 4R AN: Flight Pass (4 poses)
-  fpAirline: "DETIK AIR",
-  fpFrom: "USA",
-  fpTo: "CN",
-  fpFlight: "GF 6815",
+  fpAirline: "MEMORY AIR",
+  fpFrom: "MT",
+  fpTo: "4EV",
+  fpFlight: "MT 0424",
   fpGate: "15",
   fpSeat: "18A",
-  fpDepDate: "AUG 16",
-  fpDepTime: "10:15 AM",
-  fpMargin: "DETIK RUPA",
-  fpDestVal: "CHINA",
-  fpFootDate: "AUG 16, 2026",
-  fpBoothVal: "DETIK RUPA",
+  fpDepDate: "TODAY",
+  fpDepTime: "BOARDING",
+  fpMargin: "MEMORY TAB",
+  fpDestVal: "FOREVER",
+  fpFootDate: "STUDIO EDITION",
+  fpBoothVal: "MEMORY TAB",
 
   // 4R AO: Memory Gram (4 poses)
   mgName: "Memory Tab",
@@ -324,7 +324,7 @@ const DEFAULT_4R_WORDS = {
   mgLikes: "1,204 likes",
   mgCaption: "Four frames, one moment. Colour strips printed while you wait.",
   mgTags: "#memorytab #photobooth #colourstrip",
-  mgTime: "2 HOURS AGO",
+  mgTime: "JUST NOW",
   mgFootLeft: "RECEIPT & COLOUR PHOTOBOOTH",
   mgFootRight: "SESSION 0424"
 };
@@ -393,7 +393,7 @@ const TEMPLATE_WORD_GROUPS = [
     ]
   },
   {
-    title: "R · Photomatics News (4R)",
+    title: "R · Memory Tab News (4R)",
     fields: [
       { key: "newsTitle", label: "Newspaper masthead", max: 32 },
       { key: "newsLead", label: "Script lead-in line", max: 36 },
@@ -408,7 +408,7 @@ const TEMPLATE_WORD_GROUPS = [
       { key: "catchTitle2", label: "Top script line 2", max: 20 },
       { key: "catchNote", label: "Middle Polaroid handwriting", max: 32 },
       { key: "catchPhotoBrand", label: "Bottom Polaroid corner label", type: "textarea", rows: 2, max: 28 },
-      { key: "catchSub", label: "Pink ticket heading", type: "textarea", rows: 2, max: 28 },
+      { key: "catchSub", label: "Ticket heading", type: "textarea", rows: 2, max: 28 },
       { key: "dayPass", label: "Day Pass stub label", max: 20 },
       { key: "catchPassNo", label: "Ticket number", max: 20 },
       { key: "catchColDay", label: "Ticket column 1", max: 14 },
@@ -444,7 +444,7 @@ const TEMPLATE_WORD_GROUPS = [
       { key: "frTab1", label: "Top tab 1", max: 16 },
       { key: "frTab2", label: "Top tab 2", max: 18 },
       { key: "frTab3", label: "Top tab 3", max: 16 },
-      { key: "frBanner", label: "Blue bar title", max: 20 },
+      { key: "frBanner", label: "Top bar title", max: 20 },
       { key: "frProfile", label: "Profile heading", max: 20 },
       { key: "frProfileSub", label: "Sub-handle under Profile", max: 16 },
       { key: "frEditProfile", label: "Right action label", max: 20 },
@@ -457,14 +457,14 @@ const TEMPLATE_WORD_GROUPS = [
     ]
   },
   {
-    title: "W · Boothy Call Dots (4R 2×6×2)",
+    title: "W · Memory Call Dots (4R 2×6×2)",
     fields: [
-      { key: "bcBadge1", label: "Green heart line 1", max: 18 },
-      { key: "bcBadge2", label: "Green heart line 2", max: 18 }
+      { key: "bcBadge1", label: "Heart badge line 1", max: 18 },
+      { key: "bcBadge2", label: "Heart badge line 2", max: 18 }
     ]
   },
   {
-    title: "X · Pictopia Lyrics Player (4R 2×6×2)",
+    title: "X · Lyric Player Strip (4R 2×6×2)",
     fields: [
       { key: "picBrand", label: "Top bold brand", max: 24 },
       { key: "picSub", label: "Venue subtitle", type: "textarea", rows: 2, max: 40 },
@@ -620,7 +620,7 @@ const TEMPLATE_WORD_GROUPS = [
     ]
   },
   {
-    title: "AJ · Caramel Cinema (4R 4×6)",
+    title: "AJ · Studio Cinema (4R 4×6)",
     fields: [
       { key: "ccTitle", label: "Ticket heading", max: 28 },
       { key: "ccFilm", label: "Film subtitle", max: 36 },
@@ -655,7 +655,7 @@ const TEMPLATE_WORD_GROUPS = [
     ]
   },
   {
-    title: "AM · Lyfe Receipt (4R 4×6)",
+    title: "AM · Memory Receipt (4R 4×6)",
     fields: [
       { key: "lyBrand", label: "Top & bottom dot-matrix brand", max: 16 },
       { key: "lyTitle", label: "Main title", max: 18 },
@@ -705,7 +705,7 @@ const TEMPLATE_WORD_GROUPS = [
     ]
   },
   {
-    title: "Newspaper — Photoplace News (Receipt)",
+    title: "Newspaper — Memory Tab News (Receipt)",
     fields: [
       { key: "rNewsMasthead", label: "Top banner title", max: 32 },
       { key: "rNewsEdition", label: "Sub-bar left text", max: 28 },
@@ -728,7 +728,7 @@ const TEMPLATE_WORD_GROUPS = [
     ]
   },
   {
-    title: "Spotify Strip (Receipt)",
+    title: "Music Player Strip (Receipt)",
     fields: [
       { key: "spotifyBrand", label: "Top app brand", max: 24 },
       { key: "spotifyTitle", label: "Track / handle name", max: 32 },
@@ -754,12 +754,42 @@ const TEMPLATE_WORD_GROUPS = [
   }
 ];
 
+function mtStudioBrand() {
+  if (typeof config === 'undefined') return 'Memory Tab';
+  const studio = String(config.studioName || '').trim();
+  const event = String(config.eventTitle || '').trim();
+  return studio || event || 'Memory Tab';
+}
+
+function mtStudioHandle(prefixAt) {
+  const raw = mtStudioBrand().toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '') || 'memory.tab';
+  return (prefixAt ? '@' : '') + raw;
+}
+
+function applyMtBrandToWord(val) {
+  const brand = mtStudioBrand();
+  if (!val || brand === 'Memory Tab') return val;
+  const compact = brand.replace(/\s+/g, '') || 'MemoryTab';
+  const tag = '#' + (brand.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'memorytab');
+  return String(val)
+    .replace(/MEMORY TAB/g, brand.toUpperCase())
+    .replace(/Memory Tab/g, brand)
+    .replace(/MemoryTab/g, compact)
+    .replace(/MEMORY\nTAB/g, brand.toUpperCase().replace(/\s+/g, '\n'))
+    .replace(/@memory\.tab/gi, mtStudioHandle(true))
+    .replace(/memory\.tab/gi, mtStudioHandle(false))
+    .replace(/#memorytab/gi, tag);
+}
+
 function word4r(key, fallback) {
   const words = (typeof config !== 'undefined' && config.template4RWords) ? config.template4RWords : {};
-  if (Object.prototype.hasOwnProperty.call(words, key)) {
-    return words[key];
+  const hasSaved = Object.prototype.hasOwnProperty.call(words, key);
+  const raw = hasSaved ? words[key] : fallback;
+  const def = Object.prototype.hasOwnProperty.call(DEFAULT_4R_WORDS, key) ? DEFAULT_4R_WORDS[key] : null;
+  if (def !== null && raw === def) {
+    return applyMtBrandToWord(raw);
   }
-  return fallback;
+  return raw;
 }
 
 let config = {

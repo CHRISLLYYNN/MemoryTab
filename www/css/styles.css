@@ -2399,7 +2399,7 @@ body.layout-picker-spotlight #page-layout .layout-confirm-actions .btn-primary {
   align-items: center;
   gap: 16px;
   width: 100%;
-  max-width: 680px;
+  max-width: 960px;
 }
 .capture-chip {
   font-family: var(--font-mono);
@@ -2425,10 +2425,14 @@ body.layout-picker-spotlight #page-layout .layout-confirm-actions .btn-primary {
   overflow: hidden;
   box-shadow: 0 16px 40px rgba(40, 35, 31, 0.22);
 }
-.video-wrapper video {
+.video-wrapper video,
+#capture-video-wrapper > video#webcam {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.video-wrapper video {
   transform: scaleX(-1); /* Studio mirror preview */
 }
 .video-wrapper.cam-rotate video {
@@ -5472,9 +5476,13 @@ body.capture-live .video-wrapper {
 @media (min-width: 681px) {
   #page-start.active,
   #page-style.active,
-  #page-layout.active {
+  #page-layout.active,
+  #page-capture.active {
     flex: 1 0 auto;
     justify-content: center;
+  }
+  #page-capture.active {
+    max-width: min(98%, 1200px);
   }
 
   /* Start screen: fill tablet canvas comfortably without shrinking */
@@ -5680,6 +5688,60 @@ body.capture-live .video-wrapper {
     padding: 12px 24px;
     font-size: 13px;
   }
+
+  /* Camera capture viewfinder on tablets/iPads (landscape & portrait) */
+  #page-capture .capture-stage {
+    max-width: min(96%, 1040px);
+    gap: clamp(10px, 1.4dvh, 18px);
+  }
+  #page-capture #capture-video-wrapper {
+    width: min(100%, 960px, calc((100dvh - 300px) * 4 / 3));
+    max-width: 960px;
+    border-radius: var(--radius-lg, 18px);
+    box-shadow: 0 20px 52px rgba(40, 35, 31, 0.26);
+  }
+  #page-capture #capture-video-wrapper > video#webcam {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  #page-capture .countdown-overlay {
+    font-size: clamp(96px, 16vw, 170px);
+  }
+  #page-capture .capture-chip {
+    font-size: 13px;
+    padding: 7px 18px;
+  }
+  #page-capture .capture-dot {
+    width: 12px;
+    height: 12px;
+  }
+  #page-capture .capture-progress {
+    font-size: 13px;
+  }
+  #page-capture .controls .btn-primary,
+  #page-capture .controls .btn-secondary {
+    min-height: 48px;
+    padding: 12px 24px;
+  }
+}
+
+/* Landscape iPad & compact-height tablets: keep large camera while keeping Take Photo visible */
+@media (min-width: 681px) and (orientation: landscape) and (max-height: 880px) {
+  #page-capture .capture-stage {
+    gap: 8px;
+  }
+  #page-capture #capture-video-wrapper {
+    width: min(100%, 880px, calc((100dvh - 300px) * 4 / 3));
+  }
+  #page-capture .capture-chip {
+    padding: 4px 14px;
+    font-size: 12px;
+  }
+  #page-capture .filter-row button {
+    min-height: 34px;
+    padding: 6px 12px;
+  }
 }
 
 /* Portrait iPad & tall tablets: expand start gallery and showcase 4 big 2x2 cards */
@@ -5756,7 +5818,72 @@ body.capture-live .video-wrapper {
   #page-layout .tile-format {
     font-size: clamp(12px, 1.45vw, 14px);
   }
+
+  /* Portrait iPad: maximize live camera viewfinder width comfortably */
+  #page-capture .capture-stage {
+    max-width: min(97%, 1040px);
+    gap: clamp(14px, 1.8dvh, 22px);
+  }
+  #page-capture #capture-video-wrapper {
+    width: min(100%, 960px);
+    max-width: 960px;
+  }
 }
 
+/* Full-bleed symmetric print target */
+#print-image-target {
+  display: none;
+}
 
+@media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    background: #ffffff !important;
+    overflow: hidden !important;
+  }
 
+  body > *:not(#print-image-target) {
+    display: none !important;
+  }
+
+  #print-image-target {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    position: fixed !important;
+    inset: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    background: #ffffff !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  #print-image-target img {
+    display: block !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    object-fit: contain !important;
+    object-position: center center !important;
+  }
+
+  #print-image-target.mode-thermal {
+    position: static !important;
+    display: block !important;
+    height: auto !important;
+  }
+
+  #print-image-target.mode-thermal img {
+    height: auto !important;
+  }
+}

@@ -250,26 +250,7 @@ function loadConfig() {
       }
     });
     const words4r = Object.assign({}, config.template4RWords, saved.template4RWords || {});
-    const LEGACY_WORD_DEFAULTS = {
-      playlist: ["The Photo Booth Playlist", "Memory Tab"],
-      song1: ["Memory Tab", "Memories With You"],
-      artist1: ["The Best Day", "You & Friends"],
-      song2: ["Smile For The Camera", "Good Vibes"],
-      artist2: ["Good Times", "Forever"],
-      movieTitle: ["MOVIE TICKET"],
-      movieAdmit: ["*  ADMIT MORE  *"],
-      pixelBrand: ["PIXEL BOOTH"],
-      newsTitle: ["PHOTO NEWS"],
-      newsHeadline: ["MEMORY OF A LIFETIME"],
-      catchTitle: ["Catch Yours"],
-      catchSub: ["PHOTO BOOTH MEMORIES"],
-      calYear: ["2026"]
-    };
-    Object.keys(LEGACY_WORD_DEFAULTS).forEach(k => {
-      if (LEGACY_WORD_DEFAULTS[k].includes(words4r[k])) {
-        words4r[k] = DEFAULT_4R_WORDS[k];
-      }
-    });
+    migrateLegacy4RWords(words4r);
     const designs4r = Object.assign({}, config.layoutDesigns4R, saved.layoutDesigns4R || {});
     const designMeta4r = Object.assign({}, config.layoutDesignSettings4R, saved.layoutDesignSettings4R || {});
     Object.assign(config, saved);
@@ -289,6 +270,130 @@ function loadConfig() {
   } catch (e) {
     console.warn('Ignoring unreadable saved settings:', e);
   }
+}
+
+function migrateLegacy4RWords(words4r) {
+  if (!words4r || typeof words4r !== 'object' || typeof DEFAULT_4R_WORDS !== 'object') return;
+  const LEGACY_WORD_DEFAULTS = {
+    rNewsMasthead: ["PHOTOPLACE NEWS"],
+    rNewsPublisher: ["PHOTOPLACE INDONESIA"],
+    gridBrand: ["BY THEMCHC"],
+    gridDate: ["09.12.22"],
+    spotifyBrand: ["Spotify"],
+    spotifyTitle: ["sesipotrait"],
+    spotifySubtitle: ["warga negara instastory"],
+    cinemaBrand: ["Photo Star"],
+    movieTicker: ["PHOTO PLACE", "PHOTO-PLACE"],
+    movieTitle: ["MOVIE TICKET"],
+    movieAdmit: ["*  ADMIT MORE  *"],
+    pixelBrand: ["PIX3LBOOTH", "PIXEL BOOTH"],
+    boardingAirline: ["PICTASSO"],
+    boardingAirlineSub: ["air"],
+    boardingLany: ["Lany"],
+    boardingMsgLabel: ["MASSAGE:"],
+    boardingMsg: ["It took both of us\nto go through\nthat moment"],
+    playlist: ["Poserbox's Playlist", "The Photo Booth Playlist", "Memory Tab"],
+    song1: ["ABOUT YOU", "Memory Tab", "Memories With You"],
+    artist1: ["The 1975", "The Best Day", "You & Friends"],
+    song2: ["SO CLOSE YET SO FAR", "Smile For The Camera", "Good Vibes"],
+    artist2: ["The Police", "Good Times", "Forever"],
+    newsTitle: ["Photomatics News", "PHOTO NEWS"],
+    newsLead: ["Memory di sudut kota"],
+    newsHeadline: ["SNAP Ched", "MEMORY OF A LIFETIME"],
+    newsFooter: ["Photomatics"],
+    catchTitle: ["Catch Yours"],
+    catchPhotoBrand: ["PICTASSO\nPHOTO", "PHOTO\nPLACE"],
+    catchSub: ["PHOTO BOOTH MEMORIES"],
+    tinyArchiveCaption: ["A tiny archive 찍고"],
+    bnLocation: ["South Korea"],
+    bnKicker: ["SOMEONE HAS\nBEEN SNAPPED\nIN A COOL\nPHOTO BOOTH\nAT PICTOPIA"],
+    bnFooter: ["PHOTOPLACE"],
+    frTab2: ["TegoerSapa"],
+    frComment1User: ["TegoerSapa"],
+    bcBadge1: ["Boothy"],
+    bcBadge2: ["Call"],
+    picBrand: ["PICTOP!A"],
+    picSub: ["the\nPhotostudio"],
+    picSong: ["Penjaga Hati"],
+    picArtist: ["Nadhif Basalamah"],
+    picLyricsBody: ["Karna bersamamu semua terasa indah\nGundah gulana hatiku pun hancur sirna\nJanji ku tak kan ku lepas wahai kau bidadariku\ndari surga\nTuk selamanya"],
+    certTitle: ["CERTIFICATE OF CONFUSION", "CERTIFICATE OF STATUS"],
+    certNameLabel: ["Full Name"],
+    certOpt1: ["Confused"],
+    certOpt2: ["Very Confused"],
+    certOpt3: ["Totally Lost"],
+    rcHeading: ["PICTOP!A"],
+    rcSubheading: ["Plaza Semanggi Lt. UG No. 6"],
+    rcLine3: ["4 EVER WOULDN'T BE LONG ENOUGH"],
+    rcHandle: ["@pictopia.id"],
+    lsArtist: ["Taylor Swift"],
+    leoDate1: ["02.03.26"],
+    leoDate2: ["15.03.26"],
+    leoDate3: ["27.03.26"],
+    fnBrand: ["FILM NEGATIVE"],
+    vfDate: ["Aug.03.2025"],
+    ddDate: ["2026.03.08"],
+    ddFootBrand: ["인생네컷"],
+    ddFootCopy: ["Press play on our youth. A band, a moment, a memory in motion.\nWe collect the noise, the silence, the rush of being young"],
+    drMasthead: ["The 1975"],
+    drSubLeft: ["DIRTY HIT RECORDS"],
+    drSubMid: ["BEING FUNNY IN FOREIGN LANGUAGE"],
+    drSubDate: ["14 OKT 2022"],
+    drHeadline: ["ABOUT YOU"],
+    drCardScript: ["Greyva Phooto"],
+    drCardTag: ["GREYVA"],
+    drCardCity: ["KEPANJEN CITY"],
+    drCardQuote: ["Relationship itu bukan tentang siapa yang paling effort, but who stays when things get hard."],
+    beHandleTop: ["@selfprojectbooth"],
+    beHandleBot: ["selfprojectbooth"],
+    beDate: ["Saturday, September\n20, 2035"],
+    mrStore: ["SAYCHEESE MART"],
+    mrAddr: ["Mataram, Nusa Tenggara Barat"],
+    mrTel: ["Tel. (0370) 111234"],
+    mrDate: ["10/01/2026"],
+    mrTime: ["10:20:30 AM"],
+    mrInvoice: ["Invoice No. 1112233"],
+    mrItem1: ["1  X  PHOTO STRIP 2X3"],
+    mrPrice1: ["RP. 25.000"],
+    mrPrice2: ["RP.        0"],
+    mrPrice3: ["RP.        0"],
+    mrTotalPrice: ["RP. 25.000"],
+    mrHandle: ["@its.saycheese"],
+    icUser: ["DailyMates"],
+    icStudioMain: ["Daily"],
+    icStudioDrop: ["S"],
+    icStudioTop: ["pace"],
+    icStudioBot: ["tudio"],
+    ccTitle: ["CARAMEL CLICK"],
+    ccLoc: ["Location: Caramel cinema"],
+    ccClass: ["Adult Gold Class"],
+    ccStubBrand: ["Caramel Click"],
+    ccQuote: ["\"Wish you have a nice time with Caramel Click ! \""],
+    gpApp: ["iPhoto"],
+    gpTitle: ["Tjepret Dulu, Senang Kemudian"],
+    gpArtist: ["Tjepret Box"],
+    calBrand: ["Photomatics"],
+    calTagRight: ["PHOTOMATICS NEWSPAPER"],
+    calTitle: ["Photomatics Calendar"],
+    calYear: ["2026"],
+    lyBrand: ["LYFE"],
+    fpAirline: ["DETIK AIR"],
+    fpFrom: ["USA"],
+    fpTo: ["CN"],
+    fpFlight: ["GF 6815"],
+    fpDepDate: ["AUG 16"],
+    fpDepTime: ["10:15 AM"],
+    fpMargin: ["DETIK RUPA"],
+    fpDestVal: ["CHINA"],
+    fpFootDate: ["AUG 16, 2026"],
+    fpBoothVal: ["DETIK RUPA"],
+    mgTime: ["2 HOURS AGO"]
+  };
+  Object.keys(LEGACY_WORD_DEFAULTS).forEach(k => {
+    if (LEGACY_WORD_DEFAULTS[k].includes(words4r[k])) {
+      words4r[k] = DEFAULT_4R_WORDS[k];
+    }
+  });
 }
 
 /* =========================================================
@@ -445,6 +550,7 @@ async function importSettings(event) {
       }
     });
     const words4r = Object.assign({}, DEFAULT_4R_WORDS, (incoming.template4RWords || data.template4RWords || {}));
+    migrateLegacy4RWords(words4r);
     Object.assign(config, incoming);
     config.enabledLayouts = layouts;
     config.enabled4RTemplates = templates4r;
@@ -4122,16 +4228,23 @@ function browserPrint(canvasBooth, photoMode) {
 
   if (!printContainer) { window.print(); return Promise.resolve(); }
   printContainer.className = modeClass;
-  printContainer.innerHTML = `<img src="${imgData}" />`;
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      window.print();
+  printContainer.innerHTML = '';
+  const printImg = document.createElement('img');
+  printImg.alt = '';
+  printImg.src = imgData;
+  printContainer.appendChild(printImg);
+  const waitReady = typeof printImg.decode === 'function'
+    ? Promise.race([printImg.decode().catch(() => {}), new Promise(r => setTimeout(r, 350))])
+    : new Promise(r => setTimeout(r, 150));
+  return waitReady.then(() => {
+    window.print();
+    return new Promise((resolve) => {
       setTimeout(() => {
         printContainer.innerHTML = '';
         printContainer.className = '';
         resolve();
       }, 500);
-    }, 150);
+    });
   });
 }
 

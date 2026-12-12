@@ -618,7 +618,7 @@ function renderNewspaperTemplate(ctx, width) {
   // Banner title
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  let mast = String(wText('rNewsMasthead', 'PHOTOPLACE NEWS') || 'PHOTOPLACE NEWS').toUpperCase();
+  let mast = String(wText('rNewsMasthead', 'MEMORY TAB NEWS') || 'MEMORY TAB NEWS').toUpperCase();
   let ms = 48;
   ctx.font = `900 ${ms}px ${serif}`;
   while (ctx.measureText(mast).width > innerW && ms > 24) { ms -= 2; ctx.font = `900 ${ms}px ${serif}`; }
@@ -631,7 +631,7 @@ function renderNewspaperTemplate(ctx, width) {
   ctx.fillText(String(wText('rNewsEdition', 'NEWSPAPER EDITION') || '').toUpperCase(), L + 4, 118);
   ctx.textAlign = 'center';
   ctx.fillText('✳', L + innerW * 0.30, 120);
-  ctx.fillText(String(wText('rNewsPublisher', 'PHOTOPLACE INDONESIA') || '').toUpperCase(), width / 2, 118);
+  ctx.fillText(String(wText('rNewsPublisher', 'MEMORY TAB STUDIO') || '').toUpperCase(), width / 2, 118);
   ctx.fillText('✳', L + innerW * 0.72, 120);
   ctx.textAlign = 'right';
   ctx.fillText(String(wText('rNewsYear', '2026') || '').toUpperCase(), R - 4, 118);
@@ -715,7 +715,7 @@ function renderNewspaperTemplate(ctx, width) {
   ctx.fillRect(L, 1034, innerW, 1.5);
   ctx.font = `700 12.5px ${sans}`;
   ctx.textAlign = 'left';
-  ctx.fillText(String(wText('rNewsPublisher', 'PHOTOPLACE INDONESIA') || '').toUpperCase(), L, 1064);
+  ctx.fillText(String(wText('rNewsPublisher', 'MEMORY TAB STUDIO') || '').toUpperCase(), L, 1064);
   ctx.textAlign = 'right';
   ctx.fillText(String(wText('rNewsPage', 'PAGE 01') || '').toUpperCase(), R, 1064);
 }
@@ -785,9 +785,9 @@ function renderGridTemplate(ctx, width) {
   ctx.fillStyle = ink;
   ctx.font = `600 17px ${sans}`;
   ctx.textAlign = 'left';
-  ctx.fillText(String(wText('gridBrand', 'BY THEMCHC') || '').toUpperCase(), marginX, 1052);
+  ctx.fillText(String(wText('gridBrand', 'MEMORY TAB') || '').toUpperCase(), marginX, 1052);
   ctx.textAlign = 'right';
-  const dateStr = String(wText('gridDate', '09.12.22') || '').trim() || evDateText(evDateObj().toLocaleDateString());
+  const dateStr = String(wText('gridDate', '2026') || '').trim() || evDateText(evDateObj().toLocaleDateString());
   ctx.fillText(dateStr.toUpperCase(), width - marginX, 1052);
 }
 
@@ -1706,7 +1706,7 @@ function renderBoardingPassTemplate(ctx, width) {
   ctx.font = `700 38px ${sans}`;
   ctx.fillText("BOARDING PASS", L, 76);
   ctx.font = `bold 13px ${mono}`;
-  ctx.fillText("MEMORY TAB AIR", L, 102);
+  ctx.fillText((typeof mtStudioBrand === 'function' ? mtStudioBrand() : 'Memory Tab').toUpperCase() + " AIR", L, 102);
   drawPlane(ctx, R - 30, 72, 0.85, "#ffffff");
   ctx.fillStyle = "#000000";
 
@@ -2107,7 +2107,7 @@ function renderInstaTemplate(ctx, width) {
   ctx.fillStyle = ink;
   ctx.textAlign = "left";
   ctx.font = "700 21px 'Space Grotesk', sans-serif";
-  ctx.fillText("memory.tab", 100, 88);
+  ctx.fillText(typeof mtStudioHandle === 'function' ? mtStudioHandle(false) : "memory.tab", 100, 88);
   ctx.fillStyle = muted;
   ctx.font = "500 13px 'Space Grotesk', sans-serif";
   let sub = evName() || "Photobooth memories";
@@ -2158,7 +2158,7 @@ function renderInstaTemplate(ctx, width) {
   ctx.fillText("1,248 likes", pad, 766);
 
   ctx.font = "700 16px 'Space Grotesk', sans-serif";
-  const handle = "memory.tab";
+  const handle = typeof mtStudioHandle === 'function' ? mtStudioHandle(false) : "memory.tab";
   ctx.fillText(handle, pad, 796);
   const handleW = ctx.measureText(handle).width;
   ctx.font = "400 16px 'Space Grotesk', sans-serif";
@@ -2268,7 +2268,7 @@ function renderSpotifyTemplate(ctx, width) {
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.font = "700 21px 'Space Grotesk', sans-serif";
-  const brand = String(wText('spotifyBrand', 'Spotify') || 'Spotify');
+  const brand = String(wText('spotifyBrand', typeof mtStudioBrand === 'function' ? mtStudioBrand() : 'Memory Tab') || 'Memory Tab');
   ctx.fillText(brand, logoX + 22, topY + 1);
 
   // Scan wave bars on right side of header
@@ -2308,7 +2308,7 @@ function renderSpotifyTemplate(ctx, width) {
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "center";
   ctx.fillStyle = ink;
-  let songTitle = String(wText('spotifyTitle', 'sesipotrait') || 'sesipotrait');
+  let songTitle = String(wText('spotifyTitle', typeof mtStudioBrand === 'function' ? mtStudioBrand() : 'Memory Tab') || 'Memory Tab');
   let tf = 28;
   ctx.font = `700 ${tf}px 'Space Grotesk', sans-serif`;
   while (ctx.measureText(songTitle).width > artW - 40 && tf > 16) {
@@ -2319,7 +2319,7 @@ function renderSpotifyTemplate(ctx, width) {
 
   ctx.fillStyle = muted;
   ctx.font = "400 16px 'Space Grotesk', sans-serif";
-  let sub = String(wText('spotifySubtitle', 'warga negara instastory') || '');
+  let sub = String(wText('spotifySubtitle', 'Captured in the moment') || '');
   ctx.fillText(sub, width / 2, infoY + 26);
 
   // Scrubber line + timestamps
@@ -2684,7 +2684,7 @@ function renderPhotocardTemplate(ctx, width) {
   }
   ctx.textAlign = "center";
   ctx.font = "600 12px 'Courier Prime', monospace";
-  ctx.fillText("MEMORY TAB OFFICIAL PHOTOCARD", width / 2, 1044);
+  ctx.fillText((typeof mtStudioBrand === 'function' ? mtStudioBrand() : 'Memory Tab').toUpperCase() + " OFFICIAL PHOTOCARD", width / 2, 1044);
 }
 
 /* =========================================================

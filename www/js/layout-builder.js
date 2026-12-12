@@ -321,6 +321,8 @@ function builderSyncMetaInputs() {
   if (paperWrap) paperWrap.hidden = builderDraft.size !== 'receipt';
   const testBtn = document.getElementById('builder-print-test-btn');
   if (testBtn) testBtn.hidden = builderDraft.size !== 'receipt';
+  const syncBtn = document.getElementById('builder-sync-strips-btn');
+  if (syncBtn) syncBtn.hidden = !builderDraft.doubleStrip;
 
   const exists = (config.customLayouts4R || []).some(l => l.id === builderDraft.id)
     || (config.customReceiptLayouts || []).some(l => l.id === builderDraft.id);
@@ -1028,9 +1030,46 @@ function builderCenterItem() {
   const item = builderSelectedItem();
   if (!item) return;
   const dims = builderPageDims();
-  item.x = Math.round((dims.w - item.w) / 2);
+  if (builderDraft && builderDraft.doubleStrip) {
+    const halfW = dims.w / 2;
+    const isRightStrip = (Number(item.x) || 0) + (Number(item.w) || 0) / 2 >= halfW;
+    item.x = Math.round((isRightStrip ? halfW : 0) + (halfW - item.w) / 2);
+  } else {
+    item.x = Math.round((dims.w - item.w) / 2);
+  }
   builderSyncInspectorNumbers(item);
   renderBuilderCanvas();
+}
+
+function builderSyncStrips() {
+  if (!builderDraft || !builderDraft.doubleStrip) return;
+  const dims = builderPageDims(builderDraft);
+  const halfW = Math.round(dims.w / 2);
+  const items = builderDraft.items || [];
+  const leftItems = items.filter(it => (Number(it.x) || 0) + (Number(it.w) || 0) / 2 < halfW);
+  const rightItems = items.filter(it => (Number(it.x) || 0) + (Number(it.w) || 0) / 2 >= halfW);
+  const sourceItems = leftItems.length ? leftItems : rightItems;
+  const shift = leftItems.length ? halfW : -halfW;
+  const synced = [];
+  sourceItems.forEach(it => {
+    const primary = builderClone(it);
+    const mirror = builderClone(it);
+    mirror.id = builderUid(it.type === 'slot' ? 'slot' : (it.type === 'text' ? 'txt' : 'stk'));
+    mirror.x = Math.round((Number(it.x) || 0) + shift);
+    if (leftItems.length) {
+      synced.push(primary, mirror);
+    } else {
+      synced.push(mirror, primary);
+    }
+  });
+  builderDraft.items = synced;
+  if (builderSelectedId && !synced.some(it => it.id === builderSelectedId)) {
+    builderSelectedId = synced[0] ? synced[0].id : null;
+  }
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+  if (typeof showToast === 'function') showToast('Both 2×6 strips synced to exact equal size.');
 }
 
 function builderMoveLayer(delta) {
