@@ -597,9 +597,17 @@ function renderBuilderCanvas() {
   if (!builderDraft) return;
   builderTrackHistory();
   updateBuilderStatus();
+  const m = drawBuilderPixels();
+  if (m) builderRenderOverlay(m);
+}
+
+// Redraws only the canvas pixels. Used during a drag so the overlay (and the
+// element the finger is holding) is not rebuilt on every pointer move.
+function drawBuilderPixels() {
+  if (!builderDraft) return null;
   const canvas = document.getElementById('builder-canvas');
   const box = document.getElementById('builder-canvas-box');
-  if (!canvas || !box) return;
+  if (!canvas || !box) return null;
 
   const m = builderStageMetrics();
   canvas.width = m.pageW;
@@ -642,7 +650,7 @@ function renderBuilderCanvas() {
     drawThermalPreview(canvas, canvas);
   }
 
-  builderRenderOverlay(m);
+  return m;
 }
 
 function builderRenderOverlay(metrics) {
@@ -651,23 +659,21 @@ function builderRenderOverlay(metrics) {
   const m = metrics || builderStageMetrics();
   overlay.innerHTML = '';
 
-  if (builderSnapLines.v !== null) {
-    const v = document.createElement('div');
-    v.className = 'builder-snap-line v';
-    v.style.left = Math.round(builderSnapLines.v * m.scale) + 'px';
-    overlay.appendChild(v);
-  }
-  if (builderSnapLines.h !== null) {
-    const h = document.createElement('div');
-    h.className = 'builder-snap-line h';
-    h.style.top = Math.round(builderSnapLines.h * m.scale) + 'px';
-    overlay.appendChild(h);
-  }
+  const snapV = document.createElement('div');
+  snapV.className = 'builder-snap-line v';
+  snapV.id = 'builder-snap-v';
+  overlay.appendChild(snapV);
+  const snapH = document.createElement('div');
+  snapH.className = 'builder-snap-line h';
+  snapH.id = 'builder-snap-h';
+  overlay.appendChild(snapH);
+  builderPlaceSnap(m);
 
   (builderDraft.items || []).forEach(item => {
     const box = document.createElement('div');
     const selected = item.id === builderSelectedId;
     box.className = 'builder-hitbox' + (selected ? ' selected' : '');
+    box.dataset.id = item.id;
     box.style.left = Math.round(item.x * m.scale) + 'px';
     box.style.top = Math.round(item.y * m.scale) + 'px';
     box.style.width = Math.max(16, Math.round(item.w * m.scale)) + 'px';
@@ -804,7 +810,45 @@ function builderOnPointerMove(e) {
   }
 
   builderSyncInspectorNumbers(item);
-  renderBuilderCanvas();
+  builderScheduleDrag(item);
+}
+
+let builderFrameQueued = false;
+
+// Positions one item's hitbox directly (no overlay rebuild).
+function builderPlaceHitbox(item) {
+  const overlay = document.getElementById('builder-overlay');
+  const scale = builderDrag ? builderDrag.scale : builderStageMetrics().scale;
+  const el = overlay && overlay.querySelector('.builder-hitbox[data-id="' + item.id + '"]');
+  if (!el) return;
+  el.style.left = Math.round(item.x * scale) + 'px';
+  el.style.top = Math.round(item.y * scale) + 'px';
+  el.style.width = Math.max(16, Math.round(item.w * scale)) + 'px';
+  el.style.height = Math.max(16, Math.round(item.h * scale)) + 'px';
+}
+
+function builderPlaceSnap(m) {
+  const sv = document.getElementById('builder-snap-v');
+  const sh = document.getElementById('builder-snap-h');
+  if (sv) {
+    sv.hidden = builderSnapLines.v === null;
+    sv.style.left = builderSnapLines.v === null ? '0px' : Math.round(builderSnapLines.v * m.scale) + 'px';
+  }
+  if (sh) {
+    sh.hidden = builderSnapLines.h === null;
+    sh.style.top = builderSnapLines.h === null ? '0px' : Math.round(builderSnapLines.h * m.scale) + 'px';
+  }
+}
+
+function builderScheduleDrag(item) {
+  builderPlaceHitbox(item);
+  builderPlaceSnap({ scale: builderDrag ? builderDrag.scale : 1 });
+  if (builderFrameQueued) return;
+  builderFrameQueued = true;
+  requestAnimationFrame(() => {
+    builderFrameQueued = false;
+    drawBuilderPixels();
+  });
 }
 
 function builderOnPointerUp() {
