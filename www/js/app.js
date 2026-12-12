@@ -4508,20 +4508,48 @@ async function printStripInner() {
           subtext: 'Sending photo to Vozy G80 via Bluetooth - please wait...',
           doneText: 'Grab your memory strip below the printer!'
         });
+        let curPct = 0;
+        let bleWriteStartedAt = 0;
         const r = await printWithRecovery(
           canvasBooth,
           (msg) => {
             statusEl.innerText = `${msg} (${label})`;
-            updatePrintVisualProgress(0, i + 1, qty, `${msg} (${label})`);
+            updatePrintVisualProgress(curPct, i + 1, qty, `${msg} (${label})`);
           },
           (pct) => {
-            statusEl.innerText = `Printing ${label} - ${pct}%`;
-            updatePrintVisualProgress(pct, i + 1, qty);
+            if (!bleWriteStartedAt && pct > 0) bleWriteStartedAt = Date.now();
+            curPct = Math.min(45, Math.round((pct || 0) * 0.45));
+            statusEl.innerText = `Sending ${label} - ${curPct}%`;
+            updatePrintVisualProgress(curPct, i + 1, qty, `Sending ${label} - ${curPct}%`, {
+              subtext: 'Sending photo to Vozy G80 via Bluetooth - please wait...'
+            });
           }
         );
         if (!r.ok) { failure = r; break; }
+
+        // BLE write completes before the thermal head finishes feeding and cutting the strip.
+        // Continue animating smoothly through the remaining physical print & cut cycle (~6.5s total).
+        const RECEIPT_TOTAL_MS = 6500;
+        const bleElapsed = bleWriteStartedAt ? (Date.now() - bleWriteStartedAt) : 0;
+        const feedMs = Math.max(3500, RECEIPT_TOTAL_MS - bleElapsed);
+        const feedStartAt = Date.now();
+        const startPct = curPct;
+        while (true) {
+          const elapsed = Date.now() - feedStartAt;
+          const t = Math.min(1, elapsed / feedMs);
+          const pct = startPct + t * (99 - startPct);
+          const msg = pct < 88
+            ? `Printing ${label} - ${Math.round(pct)}%`
+            : `Cutting ${label} - ${Math.round(pct)}%`;
+          statusEl.innerText = msg;
+          updatePrintVisualProgress(pct, i + 1, qty, msg, {
+            subtext: 'Vozy G80 is printing your memory strip - please wait...'
+          });
+          if (t >= 1) break;
+          await sleep(160);
+        }
         updatePrintVisualProgress(100, i + 1, qty, qty > 1 && i + 1 < qty ? `Copy ${i + 1} done! Next copy...` : 'Print complete!');
-        await sleep(600);
+        await sleep(900);
       } else {
         const isNativeAirPrint = !!(photoMode && window.booth && typeof window.booth.print === 'function');
         const subtext = photoMode
