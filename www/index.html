@@ -278,10 +278,28 @@
       <div class="layout-title" id="layout-title">Choose your layout</div>
       <p class="layout-subtitle" id="layout-subtitle">Tap a style to preview it, then hit Start!</p>
       <div id="layout-filter-bar" class="layout-filter-bar" role="tablist" aria-label="Filter layouts"></div>
+      <div id="layout-stage-panel" class="layout-stage-panel" hidden>
+        <div class="layout-stage-media">
+          <img id="layout-stage-img" class="layout-stage-img" src="" alt="Selected layout preview" draggable="false" />
+        </div>
+        <div class="layout-stage-info">
+          <span class="layout-stage-kicker">Featured Live Preview</span>
+          <h3 class="layout-stage-name" id="layout-stage-name">—</h3>
+          <span class="layout-stage-meta" id="layout-stage-meta"></span>
+          <div class="layout-stage-actions">
+            <button type="button" class="btn-primary layout-go-btn" id="layout-stage-go-btn" onclick="confirmSelectedLayout()">📷 <span data-i18n="layout.useThis">Use This Layout</span> →</button>
+            <button type="button" class="btn-secondary layout-inspect-btn" onclick="openLayoutInspect()" title="Zoom preview">🔍 <span data-i18n="layout.preview">Preview</span></button>
+          </div>
+        </div>
+      </div>
       <div class="layout-carousel">
-        <button id="layout-prev" class="carousel-arrow left" onclick="scrollLayouts(-1)" aria-label="Previous layouts">&#8249;</button>
+        <button id="layout-prev" class="carousel-arrow left" onclick="scrollLayouts(-1)" aria-label="Previous layouts">
+          <svg class="carousel-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+        </button>
         <div id="layout-grid" class="layout-grid"></div>
-        <button id="layout-next" class="carousel-arrow right" onclick="scrollLayouts(1)" aria-label="More layouts">&#8250;</button>
+        <button id="layout-next" class="carousel-arrow right" onclick="scrollLayouts(1)" aria-label="More layouts">
+          <svg class="carousel-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+        </button>
       </div>
       <div class="layout-pager-row">
         <div id="layout-dots" class="layout-dots"></div>
@@ -931,6 +949,24 @@
         <div id="layout-tab-bw" class="layout-tab-panel" hidden>
           <p class="hint">These appear when a guest picks Receipt Strip. Each prints on the thermal roll.</p>
           <div id="layout-toggle-grid" class="layout-toggle-grid"></div>
+        </div>
+        <div class="form-group">
+          <label>Guest Layout Picker Style</label>
+          <select id="cfg-layout-picker-style">
+            <option value="grid">Original — 2×2 Gallery (4 per page)</option>
+            <option value="stage">Option 2 — Split Live Stage + Thumbnail Strip</option>
+            <option value="spotlight">Option 3 — Studio Spotlight Carousel (1 Large Hero)</option>
+          </select>
+          <span class="hint">Applies to both Coloured (4R) and Thermal Receipt layout picking screens across iPad, tablet, and desktop.</span>
+        </div>
+        <div class="form-group">
+          <label>Layout Arrow Button Style</label>
+          <select id="cfg-layout-arrow-style">
+            <option value="pill">Studio Capsule (Default)</option>
+            <option value="rail">Floating Edge Rail</option>
+            <option value="circle">Classic Circle</option>
+          </select>
+          <span class="hint">Matches your active app theme across Coloured (4R) and Thermal Receipt screens.</span>
         </div>
         <div class="form-group">
           <label>Frame Border Override</label>

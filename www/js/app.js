@@ -697,6 +697,8 @@ function syncAdminFields() {
   set('cfg-header-size', config.customHeaderSize);
   set('cfg-footer-size', config.customFooterSize);
   set('cfg-frame-override', config.frameOverride || 'auto');
+  set('cfg-layout-picker-style', getLayoutPickerStyle());
+  set('cfg-layout-arrow-style', getLayoutArrowStyle());
 
   set('cfg-print-brightness', config.printBrightness);
   set('cfg-print-contrast', config.printContrast);
@@ -866,6 +868,11 @@ async function saveAdminSettings() {
   config.customHeaderSize = parseInt(document.getElementById('cfg-header-size').value);
   config.customFooterSize = parseInt(document.getElementById('cfg-footer-size').value);
   config.frameOverride = document.getElementById('cfg-frame-override').value;
+  const pickerSel = document.getElementById('cfg-layout-picker-style');
+  if (pickerSel) config.layoutPickerStyle = pickerSel.value;
+  const arrowSel = document.getElementById('cfg-layout-arrow-style');
+  if (arrowSel) config.layoutArrowStyle = arrowSel.value;
+  lastBuiltLayoutPickerStyle = '';
 
   const ps = getAdminPrintSettings();
   config.printBrightness = ps.brightness;
@@ -970,6 +977,14 @@ function applyAdminSettings() {
   document.getElementById('display-event-title').innerText = config.eventTitle;
   document.body.classList.toggle('layout-editorial', config.startLayout === 'editorial' || config.startLayout === 'strip');
   document.body.classList.toggle('layout-strip', config.startLayout === 'strip');
+  const pickerStyle = getLayoutPickerStyle();
+  document.body.classList.toggle('layout-picker-grid', pickerStyle === 'grid');
+  document.body.classList.toggle('layout-picker-stage', pickerStyle === 'stage');
+  document.body.classList.toggle('layout-picker-spotlight', pickerStyle === 'spotlight');
+  const arrowStyle = getLayoutArrowStyle();
+  document.body.classList.toggle('arrow-style-pill', arrowStyle === 'pill');
+  document.body.classList.toggle('arrow-style-rail', arrowStyle === 'rail');
+  document.body.classList.toggle('arrow-style-circle', arrowStyle === 'circle');
   const edTitle = document.getElementById('ed-title');
   if (edTitle) edTitle.innerText = config.eventTitle || 'Memory Tab';
   document.title = config.eventTitle || config.studioName || 'Memory Tab';
@@ -1651,6 +1666,17 @@ function clearPrintLogo() {
 let layoutFilterKey = 'all';
 let layoutTileCatalog = [];
 let lastLayoutsPerView = 0;
+let lastBuiltLayoutPickerStyle = '';
+
+function getLayoutPickerStyle() {
+  const v = typeof config !== 'undefined' && config.layoutPickerStyle;
+  return (v === 'stage' || v === 'spotlight') ? v : 'grid';
+}
+
+function getLayoutArrowStyle() {
+  const v = typeof config !== 'undefined' && config.layoutArrowStyle;
+  return (v === 'rail' || v === 'circle') ? v : 'pill';
+}
 
 function layoutFormatLabel(photoMode, item) {
   if (photoMode) {
@@ -1714,10 +1740,23 @@ function updateLayoutConfirmBar() {
   const nameEl = document.getElementById('layout-confirm-name');
   const metaEl = document.getElementById('layout-confirm-meta');
   const goBtn = document.getElementById('layout-go-btn');
+  const stagePanel = document.getElementById('layout-stage-panel');
+  const stageActive = getLayoutPickerStyle() === 'stage';
+  if (stagePanel) stagePanel.hidden = !stageActive;
   if (!item) return;
   if (nameEl) nameEl.textContent = item.name;
   if (metaEl) metaEl.textContent = `${item.formatLabel} · ${item.count} photo${item.count > 1 ? 's' : ''}`;
   if (goBtn) goBtn.disabled = false;
+  if (stageActive) {
+    const stImg = document.getElementById('layout-stage-img');
+    const stName = document.getElementById('layout-stage-name');
+    const stMeta = document.getElementById('layout-stage-meta');
+    const stGoBtn = document.getElementById('layout-stage-go-btn');
+    if (stImg) stImg.src = item.thumb;
+    if (stName) stName.textContent = item.name;
+    if (stMeta) stMeta.textContent = `${item.formatLabel} · ${item.count} photo${item.count > 1 ? 's' : ''}`;
+    if (stGoBtn) stGoBtn.disabled = false;
+  }
 }
 
 function buildLayoutTiles() {
@@ -1780,15 +1819,19 @@ function buildLayoutTiles() {
   const perPage = layoutsPerView();
   let pageEl = null;
   items.forEach((item, index) => {
+    const pageIndex = Math.floor(index / perPage);
     if (index % perPage === 0) {
       pageEl = document.createElement('div');
       pageEl.className = 'layout-page count-' + Math.min(perPage, items.length - index);
+      pageEl.dataset.page = String(pageIndex);
       grid.appendChild(pageEl);
     }
     const chosenId = photoMode ? selected4RStyle : selectedLayout;
     const tile = document.createElement('div');
     tile.className = 'layout-tile' + (item.id === chosenId ? ' selected' : '');
     tile.id = 'tile-' + item.id;
+    tile.dataset.layoutId = item.id;
+    tile.dataset.pageIndex = String(pageIndex);
     tile.onclick = () => selectLayout(item.id);
 
     const zoomBtn = document.createElement('button');
@@ -1806,6 +1849,7 @@ function buildLayoutTiles() {
     const img = document.createElement('img');
     img.className = 'tile-thumb';
     img.alt = item.name;
+    img.draggable = false;
     img.src = item.thumb;
 
     const meta = document.createElement('div');
@@ -1840,13 +1884,15 @@ function buildLayoutTiles() {
     pageEl.appendChild(tile);
   });
   lastBuiltPrintMode = config.printMode;
+  lastBuiltLayoutPickerStyle = getLayoutPickerStyle();
   lastLayoutsPerView = perPage;
   updateLayoutGridSizing();
   updateLayoutConfirmBar();
 }
 
-// Always show 4 styles per page (2x2 on tablets/desktop) so each tile stays large and legible.
+// Spotlight mode shows 1 hero item centered per step; grid & stage show 4 per page.
 function layoutsPerView() {
+  if (getLayoutPickerStyle() === 'spotlight') return 1;
   return 4;
 }
 
@@ -1858,14 +1904,17 @@ function updateLayoutGridSizing() {
   const dots = document.getElementById('layout-dots');
   const counter = document.getElementById('layout-counter');
   dots.innerHTML = '';
-  for (let i = 0; i < pages; i++) {
-    const d = document.createElement('button');
-    d.type = 'button';
-    d.setAttribute('aria-label', 'Page ' + (i + 1));
-    d.onclick = () => scrollLayoutsToPage(i);
-    dots.appendChild(d);
+  const showDots = pages > 1 && pages <= 12;
+  if (showDots) {
+    for (let i = 0; i < pages; i++) {
+      const d = document.createElement('button');
+      d.type = 'button';
+      d.setAttribute('aria-label', 'Page ' + (i + 1));
+      d.onclick = () => scrollLayoutsToPage(i);
+      dots.appendChild(d);
+    }
   }
-  dots.style.display = pages > 1 ? 'flex' : 'none';
+  dots.style.display = showDots ? 'flex' : 'none';
   if (counter) {
     counter.hidden = pages <= 1;
     counter.style.display = pages > 1 ? 'block' : 'none';
@@ -1883,20 +1932,35 @@ function layoutPageWidth() {
   return first.getBoundingClientRect().width + gap;
 }
 
-// Scroll position that lines a page up with the left edge of the picker.
+// Scroll position that lines a page up with the left edge (or center in spotlight mode).
 function layoutPageLeft(i) {
   const grid = document.getElementById('layout-grid');
   const page = grid.children[i];
-  return page ? page.offsetLeft : 0;
+  if (!page) return 0;
+  if (getLayoutPickerStyle() === 'spotlight') {
+    return Math.max(0, page.offsetLeft - (grid.clientWidth - page.offsetWidth) / 2);
+  }
+  return page.offsetLeft;
 }
 
 function currentLayoutPage() {
   const grid = document.getElementById('layout-grid');
-  const first = grid.children[0];
-  const lastPage = Math.max(0, grid.children.length - 1);
-  if (!first) return 0;
+  const pages = Array.from(grid.children);
+  const lastPage = Math.max(0, pages.length - 1);
+  if (!pages.length) return 0;
+  if (getLayoutPickerStyle() === 'spotlight') {
+    const center = grid.scrollLeft + grid.clientWidth / 2;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    pages.forEach((p, idx) => {
+      const pc = p.offsetLeft + p.offsetWidth / 2;
+      const d = Math.abs(pc - center);
+      if (d < bestDist) { bestDist = d; bestIdx = idx; }
+    });
+    return bestIdx;
+  }
   const pw = layoutPageWidth() || 1;
-  const base = first.offsetLeft;
+  const base = pages[0].offsetLeft;
   if (grid.scrollLeft >= grid.scrollWidth - grid.clientWidth - 4) return lastPage;
   return Math.max(0, Math.min(Math.round((grid.scrollLeft - base) / pw), lastPage));
 }
@@ -1904,12 +1968,23 @@ function currentLayoutPage() {
 // Remembers where the pager is heading so two quick taps on the arrow still
 // move two pages while the smooth scroll is still animating.
 let layoutPageCursor = 0;
+let spotlightProgrammaticScroll = false;
+let spotlightProgrammaticTimer = null;
 
 function scrollLayoutsToPage(i) {
   const grid = document.getElementById('layout-grid');
   const lastPage = Math.max(0, grid.children.length - 1);
   const page = Math.max(0, Math.min(i, lastPage));
   layoutPageCursor = page;
+  if (getLayoutPickerStyle() === 'spotlight') {
+    spotlightProgrammaticScroll = true;
+    clearTimeout(spotlightProgrammaticTimer);
+    spotlightProgrammaticTimer = setTimeout(() => { spotlightProgrammaticScroll = false; }, 420);
+    const tile = grid.children[page] && grid.children[page].querySelector('.layout-tile');
+    if (tile && tile.dataset.layoutId) {
+      selectLayout(tile.dataset.layoutId, true, true);
+    }
+  }
   grid.scrollTo({ left: layoutPageLeft(page), behavior: 'smooth' });
   // Paint the counter/arrows for the target page right away; the scroll
   // listener keeps them in sync while the smooth scroll animates.
@@ -1925,9 +2000,17 @@ function updateLayoutCarousel(targetPage) {
   const grid = document.getElementById('layout-grid');
   const lastPage = Math.max(0, grid.children.length - 1);
   const forced = typeof targetPage === 'number';
-  const atEnd = forced ? targetPage >= lastPage : grid.scrollLeft >= grid.scrollWidth - grid.clientWidth - 4;
+  const spotlight = getLayoutPickerStyle() === 'spotlight';
   const page = forced ? Math.max(0, Math.min(targetPage, lastPage)) : currentLayoutPage();
+  const atEnd = spotlight ? page >= lastPage : (forced ? targetPage >= lastPage : grid.scrollLeft >= grid.scrollWidth - grid.clientWidth - 4);
   if (!forced) layoutPageCursor = page;
+  Array.from(grid.children).forEach((p, idx) => p.classList.toggle('is-spotlight-active', spotlight && idx === page));
+  if (spotlight && !forced && !spotlightProgrammaticScroll && currentStep === 'layout') {
+    const activeTile = grid.children[page] && grid.children[page].querySelector('.layout-tile');
+    if (activeTile && activeTile.dataset.layoutId) {
+      selectLayout(activeTile.dataset.layoutId, true, true);
+    }
+  }
   document.querySelectorAll('#layout-dots button').forEach((d, i) => d.classList.toggle('active', i === page));
   const counter = document.getElementById('layout-counter');
   if (counter && !counter.hidden) counter.textContent = `${page + 1} / ${lastPage + 1}`;
@@ -1935,10 +2018,172 @@ function updateLayoutCarousel(targetPage) {
   document.getElementById('layout-next').disabled = atEnd;
 }
 
+let suppressLayoutSwipeClickUntil = 0;
+
+function stepLayoutSelection(dir) {
+  if (currentStep !== 'layout') return;
+  const tiles = Array.from(document.querySelectorAll('#layout-grid .layout-tile'));
+  if (!tiles.length) return;
+  const currentId = isPhoto4RMode() ? selected4RStyle : selectedLayout;
+  const idx = Math.max(0, tiles.findIndex(t => t.dataset.layoutId === currentId));
+  const nextIdx = Math.max(0, Math.min(tiles.length - 1, idx + dir));
+  if (nextIdx === idx) return;
+  const nextTile = tiles[nextIdx];
+  if (!nextTile || !nextTile.dataset.layoutId) return;
+  selectLayout(nextTile.dataset.layoutId, true, true);
+  const pageIdx = Number(nextTile.dataset.pageIndex || 0);
+  if (pageIdx !== currentLayoutPage()) {
+    scrollLayoutsToPage(pageIdx);
+  } else {
+    updateLayoutCarousel(pageIdx);
+  }
+}
+
+function initLayoutPickerSwipe() {
+  const grid = document.getElementById('layout-grid');
+  if (grid && !grid.dataset.swipeBound) {
+    grid.dataset.swipeBound = '1';
+
+    grid.addEventListener('click', ev => {
+      if (Date.now() < suppressLayoutSwipeClickUntil) {
+        ev.stopPropagation();
+        ev.preventDefault();
+      }
+    }, true);
+
+    let pointerState = null;
+    grid.addEventListener('pointerdown', ev => {
+      if (ev.pointerType === 'touch') return;
+      if (ev.button !== 0) return;
+      if (ev.target && ev.target.closest('button')) return;
+      pointerState = {
+        id: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        startScroll: grid.scrollLeft,
+        startPage: currentLayoutPage(),
+        startTime: performance.now(),
+        moved: false
+      };
+    });
+
+    window.addEventListener('pointermove', ev => {
+      if (!pointerState || ev.pointerId !== pointerState.id) return;
+      const dx = ev.clientX - pointerState.startX;
+      const dy = ev.clientY - pointerState.startY;
+      if (!pointerState.moved) {
+        if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy) * 0.9) return;
+        pointerState.moved = true;
+        grid.classList.add('is-dragging');
+      }
+      if (ev.cancelable) ev.preventDefault();
+      grid.scrollLeft = pointerState.startScroll - dx;
+    });
+
+    const finishGridPointer = ev => {
+      if (!pointerState || ev.pointerId !== pointerState.id) return;
+      const st = pointerState;
+      pointerState = null;
+      grid.classList.remove('is-dragging');
+      if (!st.moved) return;
+      suppressLayoutSwipeClickUntil = Date.now() + 260;
+      const dx = ev.clientX - st.startX;
+      const dt = Math.max(1, performance.now() - st.startTime);
+      const vx = dx / dt;
+      let target = currentLayoutPage();
+      if (Math.abs(dx) > 42 || Math.abs(vx) > 0.32) {
+        target = dx < 0 ? st.startPage + 1 : st.startPage - 1;
+      }
+      scrollLayoutsToPage(target);
+    };
+    window.addEventListener('pointerup', finishGridPointer);
+    window.addEventListener('pointercancel', finishGridPointer);
+
+    let touchState = null;
+    grid.addEventListener('touchstart', ev => {
+      if (!ev.touches || ev.touches.length !== 1) { touchState = null; return; }
+      const t = ev.touches[0];
+      touchState = {
+        startX: t.clientX,
+        startY: t.clientY,
+        startTime: performance.now(),
+        startPage: currentLayoutPage()
+      };
+    }, { passive: true });
+
+    grid.addEventListener('touchend', ev => {
+      if (!touchState || !ev.changedTouches || !ev.changedTouches.length) { touchState = null; return; }
+      const st = touchState;
+      touchState = null;
+      const t = ev.changedTouches[0];
+      const dx = t.clientX - st.startX;
+      const dy = t.clientY - st.startY;
+      const dt = performance.now() - st.startTime;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2 && dt < 360) {
+        if (currentLayoutPage() === st.startPage) {
+          scrollLayoutsToPage(st.startPage + (dx < 0 ? 1 : -1));
+        }
+      }
+    }, { passive: true });
+  }
+
+  const stagePanel = document.getElementById('layout-stage-panel');
+  if (stagePanel && !stagePanel.dataset.swipeBound) {
+    stagePanel.dataset.swipeBound = '1';
+    const stageImg = document.getElementById('layout-stage-img');
+    let stageSwipe = null;
+
+    stagePanel.addEventListener('pointerdown', ev => {
+      if (ev.pointerType !== 'touch' && ev.button !== 0) return;
+      if (ev.target && ev.target.closest('button')) return;
+      stageSwipe = {
+        id: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        startTime: performance.now(),
+        dragging: false
+      };
+    });
+
+    window.addEventListener('pointermove', ev => {
+      if (!stageSwipe || ev.pointerId !== stageSwipe.id) return;
+      const dx = ev.clientX - stageSwipe.startX;
+      const dy = ev.clientY - stageSwipe.startY;
+      if (!stageSwipe.dragging) {
+        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.05) return;
+        stageSwipe.dragging = true;
+        stagePanel.classList.add('is-dragging');
+      }
+      if (stageImg) {
+        const shift = Math.max(-56, Math.min(56, dx * 0.4));
+        stageImg.style.transform = `translateX(${shift}px)`;
+      }
+    });
+
+    const finishStageSwipe = ev => {
+      if (!stageSwipe || ev.pointerId !== stageSwipe.id) return;
+      const st = stageSwipe;
+      stageSwipe = null;
+      stagePanel.classList.remove('is-dragging');
+      if (stageImg) stageImg.style.transform = '';
+      if (!st.dragging) return;
+      const dx = ev.clientX - st.startX;
+      const dt = Math.max(1, performance.now() - st.startTime);
+      const vx = dx / dt;
+      if (Math.abs(dx) > 42 || (Math.abs(dx) > 22 && Math.abs(vx) > 0.3)) {
+        stepLayoutSelection(dx < 0 ? 1 : -1);
+      }
+    };
+    window.addEventListener('pointerup', finishStageSwipe);
+    window.addEventListener('pointercancel', finishStageSwipe);
+  }
+}
+
 // First tap highlights the tile & updates the confirm bar; tapping the already-selected
 // tile again (or clicking "Use This Layout →") proceeds straight to the camera.
-function selectLayout(id, selectOnly) {
+function selectLayout(id, selectOnly, skipScroll) {
   if (currentStep !== 'layout') return;
+  if (Date.now() < suppressLayoutSwipeClickUntil && !selectOnly) return;
   const currentId = isPhoto4RMode() ? selected4RStyle : selectedLayout;
   const alreadySelected = (currentId === id);
   if (isPhoto4RMode()) {
@@ -1947,8 +2192,13 @@ function selectLayout(id, selectOnly) {
   } else {
     selectedLayout = id;
   }
+  const tileEl = document.getElementById('tile-' + id);
   document.querySelectorAll('.layout-tile').forEach(t => t.classList.toggle('selected', t.id === 'tile-' + id));
   updateLayoutConfirmBar();
+  if (getLayoutPickerStyle() === 'spotlight' && !alreadySelected && !skipScroll && tileEl) {
+    scrollLayoutsToPage(Number(tileEl.dataset.pageIndex || 0));
+    return;
+  }
   if (!selectOnly && alreadySelected) {
     confirmSelectedLayout();
   }
@@ -2337,7 +2587,7 @@ function goToLayoutPage() {
   clearGuestStickers(true);
   resetGuestPhotoPolish(true);
   resetSessionAssets();
-  if (lastBuiltPrintMode !== config.printMode || layoutFilterKey !== 'all' || lastLayoutsPerView !== layoutsPerView()) {
+  if (lastBuiltPrintMode !== config.printMode || layoutFilterKey !== 'all' || lastLayoutsPerView !== layoutsPerView() || lastBuiltLayoutPickerStyle !== getLayoutPickerStyle()) {
     layoutFilterKey = 'all';
     buildLayoutTiles();
     lastBuiltPrintMode = config.printMode;
@@ -4145,7 +4395,7 @@ function renderBuildInfo() {
 
 window.addEventListener('resize', () => {
   if (document.getElementById('layout-grid') && currentStep === 'layout') {
-    if (lastLayoutsPerView !== layoutsPerView()) {
+    if (lastLayoutsPerView !== layoutsPerView() || lastBuiltLayoutPickerStyle !== getLayoutPickerStyle()) {
       buildLayoutTiles();
       const chosenId = isPhoto4RMode() ? selected4RStyle : selectedLayout;
       const tiles = Array.from(document.querySelectorAll('#layout-grid .layout-tile'));
@@ -4163,6 +4413,7 @@ window.addEventListener('resize', () => {
   renderBuildInfo();
 });
 document.getElementById('layout-grid').addEventListener('scroll', () => updateLayoutCarousel(), { passive: true });
+initLayoutPickerSwipe();
 
 window.onload = async () => {
   loadConfig();

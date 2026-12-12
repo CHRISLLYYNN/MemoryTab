@@ -772,6 +772,8 @@ let config = {
   ctaStyle: "pill",
   ctaAnim: "none",
   startLayout: "classic",   // "classic" | "editorial" (Admin > Start Screen Layout)
+  layoutPickerStyle: "grid", // "grid" | "stage" | "spotlight" (Admin > Guest Layout Picker Style)
+  layoutArrowStyle: "pill",  // "pill" | "rail" | "circle" (Admin > Layout Navigation Arrows)
   ctaFont: "",     // "" = the style's own font
   ctaColor: "",    // "" = follow the theme color
   receiptHeaderTitle: "Memory Tab",
