@@ -21,6 +21,7 @@ let sessionPrinted = false;
 let ditherTimer = null;
 let currentSessionId = null;
 let sessionAssetsPromise = null;
+let sessionVaultPromise = null;
 let motionFrames = null;       // one short camera clip per photo slot, used to animate every photo in the layout
 let retakeIndex = null;        // when set, the guest is replacing one photo from the print screen
 let deliveryState = 'ok';      // ok | off | offline | failed - why a QR may be unavailable
@@ -274,6 +275,17 @@ function loadConfig() {
       config.canonSafeMarginPct = 3.7;
     }
     config.canonSafeFitV2 = true;
+    if (saved.qrReturnSeconds === undefined) {
+      config.qrReturnSeconds = QR_AUTO_RETURN_SECONDS;
+    }
+    if (saved.countdown4r === undefined) {
+      const legacyCd = parseInt(saved.countdown, 10);
+      config.countdown4r = Number.isFinite(legacyCd) ? Math.min(15, Math.max(0, legacyCd)) : 5;
+    }
+    if (saved.countdownReceipt === undefined) {
+      const legacyCd = parseInt(saved.countdown, 10);
+      config.countdownReceipt = Number.isFinite(legacyCd) ? Math.min(15, Math.max(0, legacyCd)) : 5;
+    }
   } catch (e) {
     console.warn('Ignoring unreadable saved settings:', e);
   }
@@ -461,17 +473,95 @@ function showToast(message) {
 function exitAdmin() { goToStartPage(); }
 
 function hasGuestProgress() {
-  return currentStep !== 'start' && (capturedPhotos.length > 0 || sessionPrinted || uploadPromise);
+  if (currentStep === 'start' || currentStep === 'qr') return false;
+  if (currentStep === 'guestbook') {
+    const recEl = document.getElementById('gb-stage-record');
+    const prevEl = document.getElementById('gb-stage-preview');
+    return Boolean((recEl && !recEl.hidden) || (prevEl && !prevEl.hidden));
+  }
+  return capturedPhotos.length > 0 || sessionPrinted || uploadPromise;
 }
 
-function confirmLeaveGuest(message) {
-  if (!hasGuestProgress()) return true;
-  return window.confirm(message || 'Leave this session? The current photos will be cleared.');
+let pendingLeaveConfirmAction = null;
+
+function resetConfirmModalLabels() {
+  const titleEl = document.getElementById('confirm-leave-title');
+  const okBtn = document.getElementById('confirm-leave-ok');
+  const cancelBtn = document.getElementById('confirm-leave-cancel');
+  if (titleEl) {
+    titleEl.textContent = (typeof t === 'function') ? t('confirm.leaveTitle') : 'Leave current session?';
+  }
+  if (cancelBtn) {
+    cancelBtn.textContent = (typeof t === 'function') ? t('confirm.stay') : 'Stay';
+  }
+  if (okBtn) {
+    okBtn.textContent = (typeof t === 'function') ? t('confirm.leave') : 'Leave';
+    okBtn.className = 'btn-primary';
+  }
+}
+
+function closeConfirmLeave(confirmed) {
+  const modal = document.getElementById('confirm-leave-modal');
+  if (modal) modal.classList.remove('active');
+  releaseIdle('confirm');
+  const action = pendingLeaveConfirmAction;
+  pendingLeaveConfirmAction = null;
+  resetConfirmModalLabels();
+  if (confirmed && typeof action === 'function') {
+    action();
+  }
+}
+
+function showActionConfirmModal(opts) {
+  const modal = document.getElementById('confirm-leave-modal');
+  const titleEl = document.getElementById('confirm-leave-title');
+  const msgEl = document.getElementById('confirm-leave-message');
+  const okBtn = document.getElementById('confirm-leave-ok');
+  const cancelBtn = document.getElementById('confirm-leave-cancel');
+  const o = opts || {};
+  if (!modal || !msgEl) {
+    if (typeof o.onConfirm === 'function') o.onConfirm();
+    return;
+  }
+  if (titleEl) titleEl.textContent = o.title || 'Confirm action';
+  msgEl.textContent = o.message || 'Are you sure?';
+  if (cancelBtn) cancelBtn.textContent = o.cancelLabel || 'Cancel';
+  if (okBtn) {
+    okBtn.textContent = o.confirmLabel || 'Confirm';
+    okBtn.className = /delete|clear|remove/i.test(o.confirmLabel || '') ? 'btn-danger' : 'btn-primary';
+  }
+  pendingLeaveConfirmAction = typeof o.onConfirm === 'function' ? o.onConfirm : null;
+  holdIdle('confirm');
+  modal.classList.add('active');
+}
+
+function confirmLeaveGuest(message, onConfirm) {
+  if (!hasGuestProgress()) {
+    if (typeof onConfirm === 'function') onConfirm();
+    return true;
+  }
+  const modal = document.getElementById('confirm-leave-modal');
+  const msgEl = document.getElementById('confirm-leave-message');
+  if (!modal || !msgEl) {
+    if (typeof onConfirm === 'function') onConfirm();
+    return true;
+  }
+  resetConfirmModalLabels();
+  msgEl.textContent = message || 'Leave this session? The current photos will be cleared.';
+  pendingLeaveConfirmAction = typeof onConfirm === 'function' ? onConfirm : null;
+  holdIdle('confirm');
+  modal.classList.add('active');
+  return false;
 }
 
 function guestBack() {
   if (isAdminOpen) { exitAdmin(); return; }
-  if (currentStep === 'style' || currentStep === 'layout') { goToStartPage(); return; }
+  if (currentStep === 'style') { goToStartPage(); return; }
+  if (currentStep === 'layout') {
+    if (availablePrintModes().length > 1) goToStylePage();
+    else goToStartPage();
+    return;
+  }
   if (currentStep === 'pay') {
     if (typeof clearPaymentTimers === 'function') clearPaymentTimers();
     goToLayoutPage();
@@ -479,16 +569,24 @@ function guestBack() {
   }
   if (currentStep === 'capture') {
     if (retakeIndex !== null) { cancelRetake(); return; }
-    if (!confirmLeaveGuest('Go back and choose a different layout? Current photos will be cleared.')) return;
-    goToLayoutPage();
+    confirmLeaveGuest('Go back and choose a different layout? Current photos will be cleared.', () => {
+      goToLayoutPage();
+    });
     return;
   }
   if (currentStep === 'print') {
-    if (!confirmLeaveGuest('Go back to retake photos? Current photos will be cleared.')) return;
-    goToCapturePage();
+    if (retakeBtn && retakeBtn.disabled) return;
+    confirmLeaveGuest('Go back to retake photos? Current photos will be cleared.', () => {
+      goToCapturePage();
+    });
     return;
   }
   if (currentStep === 'guestbook') {
+    const promptEl = document.getElementById('gb-stage-prompt');
+    if (promptEl && promptEl.hidden && typeof cancelGuestbookRecording === 'function') {
+      cancelGuestbookRecording();
+      return;
+    }
     if (typeof skipGuestbookToQr === 'function') skipGuestbookToQr();
     else goToStartPage();
     return;
@@ -810,6 +908,7 @@ function syncAdminFields() {
   set('cfg-theme-preset', THEMES[config.themePreset] ? config.themePreset : 'memorytab');
   set('cfg-ui-language', config.uiLanguage === 'fil' ? 'fil' : 'en');
   set('cfg-idle-reset', config.idleResetSeconds ?? 40);
+  set('cfg-qr-return-seconds', config.qrReturnSeconds ?? QR_AUTO_RETURN_SECONDS);
   previewCtaStyle();
   set('cfg-admin-pass', config.adminPass);
   set('cfg-custom-font', config.customFont);
@@ -865,6 +964,8 @@ function syncAdminFields() {
   set('cfg-roll-length', config.rollLengthM);
   set('cfg-camera-zoom', config.cameraZoom);
   set('cfg-camera-rotation', config.cameraRotation || 'auto');
+  set('cfg-countdown-4r', config.countdown4r ?? config.countdown ?? 5);
+  set('cfg-countdown-receipt', config.countdownReceipt ?? config.countdown ?? 5);
   updateCameraZoomPreview();
   const hs = document.getElementById('lbl-header-size');
   const fs = document.getElementById('lbl-footer-size');
@@ -974,6 +1075,11 @@ async function saveAdminSettings() {
   if (uiLang) config.uiLanguage = uiLang.value === 'fil' ? 'fil' : 'en';
   const idleEl = document.getElementById('cfg-idle-reset');
   if (idleEl) config.idleResetSeconds = Math.max(0, parseInt(idleEl.value, 10) || 0);
+  const qrReturnEl = document.getElementById('cfg-qr-return-seconds');
+  if (qrReturnEl) {
+    const parsedQrSec = parseInt(qrReturnEl.value, 10);
+    config.qrReturnSeconds = Number.isFinite(parsedQrSec) ? Math.min(600, Math.max(0, parsedQrSec)) : QR_AUTO_RETURN_SECONDS;
+  }
   const prevAdminPass = config.adminPass;
   config.adminPass = document.getElementById('cfg-admin-pass').value;
   if (config.adminPass && config.adminPass !== prevAdminPass && typeof syncAdminPasswordToPayServer === 'function') {
@@ -1056,6 +1162,17 @@ async function saveAdminSettings() {
   config.cameraZoom = Math.min(3, Math.max(1, parseFloat(document.getElementById('cfg-camera-zoom').value) || 1));
   const rotationSelect = document.getElementById('cfg-camera-rotation');
   config.cameraRotation = rotationSelect ? rotationSelect.value : (config.cameraRotation || 'auto');
+  const cd4rEl = document.getElementById('cfg-countdown-4r');
+  if (cd4rEl) {
+    const n = parseInt(cd4rEl.value, 10);
+    config.countdown4r = Number.isFinite(n) ? Math.min(15, Math.max(0, n)) : 5;
+  }
+  const cdRecEl = document.getElementById('cfg-countdown-receipt');
+  if (cdRecEl) {
+    const n = parseInt(cdRecEl.value, 10);
+    config.countdownReceipt = Number.isFinite(n) ? Math.min(15, Math.max(0, n)) : 5;
+  }
+  config.countdown = config.countdownReceipt ?? 5;
 
   const rcptOrder = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
   const enabled = {};
@@ -2408,6 +2525,7 @@ function updateStepper(step) {
 
 // Switch between the grouped sections of the admin dashboard
 function switchAdminTab(name) {
+  if (name !== 'printer') stopAdminCamera();
   document.querySelectorAll('.admin-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   document.querySelectorAll('#admin-grid .admin-card').forEach(c => {
     if (c.id === 'pay-admin-auth-box') {
@@ -2434,6 +2552,10 @@ function switchAdminTab(name) {
       if (typeof syncGuestbookAdminFields === 'function') syncGuestbookAdminFields();
       renderGuestbookAdmin();
     });
+  } else if (name === 'vault' && typeof renderPhotoVaultAdmin === 'function') {
+    requestAnimationFrame(() => renderPhotoVaultAdmin());
+  } else if (name === 'display' && typeof refreshPwaStatusUi === 'function') {
+    requestAnimationFrame(() => refreshPwaStatusUi());
   }
 }
 
@@ -2452,6 +2574,7 @@ function setCaptureLive(on) {
 
 function showStep(step) {
   stopAdminCamera();
+  closeConfirmLeave(false);
   if (step !== 'guestbook' && typeof cleanupGuestbookSession === 'function') cleanupGuestbookSession();
   if (typeof closeLayoutInspect === 'function') closeLayoutInspect();
   hideAllPages();
@@ -2524,8 +2647,12 @@ function toggleTextEditor() {
 
 // START
 function goHomeWithConfirm() {
-  if (!confirmLeaveGuest('Return to start? Current photos will be cleared.')) return;
-  goToStartPage();
+  const msg = currentStep === 'guestbook'
+    ? 'Discard your greeting and return to start?'
+    : 'Return to start? Current photos will be cleared.';
+  confirmLeaveGuest(msg, () => {
+    goToStartPage();
+  });
 }
 
 function goToStartPage() {
@@ -2844,20 +2971,41 @@ function goToPrintPage() {
 }
 
 // QR CODE
+function getQrReturnSeconds() {
+  const raw = parseInt(config.qrReturnSeconds, 10);
+  if (!Number.isFinite(raw)) return QR_AUTO_RETURN_SECONDS;
+  return Math.min(600, Math.max(0, raw));
+}
+
 function goToQrPage() {
   if (typeof consumeActiveUnlockToken === 'function') consumeActiveUnlockToken();
+  if (!uploadPromise && capturedPhotos.length) {
+    ensureUploadStarted();
+  } else if (capturedPhotos.length && typeof archiveCurrentSessionToVault === 'function') {
+    archiveCurrentSessionToVault(
+      deliveryState === 'queued' ? 'queued' : (deliveryState === 'ok' ? 'uploaded' : (deliveryState === 'failed' ? 'failed' : 'local')),
+      currentDownloadUrl || ''
+    );
+  }
   statBump('qrShown');
   displayPostPrintQR();
   showStep('qr');
-  let left = QR_AUTO_RETURN_SECONDS;
+  clearQrTimer();
   const label = document.getElementById('qr-auto-return');
-  label.innerText = `Returning to start in ${left}s...`;
+  const total = getQrReturnSeconds();
+  if (total <= 0) {
+    if (label) label.innerText = '';
+    return;
+  }
+  let left = total;
+  const formatReturn = (n) => (typeof t === 'function' ? t('qr.returning', { n }) : `Returning to start in ${n}s...`);
+  if (label) label.innerText = formatReturn(left);
   qrReturnTimer = setInterval(() => {
     left--;
     if (left <= 0) {
       goToStartPage();
-    } else {
-      label.innerText = `Returning to start in ${left}s...`;
+    } else if (label) {
+      label.innerText = formatReturn(left);
     }
   }, 1000);
 }
@@ -3115,6 +3263,14 @@ function stopWebcam() {
   }
 }
 
+function getShutterSeconds() {
+  const raw = isPhoto4RMode()
+    ? (config.countdown4r !== undefined ? config.countdown4r : config.countdown)
+    : (config.countdownReceipt !== undefined ? config.countdownReceipt : config.countdown);
+  const n = parseInt(raw, 10);
+  return Number.isFinite(n) ? Math.min(15, Math.max(0, n)) : 5;
+}
+
 // Replace one photo in an already-finished set, then go straight back to print.
 async function runSingleRetake() {
   const index = retakeIndex;
@@ -3128,7 +3284,7 @@ async function runSingleRetake() {
 
   try {
     progress.innerText = 'Photo ' + (index + 1) + ' of ' + count;
-    await runCountdown(config.countdown);
+    await runCountdown(getShutterSeconds());
     if (currentStep !== 'capture' || retakeIndex !== index) return;
     triggerFlash();
     playShutterSound();
@@ -3173,7 +3329,7 @@ async function startPhotoSession() {
     for (let i = 0; i < count; i++) {
       if (currentStep !== 'capture') return;
       progress.innerText = `Photo ${i + 1} of ${count}`;
-      await runCountdown(config.countdown);
+      await runCountdown(getShutterSeconds());
       if (currentStep !== 'capture') return; // user left the page mid-session
       triggerFlash();
       playShutterSound();
@@ -3278,6 +3434,7 @@ function savePhotoToDevice() {
 // (already flipped) motion clips when mirrorPhotos() changes the strip.
 function resetSessionAssets(keepMotion) {
   sessionAssetsPromise = null;
+  sessionVaultPromise = null;
   if (!keepMotion) motionFrames = null;
   currentSessionId = null;
 }
@@ -3320,7 +3477,7 @@ async function saveGifToDevice() {
     downloadDataUrl(assets.gifDataUrl, `photobooth-${Date.now()}.gif`);
   } catch (e) {
     console.error('Could not build the GIF:', e);
-    alert('The GIF could not be prepared on this device.');
+    if (typeof showToast === 'function') showToast('The GIF could not be prepared on this device.');
   } finally {
     btn.innerText = oldLabel || '🎞️ Save GIF';
     btn.disabled = false;
@@ -3450,9 +3607,52 @@ async function uploadAsset(session, kind, filename, dataUrl) {
   }
 }
 
+function archiveCurrentSessionToVault(uploadStatus, galleryUrl, lastError) {
+  if (!capturedPhotos.length || typeof window.savePhotoSessionToVault !== 'function') {
+    return Promise.resolve(null);
+  }
+  if (!currentSessionId) currentSessionId = makeSessionId();
+  const sid = currentSessionId;
+  if (!sessionVaultPromise) {
+    sessionVaultPromise = (async () => {
+      const assets = await buildSessionAssets();
+      return window.savePhotoSessionToVault({
+        sessionId: sid,
+        assets,
+        uploadStatus: uploadStatus || 'local',
+        galleryUrl: galleryUrl || '',
+        lastError: lastError || ''
+      });
+    })().catch(err => {
+      console.warn('Could not save session to local photo vault:', err);
+      sessionVaultPromise = null;
+      return null;
+    });
+  } else if (uploadStatus && typeof window.updatePhotoVaultStatus === 'function') {
+    return sessionVaultPromise.then(() =>
+      window.updatePhotoVaultStatus(sid, {
+        uploadStatus,
+        galleryUrl: galleryUrl !== undefined ? galleryUrl : '',
+        lastError: lastError || ''
+      })
+    );
+  }
+  return sessionVaultPromise;
+}
+
 async function uploadSessionAssets(session) {
   try {
     const assets = await buildSessionAssets();
+    await archiveCurrentSessionToVault('queued', buildGalleryUrl(session));
+    if (navigator.onLine === false) {
+      await queueSessionForLater(session, assets);
+      deliveryState = 'queued';
+      currentDownloadUrl = buildGalleryUrl(session);
+      if (typeof window.updatePhotoVaultStatus === 'function') {
+        await window.updatePhotoVaultStatus(session, { uploadStatus: 'queued', galleryUrl: currentDownloadUrl });
+      }
+      return;
+    }
     const files = [
       ['color', `${session}-color.jpg`, assets.colorDataUrl],
       ['bw', `${session}-bw.png`, assets.bwDataUrl],
@@ -3460,15 +3660,37 @@ async function uploadSessionAssets(session) {
     ];
     let lastResult = null;
     for (const [kind, filename, dataUrl] of files) {
+      if (navigator.onLine === false) {
+        await queueSessionForLater(session, assets);
+        deliveryState = 'queued';
+        currentDownloadUrl = buildGalleryUrl(session);
+        if (typeof window.updatePhotoVaultStatus === 'function') {
+          await window.updatePhotoVaultStatus(session, { uploadStatus: 'queued', galleryUrl: currentDownloadUrl });
+        }
+        return;
+      }
       lastResult = await uploadAsset(session, kind, filename, dataUrl);
       if (lastResult && lastResult.status === 'error') console.warn('Upload error:', lastResult.message);
     }
     currentDownloadUrl = (lastResult && lastResult.viewUrl) || buildGalleryUrl(session);
     deliveryState = 'ok';
+    if (typeof window.updatePhotoVaultStatus === 'function') {
+      await window.updatePhotoVaultStatus(session, {
+        uploadStatus: 'uploaded',
+        galleryUrl: currentDownloadUrl,
+        lastError: ''
+      });
+    }
   } catch (e) {
     console.error('Digital copy upload failed:', e);
     deliveryState = 'failed';
     currentDownloadUrl = null;   // never send guests to an unrelated folder
+    if (typeof window.updatePhotoVaultStatus === 'function') {
+      await window.updatePhotoVaultStatus(session, {
+        uploadStatus: 'failed',
+        lastError: e && e.message ? e.message : 'Upload failed'
+      });
+    }
   }
 }
 
@@ -3487,13 +3709,13 @@ function displayPostPrintQR() {
     const titleEl = document.getElementById('qr-offline-title');
     const textEl = document.getElementById('qr-offline-text');
     let title = '⚠️ Digital copy unavailable';
-    let text = 'Your photos are ready, but the digital copy could not be uploaded. Save them to this iPad before you go.';
+    let text = 'Your photos are safely saved on this device. Save extra copies below before you go.';
     if (deliveryState === 'off' || !isDigitalCopyConfigured()) {
-      title = '☁️ Digital copies are off';
-      text = 'This booth keeps photos on the iPad. Save them below before you go.';
+      title = '💾 Saved on this device';
+      text = 'All photos (Color, B&W, and GIF) are safely archived in the host Vault. Save copies below before you go.';
     } else if (deliveryState === 'offline' || navigator.onLine === false) {
       title = '📴 No internet connection';
-      text = 'The QR digital copy needs internet, but your photos are safe. Save them to this iPad before you go.';
+      text = 'Your Color, B&W, and GIF files are safely saved on this device. Save copies below before you go.';
     }
     if (titleEl) titleEl.innerText = title;
     if (textEl) textEl.innerText = text;
@@ -3505,7 +3727,7 @@ function displayPostPrintQR() {
   if (pill) {
     const queued = deliveryState === 'queued';
     pill.hidden = !queued;
-    pill.textContent = queued ? 'Photo is on its way — will upload automatically once back online.' : '';
+    pill.textContent = queued ? 'Saved offline · Queued to upload automatically once back online.' : '';
   }
   if (intro && typeof t === 'function') intro.innerText = t('qr.intro');
   try {
@@ -3523,31 +3745,29 @@ function displayPostPrintQR() {
 
 function ensureUploadStarted() {
   if (!uploadPromise) {
-    // No link configured: keep everything on the iPad and skip the upload.
+    if (!currentSessionId) currentSessionId = makeSessionId();
+    // No link configured: keep everything on this device in the Photo Vault and skip remote upload.
     if (!isDigitalCopyConfigured()) {
       deliveryState = 'off';
-      currentSessionId = null;
       currentDownloadUrl = null;
-      uploadPromise = Promise.resolve();
+      uploadPromise = archiveCurrentSessionToVault('local', '');
       return uploadPromise;
     }
-    // Offline: skip the doomed upload and resolve immediately so the booth
-    // never stalls on the print screen. The QR page shows the fallback.
+    // Offline: show QR right away, queue the 3 files in IndexedDB, and archive in Photo Vault.
     if (navigator.onLine === false) {
-      // Offline: the QR is still shown. The photos are kept on this iPad and
-      // uploaded automatically once the connection is back.
       deliveryState = 'queued';
-      currentSessionId = makeSessionId();
       currentDownloadUrl = buildGalleryUrl(currentSessionId);
-      uploadPromise = queueSessionForLater(currentSessionId).catch(err => {
-        console.error('Could not keep the photos for later upload:', err);
-        deliveryState = 'failed';
-        currentDownloadUrl = null;
-      });
+      uploadPromise = queueSessionForLater(currentSessionId)
+        .then(() => archiveCurrentSessionToVault('queued', currentDownloadUrl))
+        .catch(err => {
+          console.error('Could not keep the photos for later upload:', err);
+          deliveryState = 'failed';
+          currentDownloadUrl = null;
+          return archiveCurrentSessionToVault('failed', '', err && err.message ? err.message : '');
+        });
       return uploadPromise;
     }
     deliveryState = 'ok';
-    currentSessionId = makeSessionId();
     // The QR is valid straight away; the gallery shows "still uploading" until all files land.
     currentDownloadUrl = buildGalleryUrl(currentSessionId);
     uploadPromise = uploadSessionAssets(currentSessionId);
@@ -3556,7 +3776,7 @@ function ensureUploadStarted() {
 }
 
 /* ---------- Offline upload queue ----------
-   Photos taken while the iPad has no internet are kept in IndexedDB and sent
+   Photos taken while the booth has no internet are kept in IndexedDB and sent
    to the gallery when it comes back online. The gallery link on the QR works
    straight away and shows "still uploading" until the files arrive. */
 const UPLOAD_QUEUE_DB = 'memorytab-upload-queue';
@@ -3589,8 +3809,8 @@ function uploadQueueAll() {
   }));
 }
 
-async function queueSessionForLater(session) {
-  const assets = await buildSessionAssets();
+async function queueSessionForLater(session, prebuiltAssets) {
+  const assets = prebuiltAssets || await buildSessionAssets();
   await uploadQueueWrite(store => store.put({
     session,
     createdAt: Date.now(),
@@ -3603,32 +3823,64 @@ async function queueSessionForLater(session) {
 }
 
 async function flushUploadQueue() {
-  if (uploadQueueBusy || navigator.onLine === false || !isDigitalCopyConfigured()) return;
+  if (uploadQueueBusy || navigator.onLine === false || !isDigitalCopyConfigured()) {
+    return { synced: 0, remaining: 0 };
+  }
   uploadQueueBusy = true;
+  let synced = 0;
+  let remaining = 0;
   try {
     const items = await uploadQueueAll();
+    remaining = items.length;
     for (const item of items) {
+      if (navigator.onLine === false) break;
       let ok = true;
       for (const f of item.files) {
         const result = await uploadAsset(item.session, f.kind, f.filename, f.dataUrl);
         if (result && result.status === 'error') ok = false;
       }
-      if (ok) await uploadQueueWrite(store => store.delete(item.session));
+      if (ok) {
+        await uploadQueueWrite(store => store.delete(item.session));
+        synced++;
+        remaining--;
+        if (typeof window.updatePhotoVaultStatus === 'function') {
+          await window.updatePhotoVaultStatus(item.session, {
+            uploadStatus: 'uploaded',
+            galleryUrl: buildGalleryUrl(item.session),
+            lastError: ''
+          });
+        }
+        if (currentSessionId === item.session && currentStep === 'qr') {
+          deliveryState = 'ok';
+          const pill = document.getElementById('qr-status-pill');
+          if (pill) pill.hidden = true;
+        }
+      }
     }
   } catch (err) {
     console.warn('Upload queue paused:', err);
   } finally {
     uploadQueueBusy = false;
+    if (typeof window.renderPhotoVaultAdmin === 'function' && isAdminOpen) {
+      const vaultCard = document.getElementById('photo-vault-card');
+      if (vaultCard && !vaultCard.hidden) window.renderPhotoVaultAdmin();
+    }
   }
+  return { synced, remaining };
 }
 
 // Let the host know when the booth gains or loses internet, without blocking anything.
 function updateConnectivityNotice() {
   if (navigator.onLine === false) {
-    showToast('Offline: photos, printing, and saving to this iPad still work. QR digital copies need internet.');
+    showToast('Offline: photos save automatically to Saved Photos, and QR links queue until online.');
   } else if (isDigitalCopyConfigured()) {
-    showToast('Back online: QR digital copies are available again.');
+    showToast('Back online: syncing queued digital copies.');
   }
+  if (typeof window.renderPhotoVaultAdmin === 'function' && isAdminOpen) {
+    const vaultCard = document.getElementById('photo-vault-card');
+    if (vaultCard && !vaultCard.hidden) window.renderPhotoVaultAdmin();
+  }
+  if (typeof refreshPwaStatusUi === 'function') refreshPwaStatusUi();
 }
 window.addEventListener('offline', updateConnectivityNotice);
 window.addEventListener('online', updateConnectivityNotice);
@@ -4793,7 +5045,18 @@ function skipSetupWizard() {
 
 function setupWizardBack() {
   if (setupStep > 0) {
-    if (!collectSetupStep()) return;
+    const val = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
+    if (setupStep === 0) {
+      setupDraft.studio = val('wiz-studio').trim();
+      setupDraft.event = val('wiz-event').trim() || setupDraft.event;
+    } else if (setupStep === 2) {
+      const checked = document.querySelector('input[name="wiz-print"]:checked');
+      if (checked) setupDraft.printMode = checked.value === 'photo4r' ? 'photo4r' : 'thermal';
+    } else if (setupStep === 3) {
+      setupDraft.digitalMode = val('wiz-digital-mode') === 'link' ? 'link' : 'off';
+      setupDraft.galleryUrl = val('wiz-gallery-url').trim().replace(/\/+$/, '');
+    }
+    setSetupError('');
     setupStep--;
     renderSetupWizard();
   }

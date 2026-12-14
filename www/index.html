@@ -668,7 +668,10 @@
           <h2>System Configuration &amp; Management</h2>
           <p>Customize event themes, start screens, printer connections, and aesthetic font styles.</p>
         </div>
-        <button class="btn-secondary admin-exit-btn" onclick="exitAdmin()">← Exit Admin</button>
+        <div class="admin-intro-actions">
+          <button type="button" id="pwa-install-btn" class="btn-primary" onclick="triggerPwaInstall()" hidden>📲 Install App</button>
+          <button class="btn-secondary admin-exit-btn" onclick="exitAdmin()">← Exit Admin</button>
+        </div>
       </div>
       <p id="build-info" class="hint" style="margin-top:6px;"></p>
       <p id="admin-studio-line" class="hint" style="margin-top:4px;" hidden></p>
@@ -689,6 +692,7 @@
       <button class="admin-tab" data-tab="builder" onclick="switchAdminTab('builder')">✨ Create Layout</button>
       <button class="admin-tab" data-tab="payments" onclick="switchAdminTab('payments')">💳 Payments &amp; Vouchers</button>
       <button class="admin-tab" data-tab="guestbook" onclick="switchAdminTab('guestbook')">🎙️ Guestbook</button>
+      <button class="admin-tab" data-tab="vault" onclick="switchAdminTab('vault')">📸 Saved Photos</button>
       <button class="admin-tab" data-tab="display" onclick="switchAdminTab('display')">🎨 Display</button>
       <button class="admin-tab" data-tab="stats" onclick="switchAdminTab('stats')">📊 Stats</button>
       <button class="admin-tab" data-tab="setup" onclick="switchAdminTab('setup')">🚀 Setup</button>
@@ -786,6 +790,16 @@
             <option value="mono">Black &amp; white</option>
             <option value="vintage">Vintage</option>
           </select>
+        </div>
+        <div class="form-group">
+          <label for="cfg-countdown-4r">Shutter countdown — 4R Colour Photo (seconds)</label>
+          <input type="number" id="cfg-countdown-4r" min="0" max="15" step="1" value="5" />
+          <p class="hint">Countdown seconds before each shot in 4R colour mode (0 = instant shutter).</p>
+        </div>
+        <div class="form-group">
+          <label for="cfg-countdown-receipt">Shutter countdown — Receipt Strip (seconds)</label>
+          <input type="number" id="cfg-countdown-receipt" min="0" max="15" step="1" value="5" />
+          <p class="hint">Countdown seconds before each shot in thermal receipt mode (0 = instant shutter).</p>
         </div>
         <div class="cam-preview-wrap"><video id="admin-cam" autoplay playsinline muted></video><canvas id="admin-cam-preview" class="camera-preview" aria-hidden="true"></canvas></div>
         <button id="admin-cam-btn" class="btn-secondary" style="width: 100%;" onclick="toggleAdminCamera()">📷 Start camera preview</button>
@@ -1207,6 +1221,11 @@
           <p class="hint">If a guest walks away, the booth clears their photos and returns to the start screen. 60–90 seconds works well at events.</p>
         </div>
         <div class="form-group">
+          <label for="cfg-qr-return-seconds">QR screen display time (seconds, 0 = stay until Done)</label>
+          <input type="number" id="cfg-qr-return-seconds" min="0" max="600" value="60" />
+          <p class="hint">How long the QR code screen stays open before returning to start (default 60s = 1 minute). Set to 0 to keep it open until the guest taps Done.</p>
+        </div>
+        <div class="form-group">
           <label>Admin Password</label>
           <input type="password" id="cfg-admin-pass" value="admin" />
           <p class="hint">Settings are opened by holding the header text for 2 seconds. Change this from “admin”.</p>
@@ -1405,6 +1424,14 @@
         </div>
         <input type="file" id="import-settings-file" accept="application/json,.json" hidden onchange="importSettings(event)" />
         <p class="hint" style="margin-top: 10px;">Backups include photos and layout artwork, so the file can be large. Keep a copy on iCloud Drive or email it to yourself after every new design.</p>
+        <div class="pwa-status-box">
+          <strong>📲 Offline App Cache &amp; Install</strong>
+          <p id="pwa-cache-status" class="hint" style="margin: 0;">Checking offline cache…</p>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+            <button type="button" id="pwa-admin-install-btn" class="btn-primary" style="flex: 1;" onclick="triggerPwaInstall()" hidden>📲 Install App</button>
+            <button type="button" id="pwa-refresh-cache-btn" class="btn-secondary" style="flex: 1;" onclick="refreshOfflineCache()">↻ Refresh Offline Cache</button>
+          </div>
+        </div>
       </div>
 
       <!-- AUDIO & VIDEO GUESTBOOK SETTINGS -->
@@ -1475,6 +1502,40 @@
         </div>
 
         <div id="gb-admin-list" class="gb-admin-list"></div>
+      </div>
+
+      <!-- SAVED PHOTOS VAULT & CLIENT ZIP EXPORT -->
+      <div class="admin-card gb-admin-wide" id="photo-vault-card" data-group="vault" hidden>
+        <h3>📸 Saved Photos &amp; Offline Vault</h3>
+        <p class="hint">Every completed booth session automatically saves its Color print, Black &amp; White print, and animated GIF on this device — even when offline or when QR Digital Copies are off. Export an organized ZIP bundle for your client anytime.</p>
+
+        <div class="stat-grid gb-stat-grid">
+          <div class="stat"><b id="pv-stat-total" class="tabular-nums">0</b><span>Sessions Saved</span></div>
+          <div class="stat"><b id="pv-stat-queued" class="tabular-nums">0</b><span>Queued Upload</span></div>
+          <div class="stat"><b id="pv-stat-uploaded" class="tabular-nums">0</b><span>Synced Online</span></div>
+          <div class="stat"><b id="pv-stat-size" class="tabular-nums">0 B</b><span>Local Storage</span></div>
+        </div>
+
+        <p id="pv-network-status" class="pv-network-note">Checking offline storage…</p>
+
+        <div class="gb-admin-toolbar">
+          <div class="gb-filter-group">
+            <button type="button" class="pv-filter-btn gb-filter-btn active" data-pv-filter="all" onclick="setPhotoVaultStatusFilter('all')">All</button>
+            <button type="button" class="pv-filter-btn gb-filter-btn" data-pv-filter="queued" onclick="setPhotoVaultStatusFilter('queued')">Queued</button>
+            <button type="button" class="pv-filter-btn gb-filter-btn" data-pv-filter="uploaded" onclick="setPhotoVaultStatusFilter('uploaded')">Synced</button>
+            <button type="button" class="pv-filter-btn gb-filter-btn" data-pv-filter="local" onclick="setPhotoVaultStatusFilter('local')">Local Only</button>
+          </div>
+          <div class="gb-admin-toolbar-right">
+            <select id="pv-admin-event-filter" aria-label="Filter photos by event" onchange="setPhotoVaultEventFilter(this.value)">
+              <option value="all">All Events</option>
+            </select>
+            <button type="button" id="pv-sync-now-btn" class="btn-secondary" onclick="syncPhotoVaultQueueNow()">☁️ Sync Queued (0)</button>
+            <button type="button" id="pv-export-zip-btn" class="btn-primary" onclick="exportPhotoVaultZip()">📦 Export Photos ZIP</button>
+            <button type="button" id="pv-clear-all-btn" class="btn-danger" onclick="clearAllPhotoVaultSessions()">🗑️ Clear All</button>
+          </div>
+        </div>
+
+        <div id="pv-admin-list" class="gb-admin-list"></div>
       </div>
 
       <!-- SETUP WIZARD + WHITE-LABEL BRAND -->
@@ -1950,6 +2011,34 @@
     </div>
   </div>
 
+  <!-- In-app Leave Session Confirmation Modal (avoids window.confirm which fails in WebViews/iframes) -->
+  <div id="confirm-leave-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-leave-title" onclick="if(event.target===this)closeConfirmLeave(false)">
+    <div class="modal-card">
+      <h3 id="confirm-leave-title" data-i18n="confirm.leaveTitle">Leave current session?</h3>
+      <p id="confirm-leave-message">Leave this session? The current photos will be cleared.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="confirm-leave-cancel" onclick="closeConfirmLeave(false)" data-i18n="confirm.stay">Stay</button>
+        <button type="button" class="btn-primary" id="confirm-leave-ok" onclick="closeConfirmLeave(true)" data-i18n="confirm.leave">Leave</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- iOS Safari Add-to-Home-Screen Offline Kiosk Guide Modal -->
+  <div id="ios-pwa-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ios-pwa-title" onclick="if(event.target===this)closeIosPwaModal()">
+    <div class="modal-card">
+      <h3 id="ios-pwa-title">Install Memory Tab on iPad / iPhone</h3>
+      <p>Adding Memory Tab to your Home Screen launches it full-screen without Safari toolbars and keeps it ready offline.</p>
+      <ol class="ios-pwa-steps">
+        <li>Tap the <b>Share</b> button in Safari&apos;s toolbar (square with an up arrow).</li>
+        <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
+        <li>Tap <b>Add</b> in the top corner to create your kiosk app icon.</li>
+      </ol>
+      <div class="modal-actions">
+        <button type="button" class="btn-primary" onclick="closeIosPwaModal()">Got it</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Offline OCR Fallback Worker (runs locally if AI Vision is offline/disabled) -->
@@ -1968,6 +2057,8 @@
   <script src="vendor/jsQR.js"></script>
   <script src="js/payments.js"></script>
   <script src="js/guestbook.js"></script>
+  <script src="js/photo-vault.js"></script>
+  <script src="js/pwa.js"></script>
   <script src="js/app.js"></script>
 <script>
 /* Hidden admin access: hold the title (header or the big MEMORY TAB title) for 2 seconds to open the password prompt.

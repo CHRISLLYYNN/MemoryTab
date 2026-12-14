@@ -109,6 +109,13 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
                 self?.respond(id: id, ok: ok, value: message)
             }
 
+        case "saveFile":
+            let dataUrl = payload["dataUrl"] as? String ?? ""
+            let filename = payload["filename"] as? String ?? "memorytab-export.zip"
+            saveFile(dataUrl: dataUrl, filename: filename) { [weak self] ok, message in
+                self?.respond(id: id, ok: ok, value: message)
+            }
+
         case "startCamera":
             requestCameraAccess { [weak self] ok, message in
                 self?.respond(id: id, ok: ok, value: message)
@@ -365,7 +372,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
             DispatchQueue.main.async { completion(ok, message) }
         }
 
-        guard let data = decodeDataURL(dataUrl), let image = UIImage(data: data) else {
+        guard let data = decodeDataURL(dataUrl), UIImage(data: data) != nil else {
             finish(false, "The image could not be read.")
             return
         }
@@ -375,10 +382,57 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
                 return
             }
             PHPhotoLibrary.shared().performChanges({
-                PHAssetChangeRequest.creationRequestForAsset(from: image)
+                // Store the original encoded bytes so animated GIFs and full-res JPEGs keep their format.
+                let request = PHAssetCreationRequest.forAsset()
+                request.addResource(with: .photo, data: data, options: nil)
             }) { success, error in
                 finish(success, error?.localizedDescription)
             }
+        }
+    }
+
+    private func saveFile(dataUrl: String, filename: String, completion: @escaping (Bool, String?) -> Void) {
+        guard let data = decodeDataURL(dataUrl) else {
+            DispatchQueue.main.async { completion(false, "Could not read file data.") }
+            return
+        }
+        let cleaned = filename.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "[^a-zA-Z0-9._-]", with: "_", options: .regularExpression)
+        let safeName = cleaned.isEmpty ? "memorytab-export.zip" : cleaned
+        let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent(safeName)
+
+        do {
+            try data.write(to: fileURL, options: .atomic)
+        } catch {
+            DispatchQueue.main.async { completion(false, error.localizedDescription) }
+            return
+        }
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else {
+                completion(false, "The share view is unavailable.")
+                return
+            }
+            let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+            if let popover = activity.popoverPresentationController {
+                popover.sourceView = self.view
+                popover.sourceRect = CGRect(
+                    x: self.view.bounds.midX - 1,
+                    y: self.view.bounds.midY - 1,
+                    width: 2,
+                    height: 2
+                )
+                popover.permittedArrowDirections = []
+            }
+            activity.completionWithItemsHandler = { _, completed, _, error in
+                try? FileManager.default.removeItem(at: fileURL)
+                if let error = error {
+                    completion(false, error.localizedDescription)
+                } else {
+                    completion(completed, nil)
+                }
+            }
+            self.present(activity, animated: true)
         }
     }
 

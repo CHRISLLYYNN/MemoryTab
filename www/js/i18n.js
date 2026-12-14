@@ -127,7 +127,11 @@ const UI_STRINGS = {
     'gb.retake': 'Retake',
     'gb.cancel': 'Cancel',
     'gb.save': 'Save Greeting',
-    'gb.retryPerm': 'Retry Permission'
+    'gb.retryPerm': 'Retry Permission',
+
+    'confirm.leaveTitle': 'Leave current session?',
+    'confirm.stay': 'Stay',
+    'confirm.leave': 'Leave'
   },
 
   fil: {
@@ -252,7 +256,11 @@ const UI_STRINGS = {
     'gb.retake': 'Ulitin',
     'gb.cancel': 'Kanselahin',
     'gb.save': 'I-save ang Mensahe',
-    'gb.retryPerm': 'Subukan Ulit ang Pahintulot'
+    'gb.retryPerm': 'Subukan Ulit ang Pahintulot',
+
+    'confirm.leaveTitle': 'Umalis sa session?',
+    'confirm.stay': 'Manatili',
+    'confirm.leave': 'Umalis'
   }
 };
 

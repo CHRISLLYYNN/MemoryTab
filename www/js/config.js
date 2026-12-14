@@ -815,11 +815,14 @@ let config = {
   startBgPortrait: "",
   frameOverride: "auto",
   countdown: 5,
+  countdown4r: 5,            // shutter countdown seconds for 4R colour photos (0..15)
+  countdownReceipt: 5,       // shutter countdown seconds for thermal receipt strips (0..15)
   cameraZoom: 1.5,           // 1 = full wide view; higher crops into the middle (the iPad front camera is ultra-wide)
   cameraRotation: "auto",    // auto | 0 | 90 | -90 | 180 — corrects iPadOS 26 sideways camera bug
   cameraFacing: "user",      // user (front) | environment (rear)
   photoFilter: "none",       // none | warm | cool | mono | vintage
   idleResetSeconds: 40,      // return to start after this long with no touch (0 = off); paused during shoots and prints
+  qrReturnSeconds: 60,       // auto-return from QR screen after this many seconds (0 = stay until Done)
   uiLanguage: "en",          // en | fil
   paperWidth: 576,
   paperHeight: 1100,   // every print is exactly this tall (same size for all layouts)

@@ -12,6 +12,11 @@
   let gbDbPromise = null;
   let gbModeKind = 'video'; // 'video' | 'audio'
   let gbStream = null;
+  let gbRawStream = null;
+  let gbZoomCanvas = null;
+  let gbZoomCtx = null;
+  let gbZoomRaf = null;
+  let gbSoftZoom = 1;
   let gbRecorder = null;
   let gbChunks = [];
   let gbMimeType = '';
@@ -44,6 +49,40 @@
     if (!Number.isFinite(raw)) return 30;
     return Math.min(180, Math.max(10, raw));
   };
+
+  window.getGuestbookCameraZoom = function () {
+    const raw = typeof config !== 'undefined' ? parseFloat(config.cameraZoom) : 1.5;
+    if (!Number.isFinite(raw)) return 1.5;
+    return Math.min(3, Math.max(1, raw));
+  };
+
+  function applyGuestbookVideoTransform(el, zoom, mirrored) {
+    if (!el) return;
+    const z = Math.max(1, Number(zoom) || 1);
+    el.style.transformOrigin = 'center center';
+    if (mirrored) {
+      el.style.transform = z > 1 ? `scaleX(-1) scale(${z})` : 'scaleX(-1)';
+    } else {
+      el.style.transform = z > 1 ? `scale(${z})` : '';
+    }
+  }
+
+  async function tryApplyGuestbookHwZoom(stream, targetZoom) {
+    let hw = 1;
+    try {
+      const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+      const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+      if (caps && caps.zoom && targetZoom > 1) {
+        const z = Math.min(caps.zoom.max, Math.max(caps.zoom.min, targetZoom));
+        await track.applyConstraints({ advanced: [{ zoom: z }] });
+        const st = track.getSettings ? track.getSettings() : {};
+        hw = st.zoom || z;
+      }
+    } catch (_) {
+      hw = 1;
+    }
+    return Math.max(1, Number(hw) || 1);
+  }
 
   function currentEventLabel() {
     if (typeof config === 'undefined') return 'Memory Tab';
@@ -227,16 +266,36 @@
     if (meterFill) meterFill.style.width = '0%';
   }
 
+  function stopZoomRenderLoop() {
+    if (gbZoomRaf) {
+      cancelAnimationFrame(gbZoomRaf);
+      gbZoomRaf = null;
+    }
+    gbZoomCanvas = null;
+    gbZoomCtx = null;
+    gbSoftZoom = 1;
+  }
+
   function stopLiveStream() {
     stopMeterAndAudioCtx();
+    stopZoomRenderLoop();
     if (gbStream) {
       gbStream.getTracks().forEach(track => {
         try { track.stop(); } catch (_) {}
       });
       gbStream = null;
     }
+    if (gbRawStream) {
+      gbRawStream.getTracks().forEach(track => {
+        try { track.stop(); } catch (_) {}
+      });
+      gbRawStream = null;
+    }
     const liveVid = document.getElementById('gb-live-video');
-    if (liveVid) liveVid.srcObject = null;
+    if (liveVid) {
+      liveVid.srcObject = null;
+      liveVid.style.transform = '';
+    }
   }
 
   function clearTimerInterval() {
@@ -516,14 +575,86 @@
         }
       }
       if (!stream) throw lastErr || new Error('Permission was denied.');
+      gbRawStream = stream;
       gbStream = stream;
 
       if (isVideo) {
+        const targetZoom = getGuestbookCameraZoom();
+        const hwZoom = await tryApplyGuestbookHwZoom(stream, targetZoom);
+        gbSoftZoom = Math.max(1, targetZoom / hwZoom);
         const liveVid = document.getElementById('gb-live-video');
         if (liveVid) {
           liveVid.srcObject = stream;
           liveVid.classList.toggle('mirrored', facing === 'user');
-          liveVid.play && liveVid.play().catch(() => {});
+          applyGuestbookVideoTransform(liveVid, gbSoftZoom, facing === 'user');
+          if (liveVid.play) liveVid.play().catch(() => {});
+        }
+
+        const rotDeg = typeof cameraRotationDegrees === 'function' ? cameraRotationDegrees() : 0;
+        const needsCanvasStream = (gbSoftZoom > 1.01 || (rotDeg % 360) !== 0)
+          && liveVid
+          && typeof HTMLCanvasElement !== 'undefined'
+          && typeof HTMLCanvasElement.prototype.captureStream === 'function';
+
+        if (needsCanvasStream) {
+          gbZoomCanvas = document.createElement('canvas');
+          gbZoomCanvas.width = 960;
+          gbZoomCanvas.height = 720;
+          gbZoomCtx = gbZoomCanvas.getContext('2d');
+
+          const drawZoomFrame = () => {
+            if (!gbZoomCtx || !liveVid || liveVid.readyState < 2) return;
+            const vw = liveVid.videoWidth || 640;
+            const vh = liveVid.videoHeight || 480;
+            const rot = typeof cameraRotationDegrees === 'function' ? cameraRotationDegrees() : 0;
+            const swap = Math.abs(rot % 180) === 90;
+            const cw = swap ? vh : vw;
+            const ch = swap ? vw : vh;
+            const outW = gbZoomCanvas.width;
+            const outH = gbZoomCanvas.height;
+            const outAspect = outW / outH;
+            let sw, sh;
+            if (cw / ch > outAspect) { sh = ch; sw = ch * outAspect; }
+            else { sw = cw; sh = cw / outAspect; }
+            const z = Math.max(1, gbSoftZoom || 1);
+            sw /= z;
+            sh /= z;
+            const sx = (cw - sw) / 2;
+            const sy = (ch - sh) / 2;
+
+            gbZoomCtx.save();
+            gbZoomCtx.clearRect(0, 0, outW, outH);
+            gbZoomCtx.scale(outW / sw, outH / sh);
+            gbZoomCtx.translate(-sx, -sy);
+            gbZoomCtx.translate(cw / 2, ch / 2);
+            if (rot) gbZoomCtx.rotate(rot * Math.PI / 180);
+            gbZoomCtx.translate(-vw / 2, -vh / 2);
+            gbZoomCtx.drawImage(liveVid, 0, 0, vw, vh);
+            gbZoomCtx.restore();
+          };
+
+          const pump = () => {
+            if (!gbZoomCanvas || !gbRawStream) return;
+            drawZoomFrame();
+            gbZoomRaf = requestAnimationFrame(pump);
+          };
+          drawZoomFrame();
+          gbZoomRaf = requestAnimationFrame(pump);
+
+          try {
+            const canvasStream = gbZoomCanvas.captureStream(30);
+            const compositeTracks = [
+              ...canvasStream.getVideoTracks(),
+              ...stream.getAudioTracks()
+            ];
+            if (compositeTracks.some(tr => tr.kind === 'video')) {
+              gbStream = new MediaStream(compositeTracks);
+            }
+          } catch (capErr) {
+            console.warn('Guestbook canvas zoom fallback:', capErr);
+            stopZoomRenderLoop();
+            gbStream = stream;
+          }
         }
       }
 
@@ -713,7 +844,7 @@
       if (typeof goToQrPage === 'function') goToQrPage();
     } catch (e) {
       console.error('Could not save guestbook greeting:', e);
-      alert('Could not save your greeting on this device: ' + (e && e.message ? e.message : e));
+      if (typeof showToast === 'function') showToast('Could not save your greeting on this device.');
     } finally {
       if (saveBtn) saveBtn.disabled = false;
     }
@@ -902,18 +1033,9 @@
   };
 
   async function deliverFileToUser(blob, filename) {
-    // Inside iOS/Android native WebView, prefer Web Share with file if supported so users can Save to Files / AirDrop.
-    const isNative = !!(window.boothNativeInfo && window.boothNativeInfo.isNative);
-    if (isNative && typeof File !== 'undefined' && navigator.share && navigator.canShare) {
-      try {
-        const f = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
-        if (navigator.canShare({ files: [f] })) {
-          await navigator.share({ files: [f], title: filename });
-          return;
-        }
-      } catch (e) {
-        if (e && e.name === 'AbortError') return;
-      }
+    if (typeof window.deliverMemoryTabFile === 'function') {
+      await window.deliverMemoryTabFile(blob, filename);
+      return;
     }
     if (typeof downloadBlob === 'function') {
       downloadBlob(blob, filename);
@@ -936,18 +1058,42 @@
     await deliverFileToUser(rec.blob, rec.fileName || `${rec.id}.${rec.ext || 'webm'}`);
   };
 
-  window.deleteGuestbookItem = async function (id) {
-    if (!confirm('Delete this guestbook recording? This cannot be undone.')) return;
-    await dbDeleteRecording(id);
-    renderGuestbookAdmin();
-    if (typeof showToast === 'function') showToast('Recording deleted.');
+  window.deleteGuestbookItem = function (id) {
+    const run = async () => {
+      await dbDeleteRecording(id);
+      renderGuestbookAdmin();
+      if (typeof showToast === 'function') showToast('Recording deleted.');
+    };
+    if (typeof showActionConfirmModal === 'function') {
+      showActionConfirmModal({
+        title: 'Delete guestbook greeting?',
+        message: 'This removes this audio or video greeting from this device. This cannot be undone.',
+        confirmLabel: 'Delete',
+        cancelLabel: 'Cancel',
+        onConfirm: run
+      });
+    } else {
+      run();
+    }
   };
 
-  window.clearAllGuestbookRecordings = async function () {
-    if (!confirm('Delete ALL saved guestbook recordings on this device? Export them first if you still need them for the client.')) return;
-    await dbClearRecordings();
-    renderGuestbookAdmin();
-    if (typeof showToast === 'function') showToast('All guestbook recordings cleared.');
+  window.clearAllGuestbookRecordings = function () {
+    const run = async () => {
+      await dbClearRecordings();
+      renderGuestbookAdmin();
+      if (typeof showToast === 'function') showToast('All guestbook recordings cleared.');
+    };
+    if (typeof showActionConfirmModal === 'function') {
+      showActionConfirmModal({
+        title: 'Clear all guestbook greetings?',
+        message: 'Export your client ZIP first if you still need these recordings. All local guestbook greetings will be removed.',
+        confirmLabel: 'Clear All',
+        cancelLabel: 'Keep Recordings',
+        onConfirm: run
+      });
+    } else {
+      run();
+    }
   };
 
   /* ---------- Pure-JS Uncompressed (STORE) ZIP Builder for Client Delivery ---------- */
@@ -1134,12 +1280,14 @@
         date: new Date()
       });
 
-      const zipBlob = await buildZipBlob(entries);
+      const zipBlob = typeof window.buildMemoryTabZipBlob === 'function'
+        ? await window.buildMemoryTabZipBlob(entries)
+        : await buildZipBlob(entries);
       await deliverFileToUser(zipBlob, `${rootFolder}.zip`);
       if (typeof showToast === 'function') showToast(`Exported ${chronological.length} greeting(s).`);
     } catch (e) {
       console.error('Guestbook ZIP export failed:', e);
-      alert('Could not create guestbook export: ' + (e && e.message ? e.message : e));
+      if (typeof showToast === 'function') showToast('Could not create guestbook export.');
     } finally {
       if (exportBtn) exportBtn.disabled = false;
     }

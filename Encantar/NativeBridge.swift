@@ -33,7 +33,10 @@ enum NativeBridge {
         });
       };
       window.booth.saveImage = function (dataUrl, filename) {
-        return call('saveImage', { dataUrl: dataUrl, filename: filename });
+        return call('saveImage', { dataUrl: dataUrl, filename: filename || 'memorytab.png' });
+      };
+      window.booth.saveFile = function (dataUrl, filename) {
+        return call('saveFile', { dataUrl: dataUrl, filename: filename || 'memorytab-export.zip' });
       };
       window.booth.startCamera = function () { return call('startCamera', {}); };
       window.booth.forgetPrinter = function () { return call('forgetPrinter', {}); };
@@ -56,14 +59,29 @@ enum NativeBridge {
         return window.booth.print(img.src, width, height);
       };
 
-      // Data-URL downloads do not work in WKWebView: save them to Photos instead.
+      // Data-URL and Blob-URL downloads do not leave WKWebView cleanly on their own: route via native bridge.
       var originalClick = HTMLAnchorElement.prototype.click;
       HTMLAnchorElement.prototype.click = function () {
-        if (this.download && this.href && this.href.indexOf('data:image/') === 0 && window.booth.saveImage) {
-          window.booth.saveImage(this.href, this.download).catch(function (err) {
-            alert('Could not save to Photos: ' + (err && err.message ? err.message : err));
-          });
-          return;
+        if (this.download && this.href) {
+          var filename = this.download;
+          if (this.href.indexOf('data:image/') === 0 && window.booth.saveImage) {
+            window.booth.saveImage(this.href, filename).catch(function (err) {
+              if (typeof showToast === 'function') showToast('Could not save to Photos: ' + (err && err.message ? err.message : err));
+            });
+            return;
+          }
+          if (this.href.indexOf('blob:') === 0 && window.booth.saveFile) {
+            fetch(this.href).then(function (r) { return r.blob(); }).then(function (blob) {
+              var reader = new FileReader();
+              reader.onloadend = function () {
+                if (typeof reader.result === 'string') {
+                  window.booth.saveFile(reader.result, filename).catch(function () {});
+                }
+              };
+              reader.readAsDataURL(blob);
+            }).catch(function () {});
+            return;
+          }
         }
         return originalClick.apply(this, arguments);
       };

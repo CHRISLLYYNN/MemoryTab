@@ -136,6 +136,12 @@ function clearPaymentTimers() {
   if (typeof closeReceiptCameraModal === 'function') {
     closeReceiptCameraModal();
   }
+  if (typeof closeVoucherScanner === 'function') {
+    closeVoucherScanner();
+  }
+  if (typeof closeStaffPinModal === 'function') {
+    closeStaffPinModal();
+  }
 }
 
 function resetPaymentSession() {
