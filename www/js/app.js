@@ -268,6 +268,8 @@ function loadConfig() {
     config.layoutDesignSettings4R = designMeta4r;
     if (!Array.isArray(config.customLayouts4R)) config.customLayouts4R = [];
     if (!Array.isArray(config.customReceiptLayouts)) config.customReceiptLayouts = [];
+    if (!Array.isArray(config.order4RTemplates)) config.order4RTemplates = [];
+    if (!Array.isArray(config.orderReceiptLayouts)) config.orderReceiptLayouts = [];
     if (!config.customLayoutAssets || typeof config.customLayoutAssets !== 'object') config.customLayoutAssets = {};
     if (!Array.isArray(config.customFonts4R)) config.customFonts4R = [];
     if (!config.brandKit || typeof config.brandKit !== 'object') {
@@ -692,6 +694,8 @@ async function importSettings(event) {
     });
     if (!Array.isArray(config.customLayouts4R)) config.customLayouts4R = [];
     if (!Array.isArray(config.customReceiptLayouts)) config.customReceiptLayouts = [];
+    if (!Array.isArray(config.order4RTemplates)) config.order4RTemplates = [];
+    if (!Array.isArray(config.orderReceiptLayouts)) config.orderReceiptLayouts = [];
     if (!config.customStickerImages4R || typeof config.customStickerImages4R !== 'object') config.customStickerImages4R = {};
     if (!config.customLayoutAssets || typeof config.customLayoutAssets !== 'object') config.customLayoutAssets = {};
     if (!Array.isArray(config.customFonts4R)) config.customFonts4R = [];
@@ -837,30 +841,8 @@ function buildAdminLayoutToggles() {
     themeSel.appendChild(og);
   });
 
-  const grid = document.getElementById('layout-toggle-grid');
-  grid.innerHTML = '';
-  const rcptMap = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
-  const rcptOrder = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
-  rcptOrder.forEach(id => {
-    const L = rcptMap[id];
-    if (!L) return;
-    const label = document.createElement('label');
-    label.style.cssText = 'display:flex;align-items:center;gap:6px;';
-    const prefix = L.isCustom && L.code ? `${escapeHtml(L.code)} · ` : '';
-    label.innerHTML = `<input type="checkbox" id="chk-${id}"> ${prefix}${escapeHtml(L.name)}`;
-    grid.appendChild(label);
-  });
-
-  const grid4r = document.getElementById('layout4r-toggle-grid');
-  if (grid4r) {
-    grid4r.innerHTML = '';
-    all4RTemplates().forEach(t => {
-      const label = document.createElement('label');
-      label.style.cssText = 'display:flex;align-items:center;gap:6px;';
-      label.innerHTML = `<input type="checkbox" id="chk4r-${t.id}"> ${escapeHtml(t.code)} · ${escapeHtml(t.name)}`;
-      grid4r.appendChild(label);
-    });
-  }
+  renderLayoutReceiptOrderList();
+  renderLayout4ROrderList();
 
   const sel = document.getElementById('cfg-frame-override');
   sel.innerHTML = '<option value="auto">Auto (each layout uses its own style)</option>';
@@ -872,6 +854,435 @@ function buildAdminLayoutToggles() {
   });
   buildDesignUploadGrid();
   buildTemplateWordsUI();
+}
+
+let dragged4ROrderId = null;
+
+function renderLayout4ROrderList(opts) {
+  const grid4r = document.getElementById('layout4r-toggle-grid');
+  if (!grid4r || typeof all4RTemplates !== 'function') return;
+
+  const preserveChecks = !!(opts && opts.preserveDomChecks);
+  const existingChecks = {};
+  if (preserveChecks) {
+    grid4r.querySelectorAll('input[type="checkbox"][id^="chk4r-"]').forEach(chk => {
+      existingChecks[chk.id.slice(6)] = chk.checked;
+    });
+  }
+
+  const list = all4RTemplates();
+  const defId = (typeof photo4rPickStyle === 'function')
+    ? photo4rPickStyle((document.getElementById('cfg-photo4r-style') && document.getElementById('cfg-photo4r-style').value) || config.photo4rStyle)
+    : config.photo4rStyle;
+
+  grid4r.innerHTML = '';
+  list.forEach((t, idx) => {
+    const checked = preserveChecks && Object.prototype.hasOwnProperty.call(existingChecks, t.id)
+      ? existingChecks[t.id]
+      : (config.enabled4RTemplates[t.id] !== false);
+
+    const row = document.createElement('div');
+    row.className = 'layout-order-row' + (idx === 0 ? ' is-first' : '') + (checked ? '' : ' is-hidden-tpl');
+    row.dataset.layoutId = t.id;
+    row.draggable = true;
+
+    row.addEventListener('dragstart', (ev) => {
+      dragged4ROrderId = t.id;
+      row.classList.add('is-dragging');
+      if (ev.dataTransfer) {
+        ev.dataTransfer.effectAllowed = 'move';
+        ev.dataTransfer.setData('text/plain', t.id);
+      }
+    });
+    row.addEventListener('dragend', () => {
+      dragged4ROrderId = null;
+      grid4r.querySelectorAll('.layout-order-row').forEach(r => r.classList.remove('is-dragging', 'is-drop-target'));
+    });
+    row.addEventListener('dragover', (ev) => {
+      if (!dragged4ROrderId || dragged4ROrderId === t.id) return;
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+      row.classList.add('is-drop-target');
+    });
+    row.addEventListener('dragleave', () => {
+      row.classList.remove('is-drop-target');
+    });
+    row.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      row.classList.remove('is-drop-target');
+      const srcId = dragged4ROrderId || (ev.dataTransfer && ev.dataTransfer.getData('text/plain'));
+      dragged4ROrderId = null;
+      if (!srcId || srcId === t.id) return;
+      const ids = all4RTemplates().map(x => x.id);
+      const from = ids.indexOf(srcId);
+      const to = ids.indexOf(t.id);
+      if (from < 0 || to < 0) return;
+      ids.splice(from, 1);
+      ids.splice(to, 0, srcId);
+      apply4ROrder(ids);
+    });
+
+    const handle = document.createElement('span');
+    handle.className = 'layout-order-handle';
+    handle.title = 'Drag to reorder';
+    handle.textContent = '⋮⋮';
+
+    const rank = document.createElement('span');
+    rank.className = 'layout-order-rank';
+    rank.textContent = '#' + (idx + 1);
+
+    const label = document.createElement('label');
+    label.className = 'layout-order-label';
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.id = 'chk4r-' + t.id;
+    chk.checked = checked;
+    chk.onchange = () => {
+      row.classList.toggle('is-hidden-tpl', !chk.checked);
+    };
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'layout-order-name';
+    nameSpan.textContent = `${t.code} · ${t.name}`;
+    label.append(chk, nameSpan);
+
+    const badges = document.createElement('span');
+    badges.className = 'layout-order-badges';
+    if (t.isCustom) {
+      const bCustom = document.createElement('span');
+      bCustom.className = 'layout-order-tag is-custom';
+      bCustom.textContent = 'Custom';
+      badges.appendChild(bCustom);
+    }
+    if (t.id === defId) {
+      const bDef = document.createElement('span');
+      bDef.className = 'layout-order-tag is-default';
+      bDef.textContent = 'Default';
+      badges.appendChild(bDef);
+    }
+    const bSize = document.createElement('span');
+    bSize.className = 'layout-order-tag';
+    bSize.textContent = t.size === '2x6' ? '2×6' : (t.size === '4x6l' ? '4×6L' : '4×6');
+    badges.appendChild(bSize);
+
+    const actions = document.createElement('div');
+    actions.className = 'layout-order-actions';
+
+    const btnTop = document.createElement('button');
+    btnTop.type = 'button';
+    btnTop.className = 'layout-order-btn';
+    btnTop.textContent = 'Top';
+    btnTop.title = 'Show first (#1)';
+    btnTop.disabled = idx === 0;
+    btnTop.onclick = () => move4RLayout(t.id, 'top');
+
+    const btnUp = document.createElement('button');
+    btnUp.type = 'button';
+    btnUp.className = 'layout-order-btn';
+    btnUp.textContent = '↑';
+    btnUp.title = 'Move up';
+    btnUp.disabled = idx === 0;
+    btnUp.onclick = () => move4RLayout(t.id, 'up');
+
+    const btnDown = document.createElement('button');
+    btnDown.type = 'button';
+    btnDown.className = 'layout-order-btn';
+    btnDown.textContent = '↓';
+    btnDown.title = 'Move down';
+    btnDown.disabled = idx === list.length - 1;
+    btnDown.onclick = () => move4RLayout(t.id, 'down');
+
+    actions.append(btnTop, btnUp, btnDown);
+    row.append(handle, rank, label, badges, actions);
+    grid4r.appendChild(row);
+  });
+}
+
+function apply4ROrder(nextIds, toastMsg) {
+  config.order4RTemplates = Array.isArray(nextIds) ? nextIds.slice() : [];
+
+  const styleSel = document.getElementById('cfg-photo4r-style');
+  if (styleSel && typeof all4RTemplates === 'function') {
+    const prevVal = styleSel.value || photo4rPickStyle(config.photo4rStyle);
+    styleSel.innerHTML = all4RTemplates().map(t =>
+      `<option value="${t.id}">${escapeHtml(t.code)} · ${escapeHtml(t.name)} (${t.poses} poses)</option>`).join('');
+    styleSel.value = photo4rPickStyle(prevVal);
+  }
+
+  renderLayout4ROrderList({ preserveDomChecks: true });
+  if (typeof buildDesignUploadGrid === 'function') buildDesignUploadGrid();
+  saveConfig();
+  if (typeof buildLayoutTiles === 'function' && currentStep === 'layout' && isPhoto4RMode()) {
+    buildLayoutTiles();
+  }
+  if (toastMsg && typeof showToast === 'function') showToast(toastMsg);
+}
+
+function move4RLayout(id, dir) {
+  if (typeof all4RTemplates !== 'function') return;
+  const ids = all4RTemplates().map(t => t.id);
+  const idx = ids.indexOf(id);
+  if (idx < 0) return;
+  if (dir === 'top') {
+    if (idx === 0) return;
+    ids.splice(idx, 1);
+    ids.unshift(id);
+  } else if (dir === 'up') {
+    if (idx === 0) return;
+    [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
+  } else if (dir === 'down') {
+    if (idx >= ids.length - 1) return;
+    [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
+  }
+  apply4ROrder(ids);
+}
+
+function pinDefault4RFirst() {
+  if (typeof all4RTemplates !== 'function') return;
+  const sel = document.getElementById('cfg-photo4r-style');
+  const defId = photo4rPickStyle((sel && sel.value) || config.photo4rStyle);
+  const ids = all4RTemplates().map(t => t.id).filter(x => x !== defId);
+  ids.unshift(defId);
+  apply4ROrder(ids, 'Default 4R layout moved to #1.');
+}
+
+function moveCustom4RFirst() {
+  if (typeof all4RTemplates !== 'function') return;
+  const all = all4RTemplates();
+  const custom = all.filter(t => t.isCustom).map(t => t.id);
+  if (!custom.length) {
+    if (typeof showToast === 'function') showToast('No custom 4R layouts yet.');
+    return;
+  }
+  const rest = all.filter(t => !t.isCustom).map(t => t.id);
+  apply4ROrder(custom.concat(rest), 'Custom 4R layouts moved to the top.');
+}
+
+function toggleAll4RVisibility(showAll) {
+  const grid4r = document.getElementById('layout4r-toggle-grid');
+  if (!grid4r) return;
+  all4RTemplates().forEach(t => {
+    const chk = document.getElementById('chk4r-' + t.id);
+    if (chk) {
+      chk.checked = !!showAll;
+      const row = chk.closest('.layout-order-row');
+      if (row) row.classList.toggle('is-hidden-tpl', !chk.checked);
+    }
+    config.enabled4RTemplates[t.id] = !!showAll;
+  });
+  saveConfig();
+  if (typeof buildLayoutTiles === 'function' && currentStep === 'layout' && isPhoto4RMode()) {
+    buildLayoutTiles();
+  }
+  if (typeof showToast === 'function') showToast('All 4R layouts set visible.');
+}
+
+function reset4ROrder() {
+  apply4ROrder([], '4R layout order reset to default.');
+}
+
+let draggedReceiptOrderId = null;
+
+function renderLayoutReceiptOrderList(opts) {
+  const grid = document.getElementById('layout-toggle-grid');
+  if (!grid) return;
+
+  const preserveChecks = !!(opts && opts.preserveDomChecks);
+  const existingChecks = {};
+  if (preserveChecks) {
+    grid.querySelectorAll('input[type="checkbox"][id^="chk-"]').forEach(chk => {
+      existingChecks[chk.id.slice(4)] = chk.checked;
+    });
+  }
+
+  const rcptMap = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
+  const rcptOrder = (typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER)
+    .filter(id => !!rcptMap[id]);
+
+  grid.innerHTML = '';
+  rcptOrder.forEach((id, idx) => {
+    const L = rcptMap[id];
+    const checked = preserveChecks && Object.prototype.hasOwnProperty.call(existingChecks, id)
+      ? existingChecks[id]
+      : (config.enabledLayouts[id] !== false);
+
+    const row = document.createElement('div');
+    row.className = 'layout-order-row' + (idx === 0 ? ' is-first' : '') + (checked ? '' : ' is-hidden-tpl');
+    row.dataset.layoutId = id;
+    row.draggable = true;
+
+    row.addEventListener('dragstart', (ev) => {
+      draggedReceiptOrderId = id;
+      row.classList.add('is-dragging');
+      if (ev.dataTransfer) {
+        ev.dataTransfer.effectAllowed = 'move';
+        ev.dataTransfer.setData('text/plain', id);
+      }
+    });
+    row.addEventListener('dragend', () => {
+      draggedReceiptOrderId = null;
+      grid.querySelectorAll('.layout-order-row').forEach(r => r.classList.remove('is-dragging', 'is-drop-target'));
+    });
+    row.addEventListener('dragover', (ev) => {
+      if (!draggedReceiptOrderId || draggedReceiptOrderId === id) return;
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+      row.classList.add('is-drop-target');
+    });
+    row.addEventListener('dragleave', () => {
+      row.classList.remove('is-drop-target');
+    });
+    row.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      row.classList.remove('is-drop-target');
+      const srcId = draggedReceiptOrderId || (ev.dataTransfer && ev.dataTransfer.getData('text/plain'));
+      draggedReceiptOrderId = null;
+      if (!srcId || srcId === id) return;
+      const ids = rcptOrder.slice();
+      const from = ids.indexOf(srcId);
+      const to = ids.indexOf(id);
+      if (from < 0 || to < 0) return;
+      ids.splice(from, 1);
+      ids.splice(to, 0, srcId);
+      applyReceiptOrder(ids);
+    });
+
+    const handle = document.createElement('span');
+    handle.className = 'layout-order-handle';
+    handle.title = 'Drag to reorder';
+    handle.textContent = '⋮⋮';
+
+    const rank = document.createElement('span');
+    rank.className = 'layout-order-rank';
+    rank.textContent = '#' + (idx + 1);
+
+    const label = document.createElement('label');
+    label.className = 'layout-order-label';
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.id = 'chk-' + id;
+    chk.checked = checked;
+    chk.onchange = () => {
+      row.classList.toggle('is-hidden-tpl', !chk.checked);
+    };
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'layout-order-name';
+    const prefix = L.isCustom && L.code ? `${L.code} · ` : '';
+    nameSpan.textContent = `${prefix}${L.name}`;
+    label.append(chk, nameSpan);
+
+    const badges = document.createElement('span');
+    badges.className = 'layout-order-badges';
+    if (L.isCustom) {
+      const bCustom = document.createElement('span');
+      bCustom.className = 'layout-order-tag is-custom';
+      bCustom.textContent = 'Custom';
+      badges.appendChild(bCustom);
+    }
+    const bPoses = document.createElement('span');
+    bPoses.className = 'layout-order-tag';
+    bPoses.textContent = `${L.photoCount || 4}P`;
+    badges.appendChild(bPoses);
+
+    const actions = document.createElement('div');
+    actions.className = 'layout-order-actions';
+
+    const btnTop = document.createElement('button');
+    btnTop.type = 'button';
+    btnTop.className = 'layout-order-btn';
+    btnTop.textContent = 'Top';
+    btnTop.title = 'Show first (#1)';
+    btnTop.disabled = idx === 0;
+    btnTop.onclick = () => moveReceiptLayout(id, 'top');
+
+    const btnUp = document.createElement('button');
+    btnUp.type = 'button';
+    btnUp.className = 'layout-order-btn';
+    btnUp.textContent = '↑';
+    btnUp.title = 'Move up';
+    btnUp.disabled = idx === 0;
+    btnUp.onclick = () => moveReceiptLayout(id, 'up');
+
+    const btnDown = document.createElement('button');
+    btnDown.type = 'button';
+    btnDown.className = 'layout-order-btn';
+    btnDown.textContent = '↓';
+    btnDown.title = 'Move down';
+    btnDown.disabled = idx === rcptOrder.length - 1;
+    btnDown.onclick = () => moveReceiptLayout(id, 'down');
+
+    actions.append(btnTop, btnUp, btnDown);
+    row.append(handle, rank, label, badges, actions);
+    grid.appendChild(row);
+  });
+}
+
+function applyReceiptOrder(nextIds, toastMsg) {
+  config.orderReceiptLayouts = Array.isArray(nextIds) ? nextIds.slice() : [];
+  renderLayoutReceiptOrderList({ preserveDomChecks: true });
+  saveConfig();
+  if (typeof buildLayoutTiles === 'function' && currentStep === 'layout' && !isPhoto4RMode()) {
+    buildLayoutTiles();
+  }
+  if (toastMsg && typeof showToast === 'function') showToast(toastMsg);
+}
+
+function moveReceiptLayout(id, dir) {
+  const rcptMap = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
+  const ids = (typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER)
+    .filter(x => !!rcptMap[x]);
+  const idx = ids.indexOf(id);
+  if (idx < 0) return;
+  if (dir === 'top') {
+    if (idx === 0) return;
+    ids.splice(idx, 1);
+    ids.unshift(id);
+  } else if (dir === 'up') {
+    if (idx === 0) return;
+    [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
+  } else if (dir === 'down') {
+    if (idx >= ids.length - 1) return;
+    [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
+  }
+  applyReceiptOrder(ids);
+}
+
+function moveCustomReceiptFirst() {
+  const rcptMap = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
+  const all = (typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER)
+    .filter(id => !!rcptMap[id]);
+  const custom = all.filter(id => !!(rcptMap[id] && rcptMap[id].isCustom));
+  if (!custom.length) {
+    if (typeof showToast === 'function') showToast('No custom receipt layouts yet.');
+    return;
+  }
+  const rest = all.filter(id => !(rcptMap[id] && rcptMap[id].isCustom));
+  applyReceiptOrder(custom.concat(rest), 'Custom receipt layouts moved to the top.');
+}
+
+function toggleAllReceiptVisibility(showAll) {
+  const grid = document.getElementById('layout-toggle-grid');
+  if (!grid) return;
+  const rcptMap = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
+  const ids = (typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER)
+    .filter(id => !!rcptMap[id]);
+  ids.forEach(id => {
+    const chk = document.getElementById('chk-' + id);
+    if (chk) {
+      chk.checked = !!showAll;
+      const row = chk.closest('.layout-order-row');
+      if (row) row.classList.toggle('is-hidden-tpl', !chk.checked);
+    }
+    config.enabledLayouts[id] = !!showAll;
+  });
+  saveConfig();
+  if (typeof buildLayoutTiles === 'function' && currentStep === 'layout' && !isPhoto4RMode()) {
+    buildLayoutTiles();
+  }
+  if (typeof showToast === 'function') showToast('All receipt layouts set visible.');
+}
+
+function resetReceiptOrder() {
+  applyReceiptOrder([], 'Receipt layout order reset to default.');
 }
 
 function buildTemplateWordsUI() {
@@ -1000,11 +1411,8 @@ function syncAdminFields() {
   const fs = document.getElementById('lbl-footer-size');
   if (hs) hs.innerText = config.customHeaderSize;
   if (fs) fs.innerText = config.customFooterSize;
-  const rcptOrder = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
-  rcptOrder.forEach(id => {
-    const chk = document.getElementById('chk-' + id);
-    if (chk) chk.checked = config.enabledLayouts[id] !== false;
-  });
+  renderLayoutReceiptOrderList();
+  renderLayout4ROrderList();
   all4RTemplates().forEach(t => {
     const chk = document.getElementById('chk4r-' + t.id);
     if (chk) chk.checked = config.enabled4RTemplates[t.id] !== false;
@@ -1221,6 +1629,12 @@ async function saveAdminSettings() {
   } else {
     config.enabledLayouts = enabled;
     config.enabled4RTemplates = enabled4R;
+    if (Array.isArray(config.order4RTemplates) && config.order4RTemplates.length) {
+      config.order4RTemplates = all4RTemplates().map(t => t.id);
+    }
+    if (Array.isArray(config.orderReceiptLayouts) && config.orderReceiptLayouts.length) {
+      config.orderReceiptLayouts = (typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER);
+    }
     // never leave the admin default pointing at a template guests can no longer see
     if (!enabled4R[config.photo4rStyle]) {
       const first = all4RTemplates().find(t => enabled4R[t.id]);
@@ -1230,6 +1644,8 @@ async function saveAdminSettings() {
       }
     }
   }
+  renderLayoutReceiptOrderList();
+  renderLayout4ROrderList();
 
   if (typeof readGuestbookAdminFields === 'function') readGuestbookAdminFields();
 
@@ -2725,6 +3141,8 @@ function beginGuestSession() {
   config.printMode = defaultPrintModeNow();
   config.photo4rStyle = adminDefault4RStyle;
   selected4RStyle = adminDefault4RStyle;
+  const rcptOrderNow = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
+  selectedLayout = rcptOrderNow.find(id => config.enabledLayouts[id] !== false) || 'receipt';
   selectedColorMode = 'color';
   clearGuestStickers(true);
   resetGuestPhotoPolish(true);
@@ -4856,6 +5274,7 @@ async function printStripInner() {
 
         // Phase 1: AirPrint spooling / first-time printer picker (0 -> 14%).
         let fake = 4;
+        const spoolStartedAt = Date.now();
         const spoolCap = isNativeAirPrint ? 14 : 92;
         const spoolStepMs = isNativeAirPrint ? 250 : 350;
         const ticker = setInterval(() => {
@@ -4876,20 +5295,21 @@ async function printStripInner() {
         clearInterval(ticker);
 
         if (isNativeAirPrint) {
-          // Phase 2: Canon SELPHY CP1500 physically prints in 4 dye passes (~42s) after AirPrint spools.
-          // Keep the visual chute animation gliding continuously until the print finishes.
-          const CANON_PRINT_MS = 42000;
+          // Phase 2: Canon SELPHY CP1500 print animation (~30s total including silent spool).
+          const spoolElapsed = Date.now() - spoolStartedAt;
+          const CANON_PRINT_MS = Math.max(25000, 30000 - Math.min(spoolElapsed, 5000));
+          const startPct = Math.max(4, Math.min(spoolCap, fake));
           const startAt = Date.now();
           while (true) {
             const elapsed = Date.now() - startAt;
             const t = Math.min(1, elapsed / CANON_PRINT_MS);
-            const pct = 14 + t * 85;
+            const pct = startPct + t * (99 - startPct);
             const secsLeft = Math.max(1, Math.ceil((CANON_PRINT_MS - elapsed) / 1000));
             let stageMsg = `Printing ${label} - ${Math.round(pct)}%`;
-            if (pct < 36) stageMsg = `Printing yellow layer (${label}) - ${Math.round(pct)}%`;
-            else if (pct < 58) stageMsg = `Printing magenta layer (${label}) - ${Math.round(pct)}%`;
-            else if (pct < 80) stageMsg = `Printing cyan layer (${label}) - ${Math.round(pct)}%`;
-            else if (pct < 96) stageMsg = `Applying protective gloss (${label}) - ${Math.round(pct)}%`;
+            if (pct < 34) stageMsg = `Printing yellow layer (${label}) - ${Math.round(pct)}%`;
+            else if (pct < 56) stageMsg = `Printing magenta layer (${label}) - ${Math.round(pct)}%`;
+            else if (pct < 78) stageMsg = `Printing cyan layer (${label}) - ${Math.round(pct)}%`;
+            else if (pct < 95) stageMsg = `Applying protective gloss (${label}) - ${Math.round(pct)}%`;
             else stageMsg = `Finishing ${label} - ${Math.round(pct)}%`;
 
             const liveSub = `Canon SELPHY is printing (~${secsLeft}s remaining) - please wait...`;
@@ -4905,7 +5325,7 @@ async function printStripInner() {
             qty > 1 && i + 1 < qty ? `Copy ${i + 1} complete! Starting next copy...` : 'Print complete! 100%',
             { subtext: 'Grab your 4 × 6 photo from the Canon SELPHY.' }
           );
-          await sleep(1200);
+          await sleep(800);
         } else {
           updatePrintVisualProgress(100, i + 1, qty, qty > 1 && i + 1 < qty ? `Copy ${i + 1} done! Next copy...` : 'Print sent!', { subtext: 'Print sent! Grab your print when it comes out.' });
           await sleep(500);

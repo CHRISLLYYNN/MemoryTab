@@ -2446,6 +2446,9 @@ async function builderSaveLayout() {
   if (isReceipt) {
     config.customLayouts4R = config.customLayouts4R.filter(l => l.id !== toSave.id);
     if (config.enabled4RTemplates) delete config.enabled4RTemplates[toSave.id];
+    if (Array.isArray(config.order4RTemplates)) {
+      config.order4RTemplates = config.order4RTemplates.filter(id => id !== toSave.id);
+    }
     const idx = config.customReceiptLayouts.findIndex(l => l.id === toSave.id);
     if (idx >= 0) config.customReceiptLayouts[idx] = toSave;
     else config.customReceiptLayouts.push(toSave);
@@ -2454,6 +2457,9 @@ async function builderSaveLayout() {
   } else {
     config.customReceiptLayouts = config.customReceiptLayouts.filter(l => l.id !== toSave.id);
     if (config.enabledLayouts) delete config.enabledLayouts[toSave.id];
+    if (Array.isArray(config.orderReceiptLayouts)) {
+      config.orderReceiptLayouts = config.orderReceiptLayouts.filter(id => id !== toSave.id);
+    }
     const idx = config.customLayouts4R.findIndex(l => l.id === toSave.id);
     if (idx >= 0) config.customLayouts4R[idx] = toSave;
     else config.customLayouts4R.push(toSave);
@@ -2510,7 +2516,13 @@ async function builderDeleteLayout() {
   if (config.layoutDesigns4R) delete config.layoutDesigns4R[id];
   delete layoutDesignImages4R[id];
   if (config.enabled4RTemplates) delete config.enabled4RTemplates[id];
+  if (Array.isArray(config.order4RTemplates)) {
+    config.order4RTemplates = config.order4RTemplates.filter(x => x !== id);
+  }
   if (config.enabledLayouts) delete config.enabledLayouts[id];
+  if (Array.isArray(config.orderReceiptLayouts)) {
+    config.orderReceiptLayouts = config.orderReceiptLayouts.filter(x => x !== id);
+  }
   if (config.photo4rStyle === id) config.photo4rStyle = 'd';
   if (typeof selectedLayout !== 'undefined' && selectedLayout === id) selectedLayout = 'receipt';
 

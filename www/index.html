@@ -1104,21 +1104,32 @@
         </div>
       </div>
 
-      <!-- LAYOUT VISIBILITY MANAGER -->
+      <!-- LAYOUT VISIBILITY & ORDER MANAGER -->
       <div class="admin-card" data-group="display">
-        <h3>🎛️ Layout Visibility Manager</h3>
-        <p class="hint" style="margin-bottom: 12px;">Choose which layouts guests can pick in each print type.</p>
+        <h3>🎛️ Layout Visibility &amp; Order</h3>
+        <p class="hint" style="margin-bottom: 12px;">Choose which layouts guests can pick and arrange the display order (#1 shows first).</p>
         <div class="layout-subtabs" role="tablist" aria-label="Layout type">
           <button type="button" class="layout-subtab active" data-layout-tab="color" onclick="switchLayoutTab('color')">🌈 Coloured (4R)</button>
           <button type="button" class="layout-subtab" data-layout-tab="bw" onclick="switchLayoutTab('bw')">⚫ Black &amp; White (Receipt)</button>
         </div>
         <div id="layout-tab-color" class="layout-tab-panel">
-          <p class="hint">These appear when a guest picks Colour Photo. Layouts A–B and L–S print as two 2 × 6 inch strips side by side on one 4 × 6 sheet — cut down the middle after printing. C–E print as 4 × 6 portrait, and F–K as 4 × 6 landscape.</p>
-          <div id="layout4r-toggle-grid" class="layout-toggle-grid"></div>
+          <p class="hint">Drag rows or use <b>Top / ↑ / ↓</b> to arrange which 4R layouts show first to guests. Layouts A–B and L–S print as two 2 × 6 inch strips on one 4 × 6 sheet; C–E print 4 × 6 portrait; F–K print 4 × 6 landscape.</p>
+          <div class="layout-order-toolbar">
+            <button type="button" class="btn-secondary" onclick="pinDefault4RFirst()">⭐ Default 1st</button>
+            <button type="button" class="btn-secondary" onclick="moveCustom4RFirst()">✨ Custom 1st</button>
+            <button type="button" class="btn-secondary" onclick="toggleAll4RVisibility(true)">☑️ Show All</button>
+            <button type="button" class="btn-secondary" onclick="reset4ROrder()">↺ Reset Order</button>
+          </div>
+          <div id="layout4r-toggle-grid" class="layout-order-list"></div>
         </div>
         <div id="layout-tab-bw" class="layout-tab-panel" hidden>
-          <p class="hint">These appear when a guest picks Receipt Strip. Each prints on the thermal roll.</p>
-          <div id="layout-toggle-grid" class="layout-toggle-grid"></div>
+          <p class="hint">Drag rows or use <b>Top / ↑ / ↓</b> to arrange which receipt layouts show first to guests. Each prints on the thermal roll.</p>
+          <div class="layout-order-toolbar">
+            <button type="button" class="btn-secondary" onclick="moveCustomReceiptFirst()">✨ Custom 1st</button>
+            <button type="button" class="btn-secondary" onclick="toggleAllReceiptVisibility(true)">☑️ Show All</button>
+            <button type="button" class="btn-secondary" onclick="resetReceiptOrder()">↺ Reset Order</button>
+          </div>
+          <div id="layout-toggle-grid" class="layout-order-list"></div>
         </div>
         <div class="form-group">
           <label>Guest Layout Picker Style</label>

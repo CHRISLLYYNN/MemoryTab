@@ -6201,7 +6201,25 @@ function customTemplatesAs4R() {
 }
 
 function all4RTemplates() {
-  return PHOTO4R_TEMPLATES.concat(customTemplatesAs4R());
+  const raw = PHOTO4R_TEMPLATES.concat(customTemplatesAs4R());
+  const savedOrder = (typeof config !== 'undefined' && Array.isArray(config.order4RTemplates))
+    ? config.order4RTemplates
+    : [];
+  if (!savedOrder.length) return raw;
+  const byId = new Map();
+  raw.forEach(t => byId.set(t.id, t));
+  const ordered = [];
+  savedOrder.forEach(id => {
+    const tpl = byId.get(id);
+    if (tpl) {
+      ordered.push(tpl);
+      byId.delete(id);
+    }
+  });
+  raw.forEach(t => {
+    if (byId.has(t.id)) ordered.push(t);
+  });
+  return ordered;
 }
 
 function photo4rPickStyle(requested) {

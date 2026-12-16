@@ -967,7 +967,11 @@ let config = {
     dailyreport: true, breakingedition: true, martreceipt: true,
     instacollage: true, caramelcinema: true, glassplayer: true,
     calendar2027: true, lyfereceipt: true, flightpass: true, memorygram: true
-  }
+  },
+  // Custom display order of 4R layout IDs (empty = built-in order + custom layouts)
+  order4RTemplates: [],
+  // Custom display order of Receipt layout IDs (empty = built-in order + custom layouts)
+  orderReceiptLayouts: []
 };
 
 const THEMES = {

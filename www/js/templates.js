@@ -2807,7 +2807,27 @@ function allReceiptLayoutOrder() {
   const custom = (typeof config !== 'undefined' && Array.isArray(config.customReceiptLayouts))
     ? config.customReceiptLayouts.map(l => l.id).filter(Boolean)
     : [];
-  return LAYOUT_ORDER.concat(custom);
+  const raw = LAYOUT_ORDER.concat(custom);
+  const savedOrder = (typeof config !== 'undefined' && Array.isArray(config.orderReceiptLayouts))
+    ? config.orderReceiptLayouts
+    : [];
+  if (!savedOrder.length) return raw;
+  const valid = new Set(raw);
+  const seen = new Set();
+  const ordered = [];
+  savedOrder.forEach(id => {
+    if (valid.has(id) && !seen.has(id)) {
+      seen.add(id);
+      ordered.push(id);
+    }
+  });
+  raw.forEach(id => {
+    if (!seen.has(id)) {
+      seen.add(id);
+      ordered.push(id);
+    }
+  });
+  return ordered;
 }
 
 // Draw one layout at its designed size onto ctx
