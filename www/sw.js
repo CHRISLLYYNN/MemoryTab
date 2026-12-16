@@ -4,7 +4,7 @@
    images, and bundled fonts so the app boots and works offline.
    ========================================================= */
 
-const CACHE_NAME = 'memorytab-booth-v2';
+const CACHE_NAME = 'memorytab-booth-v4';
 
 const PRECACHE_URLS = [
   '/',
@@ -20,6 +20,7 @@ const PRECACHE_URLS = [
   '/js/templates.js',
   '/js/photo4r.js',
   '/js/layout-builder.js',
+  '/js/layout-import.js',
   '/js/bluetooth.js',
   '/js/stats.js',
   '/js/gif-encoder.js',
@@ -172,6 +173,25 @@ self.addEventListener('fetch', (event) => {
         const cache = await caches.open(CACHE_NAME);
         return (await cache.match('/index.html'))
           || (await cache.match('/'))
+          || Response.error();
+      })
+    );
+    return;
+  }
+
+  // App code (/js/, /css/, /manifest.json) uses Network-First so updates to index.html and scripts always stay in sync online while working offline from cache.
+  if (url.pathname.startsWith('/js/') || url.pathname.startsWith('/css/') || url.pathname === '/manifest.json') {
+    event.respondWith(
+      fetch(new Request(req, { cache: 'no-cache' })).then((networkRes) => {
+        if (networkRes && networkRes.ok && (networkRes.type === 'basic' || networkRes.type === 'cors')) {
+          const clone = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(url.pathname, clone)).catch(() => {});
+        }
+        return networkRes;
+      }).catch(async () => {
+        const cache = await caches.open(CACHE_NAME);
+        return (await cache.match(req, { ignoreSearch: false }))
+          || (await cache.match(url.pathname))
           || Response.error();
       })
     );

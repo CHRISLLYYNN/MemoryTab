@@ -1,18 +1,35 @@
 /* =========================================================
-   INTERACTIVE CUSTOM LAYOUT BUILDER (Admin → Create Layout)
-   Supports dragging & resizing photo slots, customizable text
-   layers (fonts, colors, pills, placeholders), and stickers.
+   MEMORY TAB — PHOTOBOOTH LAYOUT STUDIO
+   Editorial, Canva-inspired layered studio supporting 4x6, 2x6 strips,
+   4x6 landscape, and 58mm/80mm thermal receipt layouts.
    ========================================================= */
 
 let builderDraft = null;
 let builderSelectedId = null;
+let builderSelectedIds = [];
+let builderMultiSelectMode = false;
+let builderCropPanMode = false;
 let builderDrag = null;
 let builderSnapLines = { v: null, h: null };
 let builderBgImg = null;
 let builderBgSrc = '';
+let builderZoomMode = 'fit'; // 'fit' | 'manual'
+let builderZoom = 1;
+let builderTrueSize = false;
+let builderClipboard = [];
+let builderRenamingId = null;
+let builderLayerDragId = null;
+let builderAutosaveTimer = null;
+let builderPendingUnsavedCb = null;
+let builderSamplePhotos = [];
+let builderSampleLoading = false;
 
 function builderUid(prefix) {
   return (prefix || 'el') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+}
+
+function builderClone(obj) {
+  return JSON.parse(JSON.stringify(obj));
 }
 
 function builderPageDims(draft) {
@@ -20,60 +37,114 @@ function builderPageDims(draft) {
   if (d && d.size === 'receipt') {
     return {
       w: (typeof config !== 'undefined' && config.paperWidth) || 576,
-      h: (typeof NATIVE_H !== 'undefined' && NATIVE_H) || 1100
+      h: (d && d.canvasH) || (typeof NATIVE_H !== 'undefined' && NATIVE_H) || 1100
     };
   }
   return d && d.size === '4x6l' ? { w: 1800, h: 1200 } : { w: 1200, h: 1800 };
 }
 
-function builderClone(obj) {
-  return JSON.parse(JSON.stringify(obj));
+function builderBrandPalette() {
+  const kit = (typeof config !== 'undefined' && config.brandKit) || {};
+  return Array.isArray(kit.colors) && kit.colors.length
+    ? kit.colors
+    : ['#28231F', '#F5F2EB', '#EAE5DA', '#C2A676', '#544F49', '#FFFFFF'];
+}
+
+function builderLoadSamplePhotos() {
+  if (builderSamplePhotos.length || builderSampleLoading) return;
+  builderSampleLoading = true;
+  // Generate 4 warm studio portrait placeholders on offscreen canvases so photo slots,
+  // filters, crop pan/zoom, and print previews always display crisp imagery even before capture.
+  const tones = [
+    ['#E8DFD1', '#C8B8A4', '#4A4038', '01'],
+    ['#DFD9CE', '#B4A99A', '#3B342E', '02'],
+    ['#EDE4D8', '#C9B39B', '#54453B', '03'],
+    ['#E3DCD2', '#ABA194', '#2F2A25', '04']
+  ];
+  builderSamplePhotos = tones.map(([c1, c2, ink, num]) => {
+    const c = document.createElement('canvas');
+    c.width = 900;
+    c.height = 1200;
+    const x = c.getContext('2d');
+    const g = x.createLinearGradient(0, 0, 0, 1200);
+    g.addColorStop(0, c1);
+    g.addColorStop(1, c2);
+    x.fillStyle = g;
+    x.fillRect(0, 0, 900, 1200);
+    // Soft studio silhouette
+    x.fillStyle = ink;
+    x.globalAlpha = 0.22;
+    x.beginPath();
+    x.arc(450, 410, 145, 0, Math.PI * 2);
+    x.fill();
+    x.beginPath();
+    x.ellipse(450, 880, 260, 320, 0, Math.PI, 0, false);
+    x.fill();
+    x.globalAlpha = 0.55;
+    x.fillStyle = '#FFFFFF';
+    x.font = "700 32px 'Space Grotesk', sans-serif";
+    x.textAlign = 'center';
+    x.fillText('SAMPLE POSE ' + num, 450, 1110);
+    return c;
+  });
+  builderSampleLoading = false;
+}
+
+function builderPreviewPhotos() {
+  if (typeof capturedPhotos !== 'undefined' && Array.isArray(capturedPhotos) && capturedPhotos.length) {
+    return typeof getFilteredPhotos === 'function' ? getFilteredPhotos(capturedPhotos) : capturedPhotos;
+  }
+  builderLoadSamplePhotos();
+  return builderSamplePhotos;
 }
 
 function builderStarterItems(mode) {
   if (mode === 'receipt') {
     return [
       {
-        id: builderUid('txt'), type: 'text',
+        id: builderUid('txt'), type: 'text', name: 'Event Title',
         text: '{eventName}',
         x: 38, y: 24, w: 500, h: 64,
         fontFamily: "'Playfair Display', serif", fontSize: 42, fontWeight: '900',
-        italic: false, uppercase: true, color: '#000000',
-        bgColor: '', bgRadius: 0, bgPadding: 8, align: 'center', letterSpacing: 1, rotation: 0
+        italic: false, uppercase: true, color: '#000000', opacity: 1,
+        bgColor: '', bgOpacity: 1, bgRadius: 0, bgPadding: 8, align: 'center', letterSpacing: 1, rotation: 0
       },
       {
-        id: builderUid('txt'), type: 'text',
+        id: builderUid('txt'), type: 'text', name: 'Event Date',
         text: '{date}',
         x: 38, y: 84, w: 500, h: 36,
         fontFamily: "'Courier Prime', monospace", fontSize: 18, fontWeight: '700',
-        italic: false, uppercase: true, color: '#000000',
-        bgColor: '', bgRadius: 0, bgPadding: 6, align: 'center', letterSpacing: 2, rotation: 0
+        italic: false, uppercase: true, color: '#000000', opacity: 1,
+        bgColor: '', bgOpacity: 1, bgRadius: 0, bgPadding: 6, align: 'center', letterSpacing: 2, rotation: 0
       },
       {
-        id: builderUid('slot'), type: 'slot',
-        x: 48, y: 138, w: 480, h: 260, pose: 1,
-        radius: 8, borderWidth: 4, borderColor: '#000000', rotation: 0
+        id: builderUid('slot'), type: 'slot', name: 'Photo Slot 1',
+        x: 48, y: 138, w: 480, h: 260, pose: 1, fitMode: 'cover', cropZoom: 1, cropX: 0, cropY: 0,
+        slotFilter: 'none', brightness: 100, contrast: 100, frameStyle: 'none',
+        radius: 8, borderWidth: 4, borderColor: '#000000', opacity: 1, rotation: 0
       },
       {
-        id: builderUid('slot'), type: 'slot',
-        x: 48, y: 418, w: 480, h: 260, pose: 2,
-        radius: 8, borderWidth: 4, borderColor: '#000000', rotation: 0
+        id: builderUid('slot'), type: 'slot', name: 'Photo Slot 2',
+        x: 48, y: 418, w: 480, h: 260, pose: 2, fitMode: 'cover', cropZoom: 1, cropX: 0, cropY: 0,
+        slotFilter: 'none', brightness: 100, contrast: 100, frameStyle: 'none',
+        radius: 8, borderWidth: 4, borderColor: '#000000', opacity: 1, rotation: 0
       },
       {
-        id: builderUid('slot'), type: 'slot',
-        x: 48, y: 698, w: 480, h: 260, pose: 3,
-        radius: 8, borderWidth: 4, borderColor: '#000000', rotation: 0
+        id: builderUid('slot'), type: 'slot', name: 'Photo Slot 3',
+        x: 48, y: 698, w: 480, h: 260, pose: 3, fitMode: 'cover', cropZoom: 1, cropX: 0, cropY: 0,
+        slotFilter: 'none', brightness: 100, contrast: 100, frameStyle: 'none',
+        radius: 8, borderWidth: 4, borderColor: '#000000', opacity: 1, rotation: 0
       },
       {
-        id: builderUid('txt'), type: 'text',
+        id: builderUid('txt'), type: 'text', name: 'Footer Note',
         text: '{note}',
         x: 38, y: 974, w: 500, h: 48,
         fontFamily: "'Courier Prime', monospace", fontSize: 20, fontWeight: '700',
-        italic: false, uppercase: false, color: '#000000',
-        bgColor: '', bgRadius: 0, bgPadding: 6, align: 'center', letterSpacing: 0, rotation: 0
+        italic: false, uppercase: false, color: '#000000', opacity: 1,
+        bgColor: '', bgOpacity: 1, bgRadius: 0, bgPadding: 6, align: 'center', letterSpacing: 0, rotation: 0
       },
       {
-        id: builderUid('stk'), type: 'sticker',
+        id: builderUid('stk'), type: 'sticker', name: 'Barcode Stamp',
         kind: 'vector', stickerKey: 'barcode', x: 168, y: 1020, w: 240, h: 64,
         color: '#000000', opacity: 1, rotation: 0
       }
@@ -84,62 +155,30 @@ function builderStarterItems(mode) {
     const slots = [];
     for (let s = 0; s < 2; s++) {
       const ox = s * 600;
+      const sideLabel = s === 0 ? 'L' : 'R';
       for (let i = 0; i < 3; i++) {
         slots.push({
-          id: builderUid('slot'),
-          type: 'slot',
-          x: ox + 46,
-          y: 60 + i * 440,
-          w: 508,
-          h: 410,
-          pose: i + 1,
-          radius: 12,
-          borderWidth: 8,
-          borderColor: '#ffffff',
-          rotation: 0
+          id: builderUid('slot'), type: 'slot', name: `Strip ${sideLabel} · Pose ${i + 1}`,
+          x: ox + 46, y: 60 + i * 440, w: 508, h: 410, pose: i + 1,
+          fitMode: 'cover', cropZoom: 1, cropX: 0, cropY: 0, slotFilter: 'none', brightness: 100, contrast: 100, frameStyle: 'none',
+          radius: 12, borderWidth: 8, borderColor: '#ffffff', opacity: 1, rotation: 0
         });
       }
       slots.push({
-        id: builderUid('txt'),
-        type: 'text',
+        id: builderUid('txt'), type: 'text', name: `Strip ${sideLabel} · Title`,
         text: '{eventName}',
-        x: ox + 40,
-        y: 1410,
-        w: 520,
-        h: 90,
-        fontFamily: "'Playfair Display', serif",
-        fontSize: 44,
-        fontWeight: '700',
-        italic: false,
-        uppercase: true,
-        color: '#111111',
-        bgColor: '',
-        bgRadius: 16,
-        bgPadding: 14,
-        align: 'center',
-        letterSpacing: 2,
-        rotation: 0
+        x: ox + 40, y: 1410, w: 520, h: 90,
+        fontFamily: "'Playfair Display', serif", fontSize: 44, fontWeight: '700',
+        italic: false, uppercase: true, color: '#111111', opacity: 1,
+        bgColor: '', bgOpacity: 1, bgRadius: 16, bgPadding: 14, align: 'center', letterSpacing: 2, rotation: 0
       });
       slots.push({
-        id: builderUid('txt'),
-        type: 'text',
+        id: builderUid('txt'), type: 'text', name: `Strip ${sideLabel} · Date`,
         text: '{date}',
-        x: ox + 40,
-        y: 1500,
-        w: 520,
-        h: 56,
-        fontFamily: "'Space Grotesk', sans-serif",
-        fontSize: 24,
-        fontWeight: '600',
-        italic: false,
-        uppercase: true,
-        color: '#6b665a',
-        bgColor: '',
-        bgRadius: 12,
-        bgPadding: 10,
-        align: 'center',
-        letterSpacing: 3,
-        rotation: 0
+        x: ox + 40, y: 1500, w: 520, h: 56,
+        fontFamily: "'Space Grotesk', sans-serif", fontSize: 24, fontWeight: '600',
+        italic: false, uppercase: true, color: '#6b665a', opacity: 1,
+        bgColor: '', bgOpacity: 1, bgRadius: 12, bgPadding: 10, align: 'center', letterSpacing: 3, rotation: 0
       });
     }
     return slots;
@@ -148,88 +187,113 @@ function builderStarterItems(mode) {
   if (mode === '4x6l') {
     return [
       {
-        id: builderUid('slot'), type: 'slot',
+        id: builderUid('slot'), type: 'slot', name: 'Main Portrait',
         x: 60, y: 60, w: 1080, h: 1080, pose: 1,
-        radius: 20, borderWidth: 12, borderColor: '#ffffff', rotation: 0
+        fitMode: 'cover', cropZoom: 1, cropX: 0, cropY: 0, slotFilter: 'none', brightness: 100, contrast: 100, frameStyle: 'none',
+        radius: 20, borderWidth: 12, borderColor: '#ffffff', opacity: 1, rotation: 0
       },
       {
-        id: builderUid('txt'), type: 'text',
+        id: builderUid('txt'), type: 'text', name: 'Event Title',
         text: '{eventName}',
         x: 1180, y: 420, w: 560, h: 140,
         fontFamily: "'Playfair Display', serif", fontSize: 56, fontWeight: '700',
-        italic: false, uppercase: false, color: '#111111',
-        bgColor: '', bgRadius: 16, bgPadding: 16, align: 'center', letterSpacing: 0, rotation: 0
+        italic: false, uppercase: false, color: '#111111', opacity: 1,
+        bgColor: '', bgOpacity: 1, bgRadius: 16, bgPadding: 16, align: 'center', letterSpacing: 0, rotation: 0
       },
       {
-        id: builderUid('txt'), type: 'text',
+        id: builderUid('txt'), type: 'text', name: 'Event Date',
         text: '{date}',
         x: 1180, y: 560, w: 560, h: 70,
         fontFamily: "'Space Grotesk', sans-serif", fontSize: 28, fontWeight: '600',
-        italic: false, uppercase: true, color: '#6b665a',
-        bgColor: '', bgRadius: 12, bgPadding: 10, align: 'center', letterSpacing: 2, rotation: 0
+        italic: false, uppercase: true, color: '#6b665a', opacity: 1,
+        bgColor: '', bgOpacity: 1, bgRadius: 12, bgPadding: 10, align: 'center', letterSpacing: 2, rotation: 0
       },
       {
-        id: builderUid('stk'), type: 'sticker',
+        id: builderUid('stk'), type: 'sticker', name: 'Accent Sparkle',
         kind: 'vector', stickerKey: 'sparkle', x: 1410, y: 260, w: 110, h: 110,
-        color: '#ffc400', opacity: 1, rotation: 0
+        color: '#C2A676', opacity: 1, rotation: 0
       }
     ];
   }
 
   return [
     {
-      id: builderUid('slot'), type: 'slot',
+      id: builderUid('slot'), type: 'slot', name: 'Hero Photo (Pose 1)',
       x: 90, y: 90, w: 1020, h: 720, pose: 1,
-      radius: 18, borderWidth: 12, borderColor: '#ffffff', rotation: 0
+      fitMode: 'cover', cropZoom: 1, cropX: 0, cropY: 0, slotFilter: 'none', brightness: 100, contrast: 100, frameStyle: 'none',
+      radius: 18, borderWidth: 12, borderColor: '#ffffff', opacity: 1, rotation: 0
     },
     {
-      id: builderUid('slot'), type: 'slot',
+      id: builderUid('slot'), type: 'slot', name: 'Left Photo (Pose 2)',
       x: 90, y: 840, w: 495, h: 520, pose: 2,
-      radius: 18, borderWidth: 12, borderColor: '#ffffff', rotation: 0
+      fitMode: 'cover', cropZoom: 1, cropX: 0, cropY: 0, slotFilter: 'none', brightness: 100, contrast: 100, frameStyle: 'none',
+      radius: 18, borderWidth: 12, borderColor: '#ffffff', opacity: 1, rotation: 0
     },
     {
-      id: builderUid('slot'), type: 'slot',
+      id: builderUid('slot'), type: 'slot', name: 'Right Photo (Pose 3)',
       x: 615, y: 840, w: 495, h: 520, pose: 3,
-      radius: 18, borderWidth: 12, borderColor: '#ffffff', rotation: 0
+      fitMode: 'cover', cropZoom: 1, cropX: 0, cropY: 0, slotFilter: 'none', brightness: 100, contrast: 100, frameStyle: 'none',
+      radius: 18, borderWidth: 12, borderColor: '#ffffff', opacity: 1, rotation: 0
     },
     {
-      id: builderUid('txt'), type: 'text',
+      id: builderUid('txt'), type: 'text', name: 'Event Title',
       text: '{eventName}',
       x: 120, y: 1430, w: 960, h: 110,
       fontFamily: "'Playfair Display', serif", fontSize: 64, fontWeight: '700',
-      italic: false, uppercase: false, color: '#111111',
-      bgColor: '', bgRadius: 16, bgPadding: 16, align: 'center', letterSpacing: 0, rotation: 0
+      italic: false, uppercase: false, color: '#28231F', opacity: 1,
+      bgColor: '', bgOpacity: 1, bgRadius: 16, bgPadding: 16, align: 'center', letterSpacing: 0, rotation: 0
     },
     {
-      id: builderUid('txt'), type: 'text',
+      id: builderUid('txt'), type: 'text', name: 'Event Date',
       text: '{date}',
       x: 120, y: 1545, w: 960, h: 64,
       fontFamily: "'Space Grotesk', sans-serif", fontSize: 28, fontWeight: '600',
-      italic: false, uppercase: true, color: '#6b665a',
-      bgColor: '', bgRadius: 12, bgPadding: 10, align: 'center', letterSpacing: 3, rotation: 0
+      italic: false, uppercase: true, color: '#6b665a', opacity: 1,
+      bgColor: '', bgOpacity: 1, bgRadius: 12, bgPadding: 10, align: 'center', letterSpacing: 3, rotation: 0
     },
     {
-      id: builderUid('stk'), type: 'sticker',
-      kind: 'vector', stickerKey: 'heart', x: 1020, y: 1435, w: 90, h: 90,
-      color: '#ff4f8b', opacity: 1, rotation: 10
+      id: builderUid('stk'), type: 'sticker', name: 'Accent Mark',
+      kind: 'vector', stickerKey: 'sparkle', x: 1020, y: 1435, w: 90, h: 90,
+      color: '#C2A676', opacity: 1, rotation: 10
     }
   ];
 }
 
-function initLayoutBuilder() {
+function builderEnsureStudioDefaults() {
   if (!Array.isArray(config.customLayouts4R)) config.customLayouts4R = [];
   if (!Array.isArray(config.customReceiptLayouts)) config.customReceiptLayouts = [];
   if (!config.customStickerImages4R || typeof config.customStickerImages4R !== 'object') config.customStickerImages4R = {};
+  if (!config.customLayoutAssets || typeof config.customLayoutAssets !== 'object') config.customLayoutAssets = {};
+  if (!Array.isArray(config.customFonts4R)) config.customFonts4R = [];
+  if (!config.brandKit || typeof config.brandKit !== 'object') {
+    config.brandKit = {
+      logos: [],
+      colors: ['#28231F', '#F5F2EB', '#EAE5DA', '#C2A676', '#544F49', '#FFFFFF'],
+      assets: [],
+      defaultText: '',
+      defaultFooter: 'Keep this memory forever.'
+    };
+  }
+  if (!config.layoutBuilderDrafts || typeof config.layoutBuilderDrafts !== 'object') {
+    config.layoutBuilderDrafts = { autosave: null, versions: {} };
+  }
+}
+
+function initLayoutBuilder() {
+  builderEnsureStudioDefaults();
   preloadCustomStickers();
+  if (typeof preloadCustomLayoutAssets === 'function') preloadCustomLayoutAssets();
+  if (typeof loadCustomUploadedFonts === 'function') loadCustomUploadedFonts();
   builderBuildStickerTray();
   builderRenderSavedList();
+  builderCheckAutosaveBanner();
   if (!builderDraft) {
     if (config.customLayouts4R.length) {
-      builderLoadLayout(config.customLayouts4R[0].id);
+      builderLoadLayout(config.customLayouts4R[0].id, true);
     } else if (config.customReceiptLayouts.length) {
-      builderLoadLayout(config.customReceiptLayouts[0].id);
+      builderLoadLayout(config.customReceiptLayouts[0].id, true);
     } else {
-      builderNewLayout('4x6');
+      builderNewLayout('4x6', true);
     }
   } else {
     builderSyncMetaInputs();
@@ -245,7 +309,31 @@ function builderNextCode(isReceipt) {
   return (isReceipt ? 'R' : 'C') + n;
 }
 
-function builderNewLayout(mode) {
+function builderSetSelection(ids, primaryId) {
+  const validIds = new Set((builderDraft && builderDraft.items || []).map(i => i.id));
+  const clean = [];
+  (Array.isArray(ids) ? ids : []).forEach(id => {
+    if (validIds.has(id) && !clean.includes(id)) clean.push(id);
+  });
+  builderSelectedIds = clean;
+  if (primaryId && clean.includes(primaryId)) builderSelectedId = primaryId;
+  else builderSelectedId = clean.length ? clean[clean.length - 1] : null;
+}
+
+function builderSelectedItems() {
+  if (!builderDraft) return [];
+  const set = new Set(builderSelectedIds);
+  if (builderSelectedId) set.add(builderSelectedId);
+  return (builderDraft.items || []).filter(it => set.has(it.id));
+}
+
+function builderSelectedItem() {
+  if (!builderDraft || !builderSelectedId) return null;
+  return (builderDraft.items || []).find(it => it.id === builderSelectedId) || null;
+}
+
+function builderNewLayout(mode, skipGuard) {
+  if (!skipGuard && !builderGuardUnsaved(() => builderNewLayout(mode, true))) return;
   builderResetHistory();
   const isReceipt = mode === 'receipt';
   const isDouble = mode === '2x6';
@@ -258,11 +346,17 @@ function builderNewLayout(mode) {
     size,
     doubleStrip: isDouble,
     cutLine: isDouble,
+    bgType: 'solid',
     bgColor: isReceipt ? '#ffffff' : '#fffdf6',
+    bgColor2: '#EAE5DA',
+    bgGradientAngle: 135,
+    textureType: 'none',
+    textureOpacity: 0.35,
     bgImageData: '',
     items: builderStarterItems(mode)
   };
-  builderSelectedId = builderDraft.items[0] ? builderDraft.items[0].id : null;
+  builderCropPanMode = false;
+  builderSetSelection(builderDraft.items[0] ? [builderDraft.items[0].id] : []);
   builderSyncBgCache();
   builderSyncMetaInputs();
   builderRenderSavedList();
@@ -271,14 +365,21 @@ function builderNewLayout(mode) {
   builderRenderLayers();
 }
 
-function builderLoadLayout(id) {
+function builderLoadLayout(id, skipGuard) {
+  if (!skipGuard && builderDraft && builderDraft.id !== id && !builderGuardUnsaved(() => builderLoadLayout(id, true))) return;
   builderResetHistory();
   const found = (config.customLayouts4R || []).find(l => l.id === id)
     || (config.customReceiptLayouts || []).find(l => l.id === id);
   if (!found) return;
   builderDraft = builderClone(found);
+  if (!builderDraft.bgType) builderDraft.bgType = 'solid';
+  if (!builderDraft.bgColor2) builderDraft.bgColor2 = '#EAE5DA';
+  if (builderDraft.bgGradientAngle === undefined) builderDraft.bgGradientAngle = 135;
+  if (!builderDraft.textureType) builderDraft.textureType = 'none';
+  if (builderDraft.textureOpacity === undefined) builderDraft.textureOpacity = 0.35;
   builderDraft.bgImageData = (config.layoutDesigns4R && config.layoutDesigns4R[id]) || '';
-  builderSelectedId = builderDraft.items[0] ? builderDraft.items[0].id : null;
+  builderCropPanMode = false;
+  builderSetSelection(builderDraft.items[0] ? [builderDraft.items[0].id] : []);
   builderSyncBgCache();
   builderSyncMetaInputs();
   builderRenderSavedList();
@@ -312,7 +413,15 @@ function builderSyncMetaInputs() {
   set('builder-code', builderDraft.code || builderNextCode(builderDraft.size === 'receipt'));
   set('builder-paper-width', String(config.paperWidth || 576));
   set('builder-size', builderDraft.size === 'receipt' ? 'receipt' : (builderDraft.doubleStrip ? '2x6' : (builderDraft.size || '4x6')));
+  set('builder-bg-type', builderDraft.bgType || 'solid');
   set('builder-bg-color', builderDraft.bgColor || '#fffdf6');
+  set('builder-bg-color2', builderDraft.bgColor2 || '#EAE5DA');
+  set('builder-bg-angle', String(builderDraft.bgGradientAngle ?? 135));
+  set('builder-texture', builderDraft.textureType || 'none');
+  set('builder-texture-opacity', String(Math.round((builderDraft.textureOpacity ?? 0.35) * 100)));
+  const gradWrap = document.getElementById('builder-bg-grad-wrap');
+  if (gradWrap) gradWrap.hidden = (builderDraft.bgType || 'solid') !== 'gradient';
+
   const clearBtn = document.getElementById('builder-bg-clear');
   if (clearBtn) clearBtn.hidden = !builderDraft.bgImageData;
   const thermalWrap = document.getElementById('builder-thermal-wrap');
@@ -330,16 +439,36 @@ function builderSyncMetaInputs() {
   const dupBtn = document.getElementById('builder-duplicate-layout-btn');
   if (delBtn) delBtn.hidden = !exists;
   if (dupBtn) dupBtn.hidden = !exists;
+
+  const multiBtn = document.getElementById('builder-multiselect-btn');
+  if (multiBtn) multiBtn.classList.toggle('active', builderMultiSelectMode);
 }
 
 function builderUpdateMeta() {
   if (!builderDraft) return;
   const nameEl = document.getElementById('builder-name');
   const codeEl = document.getElementById('builder-code');
-  const bgEl = document.getElementById('builder-bg-color');
   if (nameEl) builderDraft.name = nameEl.value;
   if (codeEl) builderDraft.code = codeEl.value.trim() || builderNextCode(builderDraft.size === 'receipt');
+  renderBuilderCanvas();
+}
+
+function builderUpdateBackdrop() {
+  if (!builderDraft) return;
+  const typeEl = document.getElementById('builder-bg-type');
+  const bgEl = document.getElementById('builder-bg-color');
+  const bg2El = document.getElementById('builder-bg-color2');
+  const angEl = document.getElementById('builder-bg-angle');
+  const texEl = document.getElementById('builder-texture');
+  const texOpEl = document.getElementById('builder-texture-opacity');
+  if (typeEl) builderDraft.bgType = typeEl.value === 'gradient' ? 'gradient' : 'solid';
   if (bgEl) builderDraft.bgColor = bgEl.value;
+  if (bg2El) builderDraft.bgColor2 = bg2El.value;
+  if (angEl) builderDraft.bgGradientAngle = Number(angEl.value) || 0;
+  if (texEl) builderDraft.textureType = texEl.value || 'none';
+  if (texOpEl) builderDraft.textureOpacity = Math.max(0.05, Math.min(1, Number(texOpEl.value) / 100));
+  const gradWrap = document.getElementById('builder-bg-grad-wrap');
+  if (gradWrap) gradWrap.hidden = builderDraft.bgType !== 'gradient';
   renderBuilderCanvas();
 }
 
@@ -356,13 +485,16 @@ function builderChangeSize(val) {
     (builderDraft.items || []).forEach(it => {
       it.x = Math.round(it.x * sx);
       it.y = Math.round(it.y * sy);
-      it.w = Math.max(24, Math.round(it.w * sx));
-      it.h = Math.max(24, Math.round(it.h * sy));
+      it.w = Math.max(20, Math.round(it.w * sx));
+      it.h = Math.max(12, Math.round(it.h * sy));
       if (it.type === 'text' && it.fontSize) {
         it.fontSize = Math.max(12, Math.round(it.fontSize * Math.min(sx, sy)));
       }
-      if (it.type === 'slot' && it.borderWidth) {
+      if ((it.type === 'slot' || it.type === 'image') && it.borderWidth) {
         it.borderWidth = Math.max(0, Math.round(it.borderWidth * Math.min(sx, sy)));
+      }
+      if ((it.type === 'shape' || it.type === 'frame') && it.strokeWidth) {
+        it.strokeWidth = Math.max(1, Math.round(it.strokeWidth * Math.min(sx, sy)));
       }
     });
   }
@@ -397,16 +529,68 @@ function builderClearBg() {
   renderBuilderCanvas();
 }
 
-function builderSelectedItem() {
-  if (!builderDraft || !builderSelectedId) return null;
-  return (builderDraft.items || []).find(it => it.id === builderSelectedId) || null;
-}
-
-function builderSelect(id) {
-  builderSelectedId = id || null;
+function builderSelect(id, additive) {
+  if (!id) {
+    builderCropPanMode = false;
+    builderSetSelection([]);
+  } else if (additive || builderMultiSelectMode) {
+    const next = builderSelectedIds.slice();
+    const idx = next.indexOf(id);
+    if (idx >= 0 && next.length > 1) {
+      next.splice(idx, 1);
+      builderSetSelection(next);
+    } else if (idx < 0) {
+      next.push(id);
+      builderSetSelection(next, id);
+    } else {
+      builderSetSelection([id], id);
+    }
+    builderCropPanMode = false;
+  } else {
+    const item = (builderDraft && builderDraft.items || []).find(i => i.id === id);
+    if (item && item.groupId) {
+      const members = builderDraft.items.filter(i => i.groupId === item.groupId).map(i => i.id);
+      builderSetSelection(members, id);
+    } else {
+      builderSetSelection([id], id);
+    }
+    if (!item || item.type !== 'slot') builderCropPanMode = false;
+  }
   builderRenderOverlay();
   builderRenderInspector();
   builderRenderLayers();
+}
+
+function builderToggleMultiSelectMode() {
+  builderMultiSelectMode = !builderMultiSelectMode;
+  const btn = document.getElementById('builder-multiselect-btn');
+  if (btn) btn.classList.toggle('active', builderMultiSelectMode);
+  if (typeof showToast === 'function') {
+    showToast(builderMultiSelectMode ? 'Multi-select ON: tap layers or canvas items to combine selection.' : 'Multi-select OFF.');
+  }
+}
+
+/* ---------- Insert Elements ---------- */
+
+function builderToggleTray(which) {
+  const map = {
+    shape: ['builder-shape-tray', 'builder-shape-toggle'],
+    frame: ['builder-frame-tray', 'builder-frame-toggle'],
+    sticker: ['builder-sticker-tray', 'builder-sticker-toggle']
+  };
+  Object.keys(map).forEach(k => {
+    const [trayId, btnId] = map[k];
+    const tray = document.getElementById(trayId);
+    const btn = document.getElementById(btnId);
+    if (!tray) return;
+    const open = k === which ? tray.hidden : false;
+    tray.hidden = !open;
+    if (btn) btn.classList.toggle('active', open);
+  });
+}
+
+function builderToggleStickers() {
+  builderToggleTray('sticker');
 }
 
 function builderAddSlot() {
@@ -421,30 +605,41 @@ function builderAddSlot() {
   const item = {
     id: builderUid('slot'),
     type: 'slot',
+    name: 'Photo Slot ' + nextPose,
     x: Math.round((dims.w - w) / 2 + offset - (isReceipt ? 20 : 60)),
     y: Math.round((dims.h - h) / 2 + offset - 60),
     w, h,
     pose: nextPose,
+    fitMode: 'cover',
+    cropZoom: 1,
+    cropX: 0,
+    cropY: 0,
+    slotFilter: 'none',
+    brightness: 100,
+    contrast: 100,
+    frameStyle: 'none',
     radius: isReceipt ? 8 : 16,
     borderWidth: isReceipt ? 4 : 10,
     borderColor: isReceipt ? '#000000' : '#ffffff',
+    opacity: 1,
     rotation: 0
   };
   builderDraft.items.push(item);
-  builderSelectedId = item.id;
+  builderSetSelection([item.id], item.id);
   renderBuilderCanvas();
   builderRenderInspector();
   builderRenderLayers();
 }
 
-function builderAddText() {
+function builderAddText(customText) {
   if (!builderDraft) return;
   const dims = builderPageDims(builderDraft);
   const isReceipt = builderDraft.size === 'receipt';
   const item = {
     id: builderUid('txt'),
     type: 'text',
-    text: 'Your Event Title',
+    name: customText ? String(customText).slice(0, 18) : 'Text Layer',
+    text: customText || 'Your Event Title',
     x: Math.round(dims.w * 0.1),
     y: Math.round(dims.h * 0.78),
     w: Math.round(dims.w * 0.8),
@@ -454,19 +649,204 @@ function builderAddText() {
     fontWeight: '700',
     italic: false,
     uppercase: false,
-    color: '#111111',
+    color: '#28231F',
+    opacity: 1,
     bgColor: '',
+    bgOpacity: 1,
     bgRadius: 20,
     bgPadding: 16,
+    strokeColor: '#FFFFFF',
+    strokeWidth: 0,
+    shadowColor: 'rgba(0,0,0,0.28)',
+    shadowBlur: 0,
+    shadowOffsetX: 0,
+    shadowOffsetY: 0,
     align: 'center',
     letterSpacing: 0,
     rotation: 0
   };
   builderDraft.items.push(item);
-  builderSelectedId = item.id;
+  builderSetSelection([item.id], item.id);
   renderBuilderCanvas();
   builderRenderInspector();
   builderRenderLayers();
+}
+
+function builderAddShape(shapeType) {
+  if (!builderDraft) return;
+  const dims = builderPageDims(builderDraft);
+  const isLine = shapeType === 'line';
+  const w = isLine ? Math.round(dims.w * 0.65) : Math.round(Math.min(dims.w, dims.h) * 0.28);
+  const h = isLine ? 12 : (shapeType === 'pill' ? Math.round(w * 0.38) : (shapeType === 'arch' ? Math.round(w * 1.25) : w));
+  const labels = { rect: 'Rectangle', pill: 'Pill Shape', circle: 'Circle', arch: 'Editorial Arch', line: 'Hairline Rule' };
+  const item = {
+    id: builderUid('shp'),
+    type: 'shape',
+    name: labels[shapeType] || 'Shape',
+    shapeType: shapeType || 'rect',
+    x: Math.round((dims.w - w) / 2),
+    y: Math.round((dims.h - h) / 2),
+    w,
+    h,
+    fillColor: isLine ? '' : '#EAE5DA',
+    fillOpacity: 1,
+    strokeColor: '#28231F',
+    strokeWidth: isLine ? 4 : 2,
+    strokeStyle: 'solid',
+    radius: shapeType === 'rect' ? 12 : 0,
+    opacity: 1,
+    rotation: 0
+  };
+  builderDraft.items.push(item);
+  builderSetSelection([item.id], item.id);
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+}
+
+function builderAddFrame(frameStyle) {
+  if (!builderDraft) return;
+  const dims = builderPageDims(builderDraft);
+  const pad = Math.round(Math.min(dims.w, dims.h) * 0.06);
+  const item = {
+    id: builderUid('frm'),
+    type: 'frame',
+    name: 'Frame · ' + (frameStyle || 'double-hairline'),
+    frameStyle: frameStyle || 'double-hairline',
+    x: pad,
+    y: pad,
+    w: dims.w - pad * 2,
+    h: dims.h - pad * 2,
+    color: '#28231F',
+    secondaryColor: '#C2A676',
+    strokeWidth: builderDraft.size === 'receipt' ? 3 : 4,
+    radius: 0,
+    opacity: 1,
+    rotation: 0
+  };
+  builderDraft.items.push(item);
+  builderSetSelection([item.id], item.id);
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+}
+
+function builderAddImageFromAsset(assetKey, label, aspect) {
+  if (!builderDraft || !assetKey) return;
+  const dims = builderPageDims(builderDraft);
+  const w = Math.round(dims.w * 0.34);
+  const h = Math.max(40, Math.round(w / (aspect || 1)));
+  const item = {
+    id: builderUid('img'),
+    type: 'image',
+    name: label || 'Image Layer',
+    assetKey,
+    x: Math.round((dims.w - w) / 2),
+    y: Math.round((dims.h - h) / 2),
+    w,
+    h,
+    fitMode: 'contain',
+    cropZoom: 1,
+    cropX: 0,
+    cropY: 0,
+    radius: 0,
+    borderWidth: 0,
+    borderColor: '#FFFFFF',
+    opacity: 1,
+    rotation: 0
+  };
+  builderDraft.items.push(item);
+  builderSetSelection([item.id], item.id);
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+}
+
+async function builderUploadImageElement(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = '';
+  if (!file || !builderDraft) return;
+  try {
+    const isPng = file.type === 'image/png' || file.type === 'image/webp' || file.type === 'image/svg+xml';
+    const dataUrl = await loadImageFile(file, 1400, 1400, isPng ? 'image/png' : 'image/jpeg', 0.9);
+    const key = builderUid('asset');
+    builderEnsureStudioDefaults();
+    config.customLayoutAssets[key] = dataUrl;
+    if (typeof preloadCustomLayoutAssets === 'function') preloadCustomLayoutAssets();
+    await persistHeavyConfig();
+    const probe = new Image();
+    probe.onload = () => {
+      const asp = (probe.naturalWidth || 1) / Math.max(1, probe.naturalHeight || 1);
+      builderAddImageFromAsset(key, (file.name || 'Image').replace(/\.[^.]+$/, '').slice(0, 22), asp);
+    };
+    probe.onerror = () => builderAddImageFromAsset(key, 'Image', 1);
+    probe.src = dataUrl;
+    if (typeof showToast === 'function') showToast('Image layer added.');
+  } catch (err) {
+    if (typeof showToast === 'function') showToast('Could not load that image.');
+  }
+}
+
+async function builderReplaceSelectedImage(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = '';
+  const item = builderSelectedItem();
+  if (!file || !item || item.type !== 'image') return;
+  try {
+    const isPng = file.type === 'image/png' || file.type === 'image/webp';
+    const dataUrl = await loadImageFile(file, 1400, 1400, isPng ? 'image/png' : 'image/jpeg', 0.9);
+    const key = builderUid('asset');
+    builderEnsureStudioDefaults();
+    config.customLayoutAssets[key] = dataUrl;
+    if (typeof preloadCustomLayoutAssets === 'function') preloadCustomLayoutAssets();
+    await persistHeavyConfig();
+    item.assetKey = key;
+    renderBuilderCanvas();
+    builderRenderInspector();
+    if (typeof showToast === 'function') showToast('Image replaced.');
+  } catch (err) {
+    if (typeof showToast === 'function') showToast('Could not replace image.');
+  }
+}
+
+async function builderUploadFont(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result || ''));
+      r.onerror = reject;
+      r.readAsDataURL(file);
+    });
+    const baseName = (file.name || 'CustomFont').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9 _-]/g, '').trim() || 'Custom Font';
+    const family = 'MTCustom_' + Date.now().toString(36);
+    if (typeof FontFace !== 'undefined') {
+      const ff = new FontFace(family, `url(${dataUrl})`);
+      const loaded = await ff.load();
+      document.fonts.add(loaded);
+    }
+    builderEnsureStudioDefaults();
+    config.customFonts4R.push({
+      id: builderUid('fnt'),
+      label: baseName,
+      family,
+      dataUrl
+    });
+    await persistHeavyConfig();
+    if (typeof loadCustomUploadedFonts === 'function') await loadCustomUploadedFonts();
+    const sel = builderSelectedItem();
+    if (sel && sel.type === 'text') {
+      sel.fontFamily = `'${family}', sans-serif`;
+      renderBuilderCanvas();
+    }
+    builderRenderInspector();
+    if (typeof showToast === 'function') showToast(`Font "${baseName}" installed and ready.`);
+  } catch (err) {
+    console.warn(err);
+    if (typeof showToast === 'function') showToast('Could not install font file (use TTF, OTF, or WOFF2).');
+  }
 }
 
 function builderAddSticker(def) {
@@ -477,6 +857,7 @@ function builderAddSticker(def) {
   const item = {
     id: builderUid('stk'),
     type: 'sticker',
+    name: def.label || 'Sticker',
     kind: def.kind,
     stickerKey: def.key,
     emoji: def.emoji || '',
@@ -489,18 +870,10 @@ function builderAddSticker(def) {
     rotation: 0
   };
   builderDraft.items.push(item);
-  builderSelectedId = item.id;
+  builderSetSelection([item.id], item.id);
   renderBuilderCanvas();
   builderRenderInspector();
   builderRenderLayers();
-}
-
-function builderToggleStickers() {
-  const tray = document.getElementById('builder-sticker-tray');
-  if (!tray) return;
-  tray.hidden = !tray.hidden;
-  const btn = document.getElementById('builder-sticker-toggle');
-  if (btn) btn.classList.toggle('active', !tray.hidden);
 }
 
 function builderBuildStickerTray() {
@@ -532,7 +905,6 @@ function builderBuildStickerTray() {
     grid.appendChild(btn);
   });
 
-  // Uploaded custom PNG stickers
   const customMap = (config && config.customStickerImages4R) || {};
   Object.keys(customMap).forEach(key => {
     const src = customMap[key];
@@ -565,25 +937,29 @@ async function builderUploadSticker(event) {
     await persistHeavyConfig();
     builderBuildStickerTray();
     builderAddSticker({ kind: 'image', key, label: 'Custom PNG' });
-    showToast('Custom sticker uploaded and added!');
+    showToast('Custom sticker uploaded and added.');
   } catch (e) {
     showToast('Could not read that sticker image.');
   }
 }
 
-/* ---------- Canvas + Overlay Rendering ---------- */
-
-let builderTrueSize = false;   // 'True size' toggle: show the layout at its printed size on screen
+/* ---------- Canvas Zoom, Guides, and Rendering ---------- */
 
 function builderStageMetrics() {
   const dims = builderPageDims();
   const wrap = document.getElementById('builder-stage-wrap');
-  const maxW = Math.max(260, (wrap ? wrap.clientWidth - 8 : 520));
-  const maxH = dims.w > dims.h ? 430 : 540;
-  // CSS pixels per design pixel at real size: 96 px per inch on screen.
-  // Receipt dots are 203 dpi (8 per mm); photo layouts are 300 dpi.
+  const maxW = Math.max(260, (wrap ? wrap.clientWidth - 48 : 520));
+  const maxH = dims.w > dims.h ? 460 : 580;
   const trueScale = builderDraft && builderDraft.size === 'receipt' ? 96 / 203.2 : 96 / 300;
-  const scale = builderTrueSize ? trueScale : Math.min(maxW / dims.w, maxH / dims.h, 1);
+  const fitScale = Math.min(maxW / dims.w, maxH / dims.h, 1);
+  let scale = fitScale;
+  if (builderTrueSize) scale = trueScale;
+  else if (builderZoomMode === 'manual') scale = Math.max(0.12, Math.min(2.2, fitScale * builderZoom));
+
+  const zoomLbl = document.getElementById('builder-zoom-label');
+  if (zoomLbl) {
+    zoomLbl.textContent = builderTrueSize ? '1:1' : (builderZoomMode === 'fit' ? 'Fit' : Math.round(builderZoom * 100) + '%');
+  }
   return {
     pageW: dims.w,
     pageH: dims.h,
@@ -593,16 +969,55 @@ function builderStageMetrics() {
   };
 }
 
-function renderBuilderCanvas() {
+function builderStepZoom(delta) {
+  builderTrueSize = false;
+  const ts = document.getElementById('builder-true-size');
+  if (ts) ts.checked = false;
+  builderZoomMode = 'manual';
+  builderZoom = Math.max(0.4, Math.min(3.0, Number((builderZoom + delta).toFixed(2))));
+  renderBuilderCanvas();
+}
+
+function builderFitZoom() {
+  builderTrueSize = false;
+  const ts = document.getElementById('builder-true-size');
+  if (ts) ts.checked = false;
+  builderZoomMode = 'fit';
+  builderZoom = 1;
+  renderBuilderCanvas();
+}
+
+function builderSetTrueSize(checked) {
+  builderTrueSize = !!checked;
+  if (checked) builderZoomMode = 'fit';
+  renderBuilderCanvas();
+}
+
+function renderBuilderCanvas(coalesce) {
   if (!builderDraft) return;
-  builderTrackHistory();
+  builderTrackHistory(coalesce);
+  builderScheduleAutosave();
   updateBuilderStatus();
   const m = drawBuilderPixels();
   if (m) builderRenderOverlay(m);
 }
 
-// Redraws only the canvas pixels. Used during a drag so the overlay (and the
-// element the finger is holding) is not rebuilt on every pointer move.
+function builderDrawBgArtwork(ctx, img, w, h, draft) {
+  if (!img || !img.complete || !img.naturalWidth) return;
+  const fitMode = (draft && draft.bgFit) || 'cover';
+  const drawFn = (fitMode === 'contain' && typeof drawImageContain === 'function')
+    ? drawImageContain
+    : drawImageCover;
+  const imgAspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+  if (draft && draft.doubleStrip && imgAspect < 0.48) {
+    const halfW = Math.round(w / 2);
+    drawFn(ctx, img, 0, 0, halfW, h);
+    drawFn(ctx, img, halfW, 0, w - halfW, h);
+    return;
+  }
+  drawFn(ctx, img, 0, 0, w, h);
+}
+
 function drawBuilderPixels() {
   if (!builderDraft) return null;
   const canvas = document.getElementById('builder-canvas');
@@ -616,28 +1031,36 @@ function drawBuilderPixels() {
   box.style.height = m.dispH + 'px';
 
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = builderDraft.bgColor || '#fffdf6';
-  ctx.fillRect(0, 0, m.pageW, m.pageH);
-
-  if (builderBgImg && builderBgImg.complete && builderBgImg.naturalWidth) {
-    drawImageCover(ctx, builderBgImg, 0, 0, m.pageW, m.pageH);
+  if (typeof drawCustomLayoutBackdrop === 'function') {
+    drawCustomLayoutBackdrop(ctx, builderDraft, m.pageW, m.pageH, { isReceipt: builderDraft.size === 'receipt' });
+  } else {
+    ctx.fillStyle = builderDraft.bgColor || '#fffdf6';
+    ctx.fillRect(0, 0, m.pageW, m.pageH);
   }
+
+  builderDrawBgArtwork(ctx, builderBgImg, m.pageW, m.pageH, builderDraft);
 
   const fakeEnv = {
     ctx,
     t: photo4rTheme(),
     text: default4RText(),
-    photos: [],
+    photos: builderPreviewPhotos(),
     W: m.pageW,
     H: m.pageH,
+    isReceipt: builderDraft.size === 'receipt',
     design: !!(builderBgImg && builderBgImg.complete && builderBgImg.naturalWidth)
   };
 
-  (builderDraft.items || []).forEach(item => {
-    if (item.type === 'slot') drawCustomSlotItem(fakeEnv, item);
-    else if (item.type === 'text') drawCustomTextItem(ctx, item, fakeEnv);
-    else if (item.type === 'sticker') drawCustomStickerItem(ctx, item);
-  });
+  if (typeof drawCustomLayoutItems === 'function') {
+    drawCustomLayoutItems(fakeEnv, builderDraft.items || []);
+  } else {
+    (builderDraft.items || []).forEach(item => {
+      if (item.hidden) return;
+      if (item.type === 'slot') drawCustomSlotItem(fakeEnv, item);
+      else if (item.type === 'text') drawCustomTextItem(ctx, item, fakeEnv);
+      else if (item.type === 'sticker') drawCustomStickerItem(ctx, item);
+    });
+  }
 
   if (builderDraft.doubleStrip) {
     p4cut(fakeEnv);
@@ -653,10 +1076,76 @@ function drawBuilderPixels() {
   return m;
 }
 
+function builderRenderGuides(m) {
+  const guides = document.getElementById('builder-guides-overlay');
+  if (!guides || !builderDraft) return;
+  guides.innerHTML = '';
+
+  const showGrid = !!(document.getElementById('builder-grid-toggle') && document.getElementById('builder-grid-toggle').checked);
+  if (showGrid) {
+    const stepPx = Math.max(12, Number((document.getElementById('builder-grid-size') || {}).value || 48));
+    const stepDisp = Math.max(6, stepPx * m.scale);
+    const gridEl = document.createElement('div');
+    gridEl.className = 'guide-grid-layer';
+    gridEl.style.backgroundImage =
+      `linear-gradient(to right, rgba(40,35,31,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(40,35,31,0.22) 1px, transparent 1px)`;
+    gridEl.style.backgroundSize = `${stepDisp}px ${stepDisp}px`;
+    guides.appendChild(gridEl);
+  }
+
+  const showSafe = !!(document.getElementById('builder-safe-guides') && document.getElementById('builder-safe-guides').checked);
+  if (showSafe) {
+    const isReceipt = builderDraft.size === 'receipt';
+    const bleed = document.createElement('div');
+    bleed.className = 'guide-bleed-box';
+    const bLbl = document.createElement('span');
+    bLbl.className = 'guide-label';
+    bLbl.textContent = isReceipt ? 'PAPER EDGE' : 'BLEED / TRIM';
+    bleed.appendChild(bLbl);
+    guides.appendChild(bleed);
+
+    let topPx = 0, botPx = 0, sidePx = 0;
+    if (isReceipt) {
+      sidePx = Math.round(24 * m.scale); // 3mm thermal margin (8 dots/mm)
+      topPx = Math.round(24 * m.scale);
+      botPx = Math.round(24 * m.scale);
+    } else {
+      const pct = typeof getCanonSafeMarginPct === 'function' ? getCanonSafeMarginPct() : 3.7;
+      const botPct = pct;
+      const topPct = pct <= 5 ? Math.max(0, pct - 1.1) : pct;
+      const bleedPad = Math.round(36 * m.scale); // 3mm visual inner trim margin at 300 DPI
+      if (m.pageH >= m.pageW) {
+        topPx = Math.max(bleedPad, Math.round(m.dispH * (topPct / 100)));
+        botPx = Math.max(bleedPad, Math.round(m.dispH * (botPct / 100)));
+        sidePx = bleedPad;
+      } else {
+        sidePx = Math.max(bleedPad, Math.round(m.dispW * (pct / 100)));
+        topPx = bleedPad;
+        botPx = bleedPad;
+      }
+    }
+
+    const safe = document.createElement('div');
+    safe.className = 'guide-safe-box';
+    safe.style.top = topPx + 'px';
+    safe.style.bottom = botPx + 'px';
+    safe.style.left = sidePx + 'px';
+    safe.style.right = sidePx + 'px';
+    const sLbl = document.createElement('span');
+    sLbl.className = 'guide-label';
+    sLbl.style.top = 'auto';
+    sLbl.style.bottom = '3px';
+    sLbl.textContent = isReceipt ? 'THERMAL SAFE ZONE' : `PRINT SAFE (${typeof getCanonSafeMarginPct === 'function' ? getCanonSafeMarginPct().toFixed(1) : '3.7'}%)`;
+    safe.appendChild(sLbl);
+    guides.appendChild(safe);
+  }
+}
+
 function builderRenderOverlay(metrics) {
   const overlay = document.getElementById('builder-overlay');
   if (!overlay || !builderDraft) return;
   const m = metrics || builderStageMetrics();
+  builderRenderGuides(m);
   overlay.innerHTML = '';
 
   const snapV = document.createElement('div');
@@ -669,38 +1158,109 @@ function builderRenderOverlay(metrics) {
   overlay.appendChild(snapH);
   builderPlaceSnap(m);
 
+  const selectedSet = new Set(builderSelectedIds);
+  if (builderSelectedId) selectedSet.add(builderSelectedId);
+
   (builderDraft.items || []).forEach(item => {
+    if (item.hidden) return;
     const box = document.createElement('div');
-    const selected = item.id === builderSelectedId;
-    box.className = 'builder-hitbox' + (selected ? ' selected' : '');
+    const isPrimary = item.id === builderSelectedId;
+    const isMulti = !isPrimary && selectedSet.has(item.id);
+    box.className = 'builder-hitbox'
+      + (isPrimary ? ' selected' : (isMulti ? ' multi-selected' : ''))
+      + (item.locked ? ' locked' : '')
+      + (item.groupId ? ' grouped' : '');
     box.dataset.id = item.id;
     box.style.left = Math.round(item.x * m.scale) + 'px';
     box.style.top = Math.round(item.y * m.scale) + 'px';
     box.style.width = Math.max(16, Math.round(item.w * m.scale)) + 'px';
-    box.style.height = Math.max(16, Math.round(item.h * m.scale)) + 'px';
+    box.style.height = Math.max(12, Math.round(item.h * m.scale)) + 'px';
     if (item.rotation) box.style.transform = `rotate(${item.rotation}deg)`;
 
-    box.addEventListener('pointerdown', e => builderStartPointer(e, item.id, 'move'));
+    box.addEventListener('pointerdown', e => builderStartPointer(e, item.id, (builderCropPanMode && isPrimary && item.type === 'slot') ? 'crop' : 'move'));
 
-    if (selected) {
+    if (isPrimary) {
       const badge = document.createElement('div');
       badge.className = 'builder-badge';
-      badge.textContent = item.type === 'slot' ? `Pose ${item.pose}` : (item.type === 'text' ? 'Text' : 'Sticker');
+      const baseTag = item.name || (item.type === 'slot' ? `Pose ${item.pose}` : item.type.toUpperCase());
+      badge.textContent = (builderCropPanMode && item.type === 'slot')
+        ? `Pan Photo · ${baseTag}`
+        : (item.locked ? `Locked · ${baseTag}` : baseTag);
       box.appendChild(badge);
 
-      ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].forEach(dir => {
-        const handle = document.createElement('div');
-        handle.className = 'builder-handle ' + dir;
-        handle.addEventListener('pointerdown', e => builderStartPointer(e, item.id, dir));
-        box.appendChild(handle);
-      });
+      if (!item.locked && !(builderCropPanMode && item.type === 'slot')) {
+        ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].forEach(dir => {
+          const handle = document.createElement('div');
+          handle.className = 'builder-handle ' + dir;
+          handle.addEventListener('pointerdown', e => builderStartPointer(e, item.id, dir));
+          box.appendChild(handle);
+        });
+        const rotHandle = document.createElement('div');
+        rotHandle.className = 'builder-rotate-handle';
+        rotHandle.title = 'Drag to rotate';
+        rotHandle.textContent = '↻';
+        rotHandle.addEventListener('pointerdown', e => builderStartPointer(e, item.id, 'rotate'));
+        box.appendChild(rotHandle);
+      }
     }
 
     overlay.appendChild(box);
   });
 }
 
-/* ---------- Drag & Resize Pointer Interaction ---------- */
+// Empty canvas pointerdown: start marquee multi-select or clear selection
+document.addEventListener('pointerdown', (e) => {
+  const overlay = document.getElementById('builder-overlay');
+  if (!overlay || e.target !== overlay || !builderDraft) return;
+  const m = builderStageMetrics();
+  const rect = overlay.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+  const marquee = document.createElement('div');
+  marquee.className = 'builder-marquee';
+  marquee.style.left = sx + 'px';
+  marquee.style.top = sy + 'px';
+  overlay.appendChild(marquee);
+  let moved = false;
+
+  const onMove = (ev) => {
+    const cx = ev.clientX - rect.left;
+    const cy = ev.clientY - rect.top;
+    if (Math.hypot(cx - sx, cy - sy) > 6) moved = true;
+    marquee.style.left = Math.min(sx, cx) + 'px';
+    marquee.style.top = Math.min(sy, cy) + 'px';
+    marquee.style.width = Math.abs(cx - sx) + 'px';
+    marquee.style.height = Math.abs(cy - sy) + 'px';
+  };
+  const onUp = (ev) => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    const cx = ev.clientX - rect.left;
+    const cy = ev.clientY - rect.top;
+    marquee.remove();
+    if (!moved) {
+      builderSelect(null);
+      return;
+    }
+    const x0 = Math.min(sx, cx) / m.scale;
+    const y0 = Math.min(sy, cy) / m.scale;
+    const x1 = Math.max(sx, cx) / m.scale;
+    const y1 = Math.max(sy, cy) / m.scale;
+    const hits = (builderDraft.items || []).filter(it =>
+      !it.hidden && (it.x + it.w) >= x0 && it.x <= x1 && (it.y + it.h) >= y0 && it.y <= y1
+    ).map(it => it.id);
+    builderSetSelection(hits);
+    builderRenderOverlay();
+    builderRenderInspector();
+    builderRenderLayers();
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+});
+
+/* ---------- Drag, Resize, Rotate, Crop-Pan Pointer Interaction ---------- */
 
 function builderStartPointer(e, id, mode) {
   e.preventDefault();
@@ -708,15 +1268,25 @@ function builderStartPointer(e, id, mode) {
   const item = (builderDraft && builderDraft.items || []).find(it => it.id === id);
   if (!item) return;
 
-  const changedSelection = builderSelectedId !== id;
-  builderSelectedId = id;
-  if (changedSelection) {
-    builderRenderInspector();
-    builderRenderLayers();
-    builderRenderOverlay();
+  const additive = !!(e.shiftKey || builderMultiSelectMode);
+  const alreadyInMulti = builderSelectedIds.includes(id) && builderSelectedIds.length > 1 && mode === 'move' && !e.shiftKey;
+  if (!alreadyInMulti && (builderSelectedId !== id || additive)) {
+    builderSelect(id, additive);
+  } else {
+    builderSelectedId = id;
   }
 
+  if (item.locked) return;
+
+  const overlay = document.getElementById('builder-overlay');
+  const rect = overlay ? overlay.getBoundingClientRect() : { left: 0, top: 0 };
   const m = builderStageMetrics();
+
+  // For multi-select or group move, capture initial positions of all selected unlocked items
+  const moveTargets = (mode === 'move')
+    ? builderSelectedItems().filter(it => !it.locked)
+    : [item];
+
   builderDrag = {
     id,
     mode,
@@ -729,12 +1299,58 @@ function builderStartPointer(e, id, mode) {
     origY: item.y,
     origW: item.w,
     origH: item.h,
-    origFontSize: item.fontSize || 48
+    origFontSize: item.fontSize || 48,
+    origCropX: Number(item.cropX) || 0,
+    origCropY: Number(item.cropY) || 0,
+    centerClientX: rect.left + (item.x + item.w / 2) * m.scale,
+    centerClientY: rect.top + (item.y + item.h / 2) * m.scale,
+    multiOrig: moveTargets.map(it => ({ id: it.id, x: it.x, y: it.y, w: it.w, h: it.h }))
   };
 
   window.addEventListener('pointermove', builderOnPointerMove);
   window.addEventListener('pointerup', builderOnPointerUp);
   window.addEventListener('pointercancel', builderOnPointerUp);
+}
+
+function builderComputeSnap(nx, ny, w, h, excludeIds, pageW, pageH) {
+  const thresh = Number((document.getElementById('builder-snap-threshold') || {}).value || 16);
+  const xTargets = builderDraft && builderDraft.doubleStrip
+    ? [pageW * 0.25, pageW * 0.5, pageW * 0.75]
+    : [pageW * 0.5];
+  const yTargets = [pageH * 0.5];
+  const xEdgeTargets = [0, pageW];
+  const yEdgeTargets = [0, pageH];
+
+  (builderDraft.items || []).forEach(other => {
+    if (!other || other.hidden || excludeIds.has(other.id)) return;
+    xTargets.push(other.x + other.w / 2);
+    yTargets.push(other.y + other.h / 2);
+    xEdgeTargets.push(other.x, other.x + other.w);
+    yEdgeTargets.push(other.y, other.y + other.h);
+  });
+
+  let bestX = nx, vLine = null, bestDx = thresh + 1;
+  const cx = nx + w / 2;
+  for (const tx of xTargets) {
+    const d = Math.abs(cx - tx);
+    if (d < bestDx) { bestDx = d; bestX = Math.round(tx - w / 2); vLine = tx; }
+  }
+  for (const ex of xEdgeTargets) {
+    if (Math.abs(nx - ex) < bestDx) { bestDx = Math.abs(nx - ex); bestX = Math.round(ex); vLine = ex; }
+    if (Math.abs(nx + w - ex) < bestDx) { bestDx = Math.abs(nx + w - ex); bestX = Math.round(ex - w); vLine = ex; }
+  }
+
+  let bestY = ny, hLine = null, bestDy = thresh + 1;
+  const cy = ny + h / 2;
+  for (const ty of yTargets) {
+    const d = Math.abs(cy - ty);
+    if (d < bestDy) { bestDy = d; bestY = Math.round(ty - h / 2); hLine = ty; }
+  }
+  for (const ey of yEdgeTargets) {
+    if (Math.abs(ny - ey) < bestDy) { bestDy = Math.abs(ny - ey); bestY = Math.round(ey); hLine = ey; }
+    if (Math.abs(ny + h - ey) < bestDy) { bestDy = Math.abs(ny + h - ey); bestY = Math.round(ey - h); hLine = ey; }
+  }
+  return { x: bestX, y: bestY, v: vLine, h: hLine };
 }
 
 function builderOnPointerMove(e) {
@@ -747,33 +1363,59 @@ function builderOnPointerMove(e) {
   const snapOn = !!(document.getElementById('builder-snap') && document.getElementById('builder-snap').checked);
   builderSnapLines = { v: null, h: null };
 
+  if (builderDrag.mode === 'crop') {
+    const stepX = (e.clientX - builderDrag.startX) / Math.max(40, item.w * builderDrag.scale) * 150;
+    const stepY = (e.clientY - builderDrag.startY) / Math.max(40, item.h * builderDrag.scale) * 150;
+    item.cropX = Math.max(-100, Math.min(100, Math.round(builderDrag.origCropX + stepX)));
+    item.cropY = Math.max(-100, Math.min(100, Math.round(builderDrag.origCropY + stepY)));
+    builderSyncInspectorNumbers(item);
+    builderScheduleDrag(item);
+    return;
+  }
+
+  if (builderDrag.mode === 'rotate') {
+    const rad = Math.atan2(e.clientY - builderDrag.centerClientY, e.clientX - builderDrag.centerClientX);
+    let deg = Math.round((rad * 180 / Math.PI) + 90);
+    if (deg > 180) deg -= 360;
+    if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+    item.rotation = Math.max(-180, Math.min(180, deg));
+    builderSyncInspectorNumbers(item);
+    builderPlaceHitbox(item);
+    builderScheduleDrag(item);
+    return;
+  }
+
   if (builderDrag.mode === 'move') {
-    let nx = builderDrag.origX + dx;
-    let ny = builderDrag.origY + dy;
-
-    if (snapOn) {
-      const cx = nx + item.w / 2;
-      const cy = ny + item.h / 2;
-      const xTargets = builderDraft.doubleStrip
-        ? [builderDrag.pageW * 0.25, builderDrag.pageW * 0.5, builderDrag.pageW * 0.75]
-        : [builderDrag.pageW * 0.5];
-      for (const tx of xTargets) {
-        if (Math.abs(cx - tx) <= 16) {
-          nx = Math.round(tx - item.w / 2);
-          builderSnapLines.v = tx;
-          break;
-        }
+    if (builderDrag.multiOrig.length > 1) {
+      let sdx = dx, sdy = dy;
+      if (snapOn) {
+        const exclude = new Set(builderDrag.multiOrig.map(o => o.id));
+        const res = builderComputeSnap(builderDrag.origX + dx, builderDrag.origY + dy, item.w, item.h, exclude, builderDrag.pageW, builderDrag.pageH);
+        sdx = res.x - builderDrag.origX;
+        sdy = res.y - builderDrag.origY;
+        builderSnapLines = { v: res.v, h: res.h };
       }
-      if (Math.abs(cy - builderDrag.pageH * 0.5) <= 16) {
-        ny = Math.round(builderDrag.pageH * 0.5 - item.h / 2);
-        builderSnapLines.h = builderDrag.pageH * 0.5;
+      builderDrag.multiOrig.forEach(o => {
+        const target = builderDraft.items.find(it => it.id === o.id);
+        if (!target) return;
+        target.x = Math.max(-target.w + 40, Math.min(builderDrag.pageW - 40, o.x + sdx));
+        target.y = Math.max(-target.h + 40, Math.min(builderDrag.pageH - 40, o.y + sdy));
+        builderPlaceHitbox(target);
+      });
+    } else {
+      let nx = builderDrag.origX + dx;
+      let ny = builderDrag.origY + dy;
+      if (snapOn) {
+        const res = builderComputeSnap(nx, ny, item.w, item.h, new Set([item.id]), builderDrag.pageW, builderDrag.pageH);
+        nx = res.x;
+        ny = res.y;
+        builderSnapLines = { v: res.v, h: res.h };
       }
+      item.x = Math.max(-item.w + 40, Math.min(builderDrag.pageW - 40, nx));
+      item.y = Math.max(-item.h + 40, Math.min(builderDrag.pageH - 40, ny));
     }
-
-    item.x = Math.max(-item.w + 40, Math.min(builderDrag.pageW - 40, nx));
-    item.y = Math.max(-item.h + 40, Math.min(builderDrag.pageH - 40, ny));
   } else {
-    const minSize = item.type === 'sticker' ? 36 : 60;
+    const minSize = item.type === 'shape' && item.shapeType === 'line' ? 12 : (item.type === 'sticker' ? 32 : 40);
     let x = builderDrag.origX;
     let y = builderDrag.origY;
     let w = builderDrag.origW;
@@ -793,14 +1435,13 @@ function builderOnPointerMove(e) {
       h = nh;
     }
 
-    // Keep stickers proportional on corner drag unless user resizes edges
-    if (item.type === 'sticker' && mode.length === 2) {
+    if ((item.type === 'sticker' || item.lockAspect) && mode.length === 2) {
       const ratio = builderDrag.origW / Math.max(1, builderDrag.origH);
       h = Math.max(minSize, Math.round(w / ratio));
     }
     if (item.type === 'text' && mode.length === 2) {
       const ratio = h / Math.max(1, builderDrag.origH);
-      item.fontSize = Math.max(14, Math.min(180, Math.round(builderDrag.origFontSize * ratio)));
+      item.fontSize = Math.max(12, Math.min(200, Math.round(builderDrag.origFontSize * ratio)));
     }
 
     item.x = Math.round(x);
@@ -815,7 +1456,6 @@ function builderOnPointerMove(e) {
 
 let builderFrameQueued = false;
 
-// Positions one item's hitbox directly (no overlay rebuild).
 function builderPlaceHitbox(item) {
   const overlay = document.getElementById('builder-overlay');
   const scale = builderDrag ? builderDrag.scale : builderStageMetrics().scale;
@@ -824,7 +1464,8 @@ function builderPlaceHitbox(item) {
   el.style.left = Math.round(item.x * scale) + 'px';
   el.style.top = Math.round(item.y * scale) + 'px';
   el.style.width = Math.max(16, Math.round(item.w * scale)) + 'px';
-  el.style.height = Math.max(16, Math.round(item.h * scale)) + 'px';
+  el.style.height = Math.max(12, Math.round(item.h * scale)) + 'px';
+  el.style.transform = item.rotation ? `rotate(${item.rotation}deg)` : '';
 }
 
 function builderPlaceSnap(m) {
@@ -861,7 +1502,7 @@ function builderOnPointerUp() {
   renderBuilderCanvas();
 }
 
-/* ---------- Inspector & Layers ---------- */
+/* ---------- Inspector & Brand Swatches ---------- */
 
 function builderSyncInspectorNumbers(item) {
   if (!item) return;
@@ -870,25 +1511,61 @@ function builderSyncInspectorNumbers(item) {
   set('insp-y', Math.round(item.y));
   set('insp-w', Math.round(item.w));
   set('insp-h', Math.round(item.h));
+  set('insp-rot', Math.round(item.rotation || 0));
   if (item.type === 'text') set('insp-font-size', Math.round(item.fontSize || 48));
+  if (item.type === 'slot' || item.type === 'image') {
+    set('insp-crop-x', Math.round(item.cropX || 0));
+    set('insp-crop-y', Math.round(item.cropY || 0));
+  }
+}
+
+function builderBrandSwatchesHtml(targetKey) {
+  const colors = builderBrandPalette();
+  return `<div class="studio-brand-swatch-row">${colors.map(c =>
+    `<button type="button" class="studio-swatch-btn" style="background:${c};" title="Apply brand color ${c}" onclick="builderMutate('${targetKey}', '${c}', true)"></button>`
+  ).join('')}</div>`;
 }
 
 function builderRenderInspector() {
   const box = document.getElementById('builder-inspector');
   if (!box) return;
+  const selectedList = builderSelectedItems();
   const item = builderSelectedItem();
+
+  if (selectedList.length > 1) {
+    const allSameGroup = selectedList[0].groupId && selectedList.every(it => it.groupId === selectedList[0].groupId);
+    box.innerHTML = `
+      <div class="builder-insp-head">
+        <h4>${selectedList.length} Elements Selected</h4>
+        <div class="builder-insp-actions">
+          ${allSameGroup
+            ? `<button type="button" class="btn-secondary studio-btn-sm" onclick="builderUngroupSelection()">Ungroup</button>`
+            : `<button type="button" class="btn-secondary studio-btn-sm" onclick="builderGroupSelection()">Group</button>`}
+          <button type="button" class="btn-secondary studio-btn-sm" onclick="builderDuplicateItem()">Duplicate</button>
+          <button type="button" class="btn-danger studio-btn-sm" onclick="builderDeleteItem()">Delete</button>
+        </div>
+      </div>
+      <p class="hint">Use the Align &amp; Distribute bar above or drag any selected item to move them together. Tap an individual layer below to edit it alone.</p>`;
+    return;
+  }
+
   if (!item) {
     box.innerHTML = `
       <div class="builder-empty-inspector">
         <b>No element selected</b>
-        <p>Tap a photo slot, text box, or sticker on the canvas — or add a new one above.</p>
+        <p>Select a photo slot, text layer, shape, image, frame, or sticker on the canvas to edit its properties.</p>
       </div>`;
     return;
   }
 
-  const headTitle = item.type === 'slot'
-    ? `📷 Photo Slot (Pose ${item.pose})`
-    : (item.type === 'text' ? '✏️ Text Layer' : '⭐ Sticker');
+  const typeLabel = {
+    slot: `Photo Slot · Pose ${item.pose}`,
+    text: 'Text Layer',
+    shape: 'Shape Layer',
+    image: 'Image Layer',
+    frame: 'Frame Layer',
+    sticker: 'Sticker Layer'
+  }[item.type] || 'Layer';
 
   let specificHtml = '';
   if (item.type === 'slot') {
@@ -901,45 +1578,136 @@ function builderRenderInspector() {
           </select>
         </div>
         <div class="builder-field">
+          <label>Fit Mode</label>
+          <div class="builder-chip-row">
+            <button type="button" class="builder-mini-btn ${(item.fitMode || 'cover') === 'cover' ? 'active' : ''}" onclick="builderMutate('fitMode', 'cover', true)">Fill</button>
+            <button type="button" class="builder-mini-btn ${item.fitMode === 'contain' ? 'active' : ''}" onclick="builderMutate('fitMode', 'contain', true)">Fit</button>
+            <button type="button" class="builder-mini-btn ${item.lockAspect ? 'active' : ''}" onclick="builderMutate('lockAspect', !builderSelectedItem().lockAspect, true)" title="Lock aspect ratio on corner drag">Lock Ratio</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Photo Mask Shape</label>
+          <select onchange="builderChangeSlotMaskShape(this.value)">
+            ${[['rect','Rectangle'],['square','Square (1:1)'],['circle','Circle'],['oval','Oval / Ellipse'],['arch','Editorial Arch'],['custom','Custom Mask Contour']].map(([val, lbl]) =>
+              `<option value="${val}" ${(item.maskShape || 'rect') === val ? 'selected' : ''}>${lbl}</option>`
+            ).join('')}
+          </select>
+        </div>
+        <div class="builder-field">
+          <label>Aspect Ratio</label>
+          <div class="builder-chip-row">
+            <button type="button" class="builder-mini-btn" onclick="builderAspect(4,3)">4:3</button>
+            <button type="button" class="builder-mini-btn" onclick="builderAspect(3,4)">3:4</button>
+            <button type="button" class="builder-mini-btn" onclick="builderAspect(1,1)">1:1</button>
+            <button type="button" class="builder-mini-btn" onclick="builderAspect(16,9)">16:9</button>
+            <button type="button" class="builder-mini-btn" onclick="builderAspect(2,3)">2:3</button>
+          </div>
+        </div>
+      </div>
+      <div class="builder-row-2">
+        <div class="builder-field">
           <label>Rotation (${item.rotation || 0}°)</label>
-          <input type="range" id="insp-rot" min="-45" max="45" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value), true)" />
+          <input type="range" id="insp-rot" min="-180" max="180" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value))" />
+        </div>
+        ${item.maskShape === 'custom' && Array.isArray(item.customMaskPath) ? `
+        <div class="builder-field">
+          <label>Custom Mask</label>
+          <div class="builder-chip-row">
+            <span class="hint" style="margin:0;">${item.customMaskPath.length} pts</span>
+            <button type="button" class="builder-mini-btn" onclick="builderChangeSlotMaskShape('rect')">Reset to Rect</button>
+          </div>
+        </div>` : '<div></div>'}
+      </div>
+
+      <div class="studio-section-divider">Crop &amp; Position</div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Crop Zoom (${Number(item.cropZoom || 1).toFixed(2)}×)</label>
+          <input type="range" min="100" max="300" value="${Math.round((item.cropZoom || 1) * 100)}" oninput="builderMutate('cropZoom', Number(this.value)/100)" />
+        </div>
+        <div class="builder-field">
+          <label>Interactive Crop</label>
+          <div class="builder-chip-row">
+            <button type="button" class="builder-mini-btn ${builderCropPanMode ? 'active' : ''}" onclick="builderToggleCropPanMode()">${builderCropPanMode ? 'Done Pan' : 'Pan on Canvas'}</button>
+            <button type="button" class="builder-mini-btn" onclick="builderResetSlotCrop()">Reset</button>
+          </div>
+        </div>
+      </div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Pan X (${item.cropX || 0}%)</label>
+          <input type="range" id="insp-crop-x" min="-100" max="100" value="${item.cropX || 0}" oninput="builderMutate('cropX', Number(this.value))" />
+        </div>
+        <div class="builder-field">
+          <label>Pan Y (${item.cropY || 0}%)</label>
+          <input type="range" id="insp-crop-y" min="-100" max="100" value="${item.cropY || 0}" oninput="builderMutate('cropY', Number(this.value))" />
+        </div>
+      </div>
+
+      <div class="studio-section-divider">Tone, Filter &amp; Frame</div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Photo Filter</label>
+          <select onchange="builderMutate('slotFilter', this.value)">
+            ${[['none','Natural'],['warm','Warm Studio'],['cool','Cool Editorial'],['mono','Monochrome'],['vintage','Vintage Film'],['softglow','Soft Glow']].map(([val, lbl]) =>
+              `<option value="${val}" ${(item.slotFilter || 'none') === val ? 'selected' : ''}>${lbl}</option>`
+            ).join('')}
+          </select>
+        </div>
+        <div class="builder-field">
+          <label>Decorative Frame</label>
+          <select onchange="builderMutate('frameStyle', this.value)">
+            ${[['none','Clean Edge'],['polaroid','Polaroid Mat'],['double-hairline','Double Hairline'],['corner-brackets','Corner Brackets'],['editorial-mat','Gallery Mat'],['film-border','35mm Film'],['stamp-edge','Stamp Edge']].map(([val, lbl]) =>
+              `<option value="${val}" ${(item.frameStyle || 'none') === val ? 'selected' : ''}>${lbl}</option>`
+            ).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Brightness (${item.brightness ?? 100}%)</label>
+          <input type="range" min="60" max="140" value="${item.brightness ?? 100}" oninput="builderMutate('brightness', Number(this.value))" />
+        </div>
+        <div class="builder-field">
+          <label>Contrast (${item.contrast ?? 100}%)</label>
+          <input type="range" min="60" max="150" value="${item.contrast ?? 100}" oninput="builderMutate('contrast', Number(this.value))" />
         </div>
       </div>
       <div class="builder-row-2">
         <div class="builder-field">
           <label>Corner Radius (${item.radius || 0}px)</label>
-          <input type="range" min="0" max="120" value="${item.radius || 0}" oninput="builderMutate('radius', Number(this.value))" />
+          <input type="range" min="0" max="160" value="${item.radius || 0}" oninput="builderMutate('radius', Number(this.value))" />
         </div>
         <div class="builder-field">
-          <label>Frame Border (${item.borderWidth || 0}px)</label>
+          <label>Border (${item.borderWidth || 0}px)</label>
           <input type="range" min="0" max="40" value="${item.borderWidth || 0}" oninput="builderMutate('borderWidth', Number(this.value))" />
         </div>
       </div>
       <div class="builder-row-2">
         <div class="builder-field">
-          <label>Frame Color</label>
+          <label>Border / Frame Color</label>
           <input type="color" value="${item.borderColor || '#ffffff'}" oninput="builderMutate('borderColor', this.value)" />
+          ${builderBrandSwatchesHtml('borderColor')}
         </div>
         <div class="builder-field">
-          <label>Quick Ratio / Align</label>
-          <div class="builder-chip-row">
-            <button type="button" class="builder-mini-btn" onclick="builderAspect(4,3)">4:3</button>
-            <button type="button" class="builder-mini-btn" onclick="builderAspect(3,4)">3:4</button>
-            <button type="button" class="builder-mini-btn" onclick="builderAspect(1,1)">1:1</button>
-            <button type="button" class="builder-mini-btn" onclick="builderCenterItem()">Center</button>
-          </div>
+          <label>Opacity (${Math.round((item.opacity ?? 1) * 100)}%)</label>
+          <input type="range" min="10" max="100" value="${Math.round((item.opacity ?? 1) * 100)}" oninput="builderMutate('opacity', Number(this.value)/100)" />
         </div>
       </div>`;
   } else if (item.type === 'text') {
-    const fontOpts = BUILDER_FONTS.map(f =>
-      `<option value="${f.value.replace(/"/g, '&quot;')}" ${item.fontFamily === f.value ? 'selected' : ''}>${f.label}</option>`
+    const fonts = typeof getAllBuilderFonts === 'function' ? getAllBuilderFonts() : BUILDER_FONTS;
+    const fontOpts = fonts.map(f =>
+      `<option value="${f.value.replace(/"/g, '&quot;')}" ${item.fontFamily === f.value ? 'selected' : ''}>${f.isCustom ? '[Custom] ' : ''}${f.label}</option>`
     ).join('');
     specificHtml = `
       <div class="builder-field">
         <label>Text Content</label>
         <textarea id="insp-text" rows="2" oninput="builderMutate('text', this.value)">${escapeHtml(item.text || '')}</textarea>
         <div class="builder-chip-row">
-          <button type="button" class="builder-mini-btn" onclick="builderAppendToken('{eventName}')">+ Event Name</button>
+          <button type="button" class="builder-mini-btn" onclick="builderAppendToken('{eventName}')">+ Event</button>
           <button type="button" class="builder-mini-btn" onclick="builderAppendToken('{date}')">+ Date</button>
           <button type="button" class="builder-mini-btn" onclick="builderAppendToken('{note}')">+ Note</button>
         </div>
@@ -952,36 +1720,38 @@ function builderRenderInspector() {
         <div class="builder-field">
           <label>Weight</label>
           <select onchange="builderMutate('fontWeight', this.value)">
-            ${['400','600','700','900'].map(w => `<option value="${w}" ${String(item.fontWeight || '700') === w ? 'selected' : ''}>${w === '400' ? 'Regular' : w === '600' ? 'Semi-bold' : w === '700' ? 'Bold' : 'Black'}</option>`).join('')}
+            ${['400','500','600','700','900'].map(w => `<option value="${w}" ${String(item.fontWeight || '700') === w ? 'selected' : ''}>${w}</option>`).join('')}
           </select>
         </div>
       </div>
       <div class="builder-row-2">
         <div class="builder-field">
-          <label>Font Size (${item.fontSize || 48}px)</label>
-          <input type="range" id="insp-font-size" min="16" max="160" value="${item.fontSize || 48}" oninput="builderMutate('fontSize', Number(this.value))" />
+          <label>Size (${item.fontSize || 48}px)</label>
+          <input type="range" id="insp-font-size" min="12" max="180" value="${item.fontSize || 48}" oninput="builderMutate('fontSize', Number(this.value))" />
         </div>
         <div class="builder-field">
           <label>Letter Spacing (${item.letterSpacing || 0}px)</label>
-          <input type="range" min="0" max="16" value="${item.letterSpacing || 0}" oninput="builderMutate('letterSpacing', Number(this.value))" />
+          <input type="range" min="0" max="20" value="${item.letterSpacing || 0}" oninput="builderMutate('letterSpacing', Number(this.value))" />
         </div>
       </div>
       <div class="builder-row-2">
         <div class="builder-field">
           <label>Text Color</label>
-          <input type="color" value="${item.color || '#111111'}" oninput="builderMutate('color', this.value)" />
+          <input type="color" value="${item.color || '#28231F'}" oninput="builderMutate('color', this.value)" />
+          ${builderBrandSwatchesHtml('color')}
         </div>
         <div class="builder-field">
-          <label>Pill / Box Color</label>
-          <div style="display:flex;gap:4px;">
+          <label>Box Fill (${Math.round((item.bgOpacity ?? 1) * 100)}%)</label>
+          <div class="studio-inline-row">
             <input type="color" value="${item.bgColor || '#ffffff'}" oninput="builderMutate('bgColor', this.value)" />
-            <button type="button" class="builder-mini-btn" onclick="builderMutate('bgColor', '')" title="Transparent background">Clear</button>
+            <button type="button" class="builder-mini-btn" onclick="builderMutate('bgColor', '', true)">Clear</button>
           </div>
+          <input type="range" min="10" max="100" value="${Math.round((item.bgOpacity ?? 1) * 100)}" oninput="builderMutate('bgOpacity', Number(this.value)/100)" />
         </div>
       </div>
       <div class="builder-row-2">
         <div class="builder-field">
-          <label>Style &amp; Alignment</label>
+          <label>Style &amp; Align</label>
           <div class="builder-chip-row">
             <button type="button" class="builder-mini-btn ${item.align === 'left' ? 'active' : ''}" onclick="builderMutate('align', 'left', true)">L</button>
             <button type="button" class="builder-mini-btn ${(!item.align || item.align === 'center') ? 'active' : ''}" onclick="builderMutate('align', 'center', true)">C</button>
@@ -991,8 +1761,159 @@ function builderRenderInspector() {
           </div>
         </div>
         <div class="builder-field">
+          <label>Opacity (${Math.round((item.opacity ?? 1) * 100)}%)</label>
+          <input type="range" min="10" max="100" value="${Math.round((item.opacity ?? 1) * 100)}" oninput="builderMutate('opacity', Number(this.value)/100)" />
+        </div>
+      </div>
+      <div class="studio-section-divider">Outline &amp; Shadow</div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Outline (${item.strokeWidth || 0}px)</label>
+          <div class="studio-inline-row">
+            <input type="color" value="${item.strokeColor || '#ffffff'}" oninput="builderMutate('strokeColor', this.value)" />
+            <input type="range" min="0" max="12" value="${item.strokeWidth || 0}" oninput="builderMutate('strokeWidth', Number(this.value))" />
+          </div>
+        </div>
+        <div class="builder-field">
+          <label>Shadow Blur (${item.shadowBlur || 0}px)</label>
+          <div class="studio-inline-row">
+            <input type="color" value="${item.shadowColor && item.shadowColor.startsWith('#') ? item.shadowColor : '#000000'}" oninput="builderMutate('shadowColor', this.value)" />
+            <input type="range" min="0" max="28" value="${item.shadowBlur || 0}" oninput="builderMutate('shadowBlur', Number(this.value))" />
+          </div>
+        </div>
+      </div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Shadow Y (${item.shadowOffsetY || 0}px)</label>
+          <input type="range" min="-16" max="16" value="${item.shadowOffsetY || 0}" oninput="builderMutate('shadowOffsetY', Number(this.value))" />
+        </div>
+        <div class="builder-field">
           <label>Rotation (${item.rotation || 0}°)</label>
-          <input type="range" min="-45" max="45" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value))" />
+          <input type="range" id="insp-rot" min="-180" max="180" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value))" />
+        </div>
+      </div>`;
+  } else if (item.type === 'shape') {
+    specificHtml = `
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Shape Type</label>
+          <select onchange="builderMutate('shapeType', this.value, true)">
+            ${[['rect','Rectangle'],['pill','Rounded Pill'],['circle','Circle / Oval'],['arch','Editorial Arch'],['line','Hairline Rule']].map(([v, l]) =>
+              `<option value="${v}" ${(item.shapeType || 'rect') === v ? 'selected' : ''}>${l}</option>`
+            ).join('')}
+          </select>
+        </div>
+        <div class="builder-field">
+          <label>Stroke Style</label>
+          <select onchange="builderMutate('strokeStyle', this.value)">
+            ${[['solid','Solid'],['dashed','Dashed'],['dotted','Dotted']].map(([v, l]) =>
+              `<option value="${v}" ${(item.strokeStyle || 'solid') === v ? 'selected' : ''}>${l}</option>`
+            ).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Fill Color</label>
+          <div class="studio-inline-row">
+            <input type="color" value="${item.fillColor || '#EAE5DA'}" oninput="builderMutate('fillColor', this.value)" />
+            <button type="button" class="builder-mini-btn" onclick="builderMutate('fillColor', '', true)">None</button>
+          </div>
+          ${builderBrandSwatchesHtml('fillColor')}
+        </div>
+        <div class="builder-field">
+          <label>Stroke Color &amp; Width (${item.strokeWidth || 0}px)</label>
+          <div class="studio-inline-row">
+            <input type="color" value="${item.strokeColor || '#28231F'}" oninput="builderMutate('strokeColor', this.value)" />
+            <input type="range" min="0" max="24" value="${item.strokeWidth || 0}" oninput="builderMutate('strokeWidth', Number(this.value))" />
+          </div>
+        </div>
+      </div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Radius (${item.radius || 0}px)</label>
+          <input type="range" min="0" max="160" value="${item.radius || 0}" oninput="builderMutate('radius', Number(this.value))" />
+        </div>
+        <div class="builder-field">
+          <label>Opacity (${Math.round((item.opacity ?? 1) * 100)}%)</label>
+          <input type="range" min="5" max="100" value="${Math.round((item.opacity ?? 1) * 100)}" oninput="builderMutate('opacity', Number(this.value)/100)" />
+        </div>
+      </div>`;
+  } else if (item.type === 'image') {
+    specificHtml = `
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Fit Mode</label>
+          <div class="builder-chip-row">
+            <button type="button" class="builder-mini-btn ${(item.fitMode || 'contain') === 'contain' ? 'active' : ''}" onclick="builderMutate('fitMode', 'contain', true)">Fit</button>
+            <button type="button" class="builder-mini-btn ${item.fitMode === 'cover' ? 'active' : ''}" onclick="builderMutate('fitMode', 'cover', true)">Fill</button>
+            <label class="builder-mini-btn builder-upload-btn">Replace<input type="file" accept="image/*" hidden onchange="builderReplaceSelectedImage(event)" /></label>
+          </div>
+        </div>
+        <div class="builder-field">
+          <label>Opacity (${Math.round((item.opacity ?? 1) * 100)}%)</label>
+          <input type="range" min="5" max="100" value="${Math.round((item.opacity ?? 1) * 100)}" oninput="builderMutate('opacity', Number(this.value)/100)" />
+        </div>
+      </div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Corner Radius (${item.radius || 0}px)</label>
+          <input type="range" min="0" max="160" value="${item.radius || 0}" oninput="builderMutate('radius', Number(this.value))" />
+        </div>
+        <div class="builder-field">
+          <label>Border (${item.borderWidth || 0}px)</label>
+          <div class="studio-inline-row">
+            <input type="color" value="${item.borderColor || '#ffffff'}" oninput="builderMutate('borderColor', this.value)" />
+            <input type="range" min="0" max="30" value="${item.borderWidth || 0}" oninput="builderMutate('borderWidth', Number(this.value))" />
+          </div>
+        </div>
+      </div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Zoom (${Number(item.cropZoom || 1).toFixed(2)}×)</label>
+          <input type="range" min="100" max="300" value="${Math.round((item.cropZoom || 1) * 100)}" oninput="builderMutate('cropZoom', Number(this.value)/100)" />
+        </div>
+        <div class="builder-field">
+          <label>Rotation (${item.rotation || 0}°)</label>
+          <input type="range" id="insp-rot" min="-180" max="180" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value))" />
+        </div>
+      </div>`;
+  } else if (item.type === 'frame') {
+    specificHtml = `
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Frame Style</label>
+          <select onchange="builderMutate('frameStyle', this.value)">
+            ${[['double-hairline','Double Hairline'],['corner-brackets','Corner Brackets'],['editorial-mat','Gallery Mat'],['film-border','35mm Film'],['stamp-edge','Postage Stamp'],['botanical-border','Botanical Vine']].map(([v, l]) =>
+              `<option value="${v}" ${(item.frameStyle || 'double-hairline') === v ? 'selected' : ''}>${l}</option>`
+            ).join('')}
+          </select>
+        </div>
+        <div class="builder-field">
+          <label>Line Weight (${item.strokeWidth || 4}px)</label>
+          <input type="range" min="1" max="20" value="${item.strokeWidth || 4}" oninput="builderMutate('strokeWidth', Number(this.value))" />
+        </div>
+      </div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Primary Color</label>
+          <input type="color" value="${item.color || '#28231F'}" oninput="builderMutate('color', this.value)" />
+          ${builderBrandSwatchesHtml('color')}
+        </div>
+        <div class="builder-field">
+          <label>Accent Color</label>
+          <input type="color" value="${item.secondaryColor || '#C2A676'}" oninput="builderMutate('secondaryColor', this.value)" />
+          ${builderBrandSwatchesHtml('secondaryColor')}
+        </div>
+      </div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Radius (${item.radius || 0}px)</label>
+          <input type="range" min="0" max="120" value="${item.radius || 0}" oninput="builderMutate('radius', Number(this.value))" />
+        </div>
+        <div class="builder-field">
+          <label>Opacity (${Math.round((item.opacity ?? 1) * 100)}%)</label>
+          <input type="range" min="5" max="100" value="${Math.round((item.opacity ?? 1) * 100)}" oninput="builderMutate('opacity', Number(this.value)/100)" />
         </div>
       </div>`;
   } else {
@@ -1002,10 +1923,11 @@ function builderRenderInspector() {
         <div class="builder-field">
           <label>Sticker Color</label>
           <input type="color" value="${item.color || '#ff4f8b'}" oninput="builderMutate('color', this.value)" />
+          ${builderBrandSwatchesHtml('color')}
         </div>` : `
         <div class="builder-field">
           <label>Quick Align</label>
-          <button type="button" class="builder-mini-btn" onclick="builderCenterItem()">Center on Sheet</button>
+          <button type="button" class="builder-mini-btn" onclick="builderAlignSelection('centerX')">Center on Sheet</button>
         </div>`}
         <div class="builder-field">
           <label>Opacity (${Math.round((item.opacity ?? 1) * 100)}%)</label>
@@ -1015,40 +1937,55 @@ function builderRenderInspector() {
       <div class="builder-row-2">
         <div class="builder-field">
           <label>Rotation (${item.rotation || 0}°)</label>
-          <input type="range" min="-180" max="180" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value))" />
+          <input type="range" id="insp-rot" min="-180" max="180" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value))" />
         </div>
         <div class="builder-field">
-          <label>Align</label>
-          <button type="button" class="builder-mini-btn" onclick="builderCenterItem()">Center</button>
+          <label>Lock Ratio</label>
+          <button type="button" class="builder-mini-btn active" onclick="builderAlignSelection('centerX')">Center X</button>
         </div>
       </div>`;
   }
 
   box.innerHTML = `
     <div class="builder-insp-head">
-      <h4>${headTitle}</h4>
+      <h4>${escapeHtml(typeLabel)}</h4>
       <div class="builder-insp-actions">
-        <button type="button" class="btn-secondary" onclick="builderMoveLayer(1)" title="Bring forward">↑</button>
-        <button type="button" class="btn-secondary" onclick="builderMoveLayer(-1)" title="Send backward">↓</button>
-        <button type="button" class="btn-secondary" onclick="builderDuplicateItem()" title="Duplicate">⧉</button>
-        <button type="button" class="btn-danger" onclick="builderDeleteItem()" title="Delete">✕</button>
+        <button type="button" class="btn-secondary studio-btn-sm" onclick="builderToggleItemProp('${item.id}', 'locked')" title="${item.locked ? 'Unlock' : 'Lock'}">${item.locked ? 'Locked' : 'Lock'}</button>
+        <button type="button" class="btn-secondary studio-btn-sm" onclick="builderDuplicateItem()" title="Duplicate (Ctrl+D)">Dup</button>
+        <button type="button" class="btn-danger studio-btn-sm" onclick="builderDeleteItem()" title="Delete">Del</button>
       </div>
     </div>
     ${specificHtml}
     <div class="builder-row-4">
       <div class="builder-field"><label>X</label><input id="insp-x" type="number" value="${Math.round(item.x)}" oninput="builderMutate('x', Number(this.value))" /></div>
       <div class="builder-field"><label>Y</label><input id="insp-y" type="number" value="${Math.round(item.y)}" oninput="builderMutate('y', Number(this.value))" /></div>
-      <div class="builder-field"><label>W</label><input id="insp-w" type="number" min="30" value="${Math.round(item.w)}" oninput="builderMutate('w', Math.max(30, Number(this.value)))" /></div>
-      <div class="builder-field"><label>H</label><input id="insp-h" type="number" min="30" value="${Math.round(item.h)}" oninput="builderMutate('h', Math.max(30, Number(this.value)))" /></div>
+      <div class="builder-field"><label>W</label><input id="insp-w" type="number" min="12" value="${Math.round(item.w)}" oninput="builderMutate('w', Math.max(12, Number(this.value)))" /></div>
+      <div class="builder-field"><label>H</label><input id="insp-h" type="number" min="12" value="${Math.round(item.h)}" oninput="builderMutate('h', Math.max(12, Number(this.value)))" /></div>
     </div>`;
+}
+
+function builderToggleCropPanMode() {
+  builderCropPanMode = !builderCropPanMode;
+  builderRenderOverlay();
+  builderRenderInspector();
+}
+
+function builderResetSlotCrop() {
+  const item = builderSelectedItem();
+  if (!item) return;
+  item.cropZoom = 1;
+  item.cropX = 0;
+  item.cropY = 0;
+  renderBuilderCanvas();
+  builderRenderInspector();
 }
 
 function builderMutate(key, val, refreshInspector) {
   const item = builderSelectedItem();
   if (!item) return;
   item[key] = val;
-  renderBuilderCanvas();
-  if (key === 'pose' || key === 'text') builderRenderLayers();
+  renderBuilderCanvas(!refreshInspector);
+  if (key === 'pose' || key === 'text' || key === 'name') builderRenderLayers();
   if (refreshInspector) builderRenderInspector();
 }
 
@@ -1062,27 +1999,174 @@ function builderAppendToken(token) {
   builderRenderLayers();
 }
 
+function builderChangeSlotMaskShape(shape) {
+  const item = builderSelectedItem();
+  if (!item || item.type !== 'slot') return;
+  item.maskShape = shape || 'rect';
+  if (shape === 'square' || shape === 'circle') {
+    const side = Math.round((item.w + item.h) / 2);
+    item.w = side;
+    item.h = side;
+    item.lockAspect = true;
+  }
+  renderBuilderCanvas();
+  builderRenderInspector();
+}
+
 function builderAspect(rw, rh) {
   const item = builderSelectedItem();
   if (!item) return;
-  item.h = Math.max(40, Math.round(item.w * (rh / rw)));
+  item.h = Math.max(24, Math.round(item.w * (rh / rw)));
   builderSyncInspectorNumbers(item);
   renderBuilderCanvas();
 }
 
 function builderCenterItem() {
-  const item = builderSelectedItem();
-  if (!item) return;
+  builderAlignSelection('centerX');
+}
+
+/* ---------- Align, Distribute, Copy/Paste, Group/Ungroup ---------- */
+
+function builderAlignSelection(mode) {
+  const sel = builderSelectedItems().filter(it => !it.locked);
+  if (!sel.length || !builderDraft) return;
   const dims = builderPageDims();
-  if (builderDraft && builderDraft.doubleStrip) {
-    const halfW = dims.w / 2;
-    const isRightStrip = (Number(item.x) || 0) + (Number(item.w) || 0) / 2 >= halfW;
-    item.x = Math.round((isRightStrip ? halfW : 0) + (halfW - item.w) / 2);
+
+  if (sel.length === 1) {
+    const it = sel[0];
+    let rx = 0, rw = dims.w;
+    if (builderDraft.doubleStrip) {
+      const halfW = dims.w / 2;
+      const right = (it.x + it.w / 2) >= halfW;
+      rx = right ? halfW : 0;
+      rw = halfW;
+    }
+    if (mode === 'left') it.x = rx;
+    else if (mode === 'centerX') it.x = Math.round(rx + (rw - it.w) / 2);
+    else if (mode === 'right') it.x = Math.round(rx + rw - it.w);
+    else if (mode === 'top') it.y = 0;
+    else if (mode === 'centerY') it.y = Math.round((dims.h - it.h) / 2);
+    else if (mode === 'bottom') it.y = Math.round(dims.h - it.h);
+    builderSyncInspectorNumbers(it);
   } else {
-    item.x = Math.round((dims.w - item.w) / 2);
+    const minX = Math.min(...sel.map(i => i.x));
+    const maxX = Math.max(...sel.map(i => i.x + i.w));
+    const minY = Math.min(...sel.map(i => i.y));
+    const maxY = Math.max(...sel.map(i => i.y + i.h));
+    const midX = (minX + maxX) / 2;
+    const midY = (minY + maxY) / 2;
+    sel.forEach(it => {
+      if (mode === 'left') it.x = minX;
+      else if (mode === 'centerX') it.x = Math.round(midX - it.w / 2);
+      else if (mode === 'right') it.x = maxX - it.w;
+      else if (mode === 'top') it.y = minY;
+      else if (mode === 'centerY') it.y = Math.round(midY - it.h / 2);
+      else if (mode === 'bottom') it.y = maxY - it.h;
+    });
   }
-  builderSyncInspectorNumbers(item);
   renderBuilderCanvas();
+}
+
+function builderDistributeSelection(axis) {
+  const sel = builderSelectedItems().filter(it => !it.locked);
+  if (sel.length < 3) {
+    if (typeof showToast === 'function') showToast('Select 3 or more elements to distribute evenly.');
+    return;
+  }
+  if (axis === 'h') {
+    const sorted = sel.slice().sort((a, b) => a.x - b.x);
+    const minX = sorted[0].x;
+    const maxRight = Math.max(...sorted.map(i => i.x + i.w));
+    const totalW = sorted.reduce((s, i) => s + i.w, 0);
+    const gap = (maxRight - minX - totalW) / (sorted.length - 1);
+    let cursor = minX;
+    sorted.forEach(it => { it.x = Math.round(cursor); cursor += it.w + gap; });
+  } else {
+    const sorted = sel.slice().sort((a, b) => a.y - b.y);
+    const minY = sorted[0].y;
+    const maxBot = Math.max(...sorted.map(i => i.y + i.h));
+    const totalH = sorted.reduce((s, i) => s + i.h, 0);
+    const gap = (maxBot - minY - totalH) / (sorted.length - 1);
+    let cursor = minY;
+    sorted.forEach(it => { it.y = Math.round(cursor); cursor += it.h + gap; });
+  }
+  renderBuilderCanvas();
+}
+
+function builderCopySelection() {
+  const sel = builderSelectedItems();
+  if (!sel.length) return;
+  builderClipboard = builderClone(sel);
+  if (typeof showToast === 'function') showToast(`Copied ${sel.length} element${sel.length > 1 ? 's' : ''}.`);
+}
+
+function builderPasteSelection() {
+  if (!builderDraft || !builderClipboard.length) return;
+  const groupMap = {};
+  const pastedIds = [];
+  builderClipboard.forEach(src => {
+    const copy = builderClone(src);
+    copy.id = builderUid(copy.type.slice(0, 3));
+    copy.x = Math.round((copy.x || 0) + 28);
+    copy.y = Math.round((copy.y || 0) + 28);
+    copy.locked = false;
+    if (copy.groupId) {
+      if (!groupMap[copy.groupId]) groupMap[copy.groupId] = builderUid('grp');
+      copy.groupId = groupMap[copy.groupId];
+    }
+    builderDraft.items.push(copy);
+    pastedIds.push(copy.id);
+  });
+  builderSetSelection(pastedIds);
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+}
+
+function builderGroupSelection() {
+  const sel = builderSelectedItems();
+  if (sel.length < 2) {
+    if (typeof showToast === 'function') showToast('Select 2 or more elements to group.');
+    return;
+  }
+  const gid = builderUid('grp');
+  sel.forEach(it => { it.groupId = gid; });
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+  if (typeof showToast === 'function') showToast(`Grouped ${sel.length} elements.`);
+}
+
+function builderUngroupSelection() {
+  const sel = builderSelectedItems();
+  if (!sel.length) return;
+  sel.forEach(it => { delete it.groupId; });
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+  if (typeof showToast === 'function') showToast('Group dissolved.');
+}
+
+function builderDuplicateItem() {
+  const sel = builderSelectedItems();
+  if (!sel.length || !builderDraft) return;
+  builderClipboard = builderClone(sel);
+  builderPasteSelection();
+}
+
+function builderDeleteItem() {
+  if (!builderDraft) return;
+  const selIds = new Set(builderSelectedItems().filter(it => !it.locked).map(it => it.id));
+  if (!selIds.size) {
+    if (typeof showToast === 'function') showToast('Unlock element before deleting.');
+    return;
+  }
+  builderDraft.items = builderDraft.items.filter(it => !selIds.has(it.id));
+  const last = builderDraft.items[builderDraft.items.length - 1];
+  builderSetSelection(last ? [last.id] : []);
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
 }
 
 function builderSyncStrips() {
@@ -1098,58 +2182,67 @@ function builderSyncStrips() {
   sourceItems.forEach(it => {
     const primary = builderClone(it);
     const mirror = builderClone(it);
-    mirror.id = builderUid(it.type === 'slot' ? 'slot' : (it.type === 'text' ? 'txt' : 'stk'));
+    mirror.id = builderUid(it.type.slice(0, 3));
     mirror.x = Math.round((Number(it.x) || 0) + shift);
-    if (leftItems.length) {
-      synced.push(primary, mirror);
-    } else {
-      synced.push(mirror, primary);
-    }
+    if (leftItems.length) synced.push(primary, mirror);
+    else synced.push(mirror, primary);
   });
   builderDraft.items = synced;
-  if (builderSelectedId && !synced.some(it => it.id === builderSelectedId)) {
-    builderSelectedId = synced[0] ? synced[0].id : null;
-  }
+  builderSetSelection(synced[0] ? [synced[0].id] : []);
   renderBuilderCanvas();
   builderRenderInspector();
   builderRenderLayers();
   if (typeof showToast === 'function') showToast('Both 2×6 strips synced to exact equal size.');
 }
 
-function builderMoveLayer(delta) {
+/* ---------- Professional Layer Panel (Visibility, Lock, Rename, Reorder) ---------- */
+
+function builderMoveLayer(deltaOrDir) {
   if (!builderDraft || !builderSelectedId) return;
   const items = builderDraft.items;
   const idx = items.findIndex(it => it.id === builderSelectedId);
   if (idx < 0) return;
-  const next = idx + delta;
-  if (next < 0 || next >= items.length) return;
   const [moved] = items.splice(idx, 1);
-  items.splice(next, 0, moved);
+  if (deltaOrDir === 'front') items.push(moved);
+  else if (deltaOrDir === 'back') items.unshift(moved);
+  else {
+    const next = Math.max(0, Math.min(items.length, idx + Number(deltaOrDir || 0)));
+    items.splice(next, 0, moved);
+  }
   renderBuilderCanvas();
   builderRenderLayers();
 }
 
-function builderDuplicateItem() {
-  const item = builderSelectedItem();
-  if (!item || !builderDraft) return;
-  const copy = builderClone(item);
-  copy.id = builderUid(item.type === 'slot' ? 'slot' : (item.type === 'text' ? 'txt' : 'stk'));
-  copy.x += 30;
-  copy.y += 30;
-  builderDraft.items.push(copy);
-  builderSelectedId = copy.id;
+function builderToggleItemProp(id, prop) {
+  if (!builderDraft) return;
+  const it = (builderDraft.items || []).find(i => i.id === id);
+  if (!it) return;
+  it[prop] = !it[prop];
   renderBuilderCanvas();
   builderRenderInspector();
   builderRenderLayers();
 }
 
-function builderDeleteItem() {
-  if (!builderDraft || !builderSelectedId) return;
-  builderDraft.items = builderDraft.items.filter(it => it.id !== builderSelectedId);
-  builderSelectedId = builderDraft.items.length ? builderDraft.items[builderDraft.items.length - 1].id : null;
+function builderReorderLayers(dragId, targetId) {
+  if (!builderDraft || !dragId || !targetId || dragId === targetId) return;
+  const items = builderDraft.items;
+  const fromIdx = items.findIndex(i => i.id === dragId);
+  const toIdx = items.findIndex(i => i.id === targetId);
+  if (fromIdx < 0 || toIdx < 0) return;
+  const [moved] = items.splice(fromIdx, 1);
+  items.splice(toIdx, 0, moved);
   renderBuilderCanvas();
-  builderRenderInspector();
   builderRenderLayers();
+}
+
+function builderDefaultLayerLabel(it) {
+  if (it.name) return it.name;
+  if (it.type === 'slot') return `Photo Slot · Pose ${it.pose}`;
+  if (it.type === 'text') return (it.text || 'Text').slice(0, 26);
+  if (it.type === 'shape') return `Shape · ${it.shapeType || 'rect'}`;
+  if (it.type === 'frame') return `Frame · ${it.frameStyle || 'double'}`;
+  if (it.type === 'image') return 'Image Layer';
+  return `Sticker (${it.emoji || it.stickerKey || 'custom'})`;
 }
 
 function builderRenderLayers() {
@@ -1157,26 +2250,111 @@ function builderRenderLayers() {
   if (!list || !builderDraft) return;
   const items = builderDraft.items || [];
   if (!items.length) {
-    list.innerHTML = '<div class="hint">No elements yet. Add a photo slot, text, or sticker above.</div>';
+    list.innerHTML = '<div class="hint">No layers yet. Add a photo slot, text, shape, image, or frame above.</div>';
     return;
   }
+  const selectedSet = new Set(builderSelectedIds);
+  if (builderSelectedId) selectedSet.add(builderSelectedId);
   list.innerHTML = '';
+
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
+    const isPrimary = it.id === builderSelectedId;
+    const isMulti = !isPrimary && selectedSet.has(it.id);
     const row = document.createElement('div');
-    row.className = 'builder-layer-item' + (it.id === builderSelectedId ? ' active' : '');
-    const label = it.type === 'slot'
-      ? `📷 Photo Slot · Pose ${it.pose}`
-      : (it.type === 'text' ? `✏️ ${(it.text || 'Text').slice(0, 24)}` : `⭐ Sticker (${it.emoji || it.stickerKey || 'custom'})`);
-    const span = document.createElement('span');
-    span.textContent = label;
-    row.appendChild(span);
-    row.onclick = () => builderSelect(it.id);
+    row.className = 'builder-layer-item'
+      + (isPrimary ? ' active' : (isMulti ? ' multi' : ''))
+      + (it.hidden ? ' is-hidden' : '');
+    row.dataset.id = it.id;
+
+    // Touch & pointer drag-to-reorder handle
+    const grip = document.createElement('span');
+    grip.className = 'layer-drag-handle';
+    grip.textContent = '≡';
+    grip.title = 'Drag to reorder layer';
+    grip.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      builderLayerDragId = it.id;
+      const onMove = (mv) => {
+        const el = document.elementFromPoint(mv.clientX, mv.clientY);
+        const targetRow = el && el.closest && el.closest('.builder-layer-item');
+        list.querySelectorAll('.builder-layer-item').forEach(r => r.classList.remove('drag-over'));
+        if (targetRow && targetRow.dataset.id !== builderLayerDragId) {
+          targetRow.classList.add('drag-over');
+        }
+      };
+      const onUp = (up) => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        list.querySelectorAll('.builder-layer-item').forEach(r => r.classList.remove('drag-over'));
+        const el = document.elementFromPoint(up.clientX, up.clientY);
+        const targetRow = el && el.closest && el.closest('.builder-layer-item');
+        const dragId = builderLayerDragId;
+        builderLayerDragId = null;
+        if (targetRow && targetRow.dataset.id && targetRow.dataset.id !== dragId) {
+          builderReorderLayers(dragId, targetRow.dataset.id);
+        }
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+    row.appendChild(grip);
+
+    if (builderRenamingId === it.id) {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'layer-name-input';
+      inp.value = builderDefaultLayerLabel(it);
+      inp.onclick = e => e.stopPropagation();
+      const commit = () => {
+        const v = inp.value.trim();
+        if (v) it.name = v;
+        builderRenamingId = null;
+        builderRenderLayers();
+        builderRenderOverlay();
+      };
+      inp.onblur = commit;
+      inp.onkeydown = (e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { builderRenamingId = null; builderRenderLayers(); } };
+      row.appendChild(inp);
+      setTimeout(() => { inp.focus(); inp.select(); }, 10);
+    } else {
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'layer-name-btn';
+      nameSpan.textContent = (it.groupId ? '[G] ' : '') + builderDefaultLayerLabel(it);
+      nameSpan.ondblclick = (e) => { e.stopPropagation(); builderRenamingId = it.id; builderRenderLayers(); };
+      row.appendChild(nameSpan);
+    }
+
+    const renBtn = document.createElement('button');
+    renBtn.type = 'button';
+    renBtn.className = 'layer-icon-btn';
+    renBtn.textContent = 'Ren';
+    renBtn.title = 'Rename layer';
+    renBtn.onclick = (e) => { e.stopPropagation(); builderRenamingId = it.id; builderRenderLayers(); };
+
+    const visBtn = document.createElement('button');
+    visBtn.type = 'button';
+    visBtn.className = 'layer-icon-btn';
+    visBtn.textContent = it.hidden ? 'Off' : 'Eye';
+    visBtn.title = it.hidden ? 'Show layer' : 'Hide layer';
+    visBtn.onclick = (e) => { e.stopPropagation(); builderToggleItemProp(it.id, 'hidden'); };
+
+    const lockBtn = document.createElement('button');
+    lockBtn.type = 'button';
+    lockBtn.className = 'layer-icon-btn';
+    lockBtn.textContent = it.locked ? 'Lck' : 'Unl';
+    lockBtn.title = it.locked ? 'Unlock layer' : 'Lock layer';
+    lockBtn.onclick = (e) => { e.stopPropagation(); builderToggleItemProp(it.id, 'locked'); };
+
+    row.append(renBtn, visBtn, lockBtn);
+    row.onclick = (e) => builderSelect(it.id, e.shiftKey || builderMultiSelectMode);
     list.appendChild(row);
   }
 }
 
-/* ---------- Save / Duplicate / Delete Custom Layouts ---------- */
+/* ---------- Save / Save As New / Duplicate / Delete / Export / Import ---------- */
 
 function builderRenderSavedList() {
   const container = document.getElementById('builder-saved-list');
@@ -1184,11 +2362,11 @@ function builderRenderSavedList() {
   const list4R = (config && Array.isArray(config.customLayouts4R)) ? config.customLayouts4R : [];
   const listRcpt = (config && Array.isArray(config.customReceiptLayouts)) ? config.customReceiptLayouts : [];
   const combined = [
-    ...list4R.map((l, idx) => ({ l, prefix: '🌈', fallback: 'C' + (idx + 1) })),
-    ...listRcpt.map((l, idx) => ({ l, prefix: '🧾', fallback: 'R' + (idx + 1) }))
+    ...list4R.map((l, idx) => ({ l, prefix: '4R', fallback: 'C' + (idx + 1) })),
+    ...listRcpt.map((l, idx) => ({ l, prefix: 'RCPT', fallback: 'R' + (idx + 1) }))
   ];
   if (!combined.length) {
-    container.innerHTML = '<span class="builder-saved-empty">None saved yet — design yours below and press Save Layout.</span>';
+    container.innerHTML = '<span class="builder-saved-empty">None saved yet — design below and press Save Layout.</span>';
     return;
   }
   container.innerHTML = '';
@@ -1196,11 +2374,10 @@ function builderRenderSavedList() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'builder-saved-chip' + (builderDraft && builderDraft.id === l.id ? ' active' : '');
-    // paper type: receipts use the global paper width; photo layouts store their size
-    const paper = prefix === '🧾'
+    const paper = prefix === 'RCPT'
       ? ((config.paperWidth === 384) ? '58 mm' : '80 mm')
       : (l.size === '4x6l' ? '4×6 landscape' : (l.size === '2x6' || l.doubleStrip) ? '2×6 strip' : '4×6');
-    btn.textContent = `${prefix} ${l.code || fallback} · ${l.name || 'Custom'} · ${paper}`;
+    btn.textContent = `[${prefix}] ${l.code || fallback} · ${l.name || 'Custom'} · ${paper}`;
     btn.onclick = () => builderLoadLayout(l.id);
     container.appendChild(btn);
   });
@@ -1222,19 +2399,33 @@ function builderSyncAfterChange(savedId) {
   builderRenderSavedList();
   builderSyncMetaInputs();
   if (savedId && typeof showToast === 'function') {
-    showToast('Custom layout saved and added to guest gallery!');
+    showToast('Layout saved and added to guest gallery.');
   }
 }
 
-async function builderSaveLayout() {
+function builderRecordVersionSnapshot(label) {
   if (!builderDraft) return;
+  builderEnsureStudioDefaults();
+  const versionsMap = config.layoutBuilderDrafts.versions || {};
+  const list = Array.isArray(versionsMap[builderDraft.id]) ? versionsMap[builderDraft.id] : [];
+  list.unshift({
+    id: builderUid('ver'),
+    ts: Date.now(),
+    label: label || ('Saved · ' + (builderDraft.name || 'Layout')),
+    snapshot: builderClone(builderDraft)
+  });
+  versionsMap[builderDraft.id] = list.slice(0, 15);
+  config.layoutBuilderDrafts.versions = versionsMap;
+}
+
+async function builderSaveLayout() {
+  if (!builderDraft) return false;
   const slots = (builderDraft.items || []).filter(i => i.type === 'slot');
   if (!slots.length) {
     showToast('Add at least one Photo Slot before saving.');
-    return;
+    return false;
   }
-  if (!Array.isArray(config.customLayouts4R)) config.customLayouts4R = [];
-  if (!Array.isArray(config.customReceiptLayouts)) config.customReceiptLayouts = [];
+  builderEnsureStudioDefaults();
 
   const isReceipt = builderDraft.size === 'receipt';
   const toSave = builderClone(builderDraft);
@@ -1270,8 +2461,24 @@ async function builderSaveLayout() {
     if (config.enabled4RTemplates[toSave.id] === undefined) config.enabled4RTemplates[toSave.id] = true;
   }
 
+  builderRecordVersionSnapshot('Saved · ' + toSave.name);
+  config.layoutBuilderDrafts.autosave = null;
+  builderCheckAutosaveBanner();
   await persistHeavyConfig();
   builderSyncAfterChange(toSave.id);
+  return true;
+}
+
+async function builderSaveAsNewLayout() {
+  if (!builderDraft) return;
+  const isReceipt = builderDraft.size === 'receipt';
+  const copy = builderClone(builderDraft);
+  copy.id = builderUid(isReceipt ? 'custom_rcpt' : 'custom');
+  copy.name = ((copy.name || 'Custom').trim()) + ' New';
+  copy.code = builderNextCode(isReceipt);
+  builderDraft = copy;
+  builderSyncMetaInputs();
+  await builderSaveLayout();
 }
 
 async function builderDuplicateLayout() {
@@ -1289,15 +2496,14 @@ let builderDeleteArmedAt = 0;
 async function builderDeleteLayout() {
   if (!builderDraft) return;
   const btn = document.getElementById('builder-delete-layout-btn');
-  // first tap arms the button, second tap within 3 s deletes (confirm() is not available in the iPad app)
   if (Date.now() - builderDeleteArmedAt > 3000) {
     builderDeleteArmedAt = Date.now();
-    if (btn) btn.textContent = '⚠️ Tap again to delete';
-    setTimeout(() => { if (btn && Date.now() - builderDeleteArmedAt >= 3000) btn.textContent = '🗑️ Delete'; }, 3100);
+    if (btn) btn.textContent = 'Tap Again to Delete';
+    setTimeout(() => { if (btn && Date.now() - builderDeleteArmedAt >= 3000) btn.textContent = 'Delete'; }, 3100);
     return;
   }
   builderDeleteArmedAt = 0;
-  if (btn) btn.textContent = '🗑️ Delete';
+  if (btn) btn.textContent = 'Delete';
   const id = builderDraft.id;
   config.customLayouts4R = (config.customLayouts4R || []).filter(l => l.id !== id);
   config.customReceiptLayouts = (config.customReceiptLayouts || []).filter(l => l.id !== id);
@@ -1315,31 +2521,527 @@ async function builderDeleteLayout() {
   showToast('Custom layout deleted.');
 }
 
+function builderExportLayoutJson() {
+  if (!builderDraft) return;
+  const exported = builderClone(builderDraft);
+  const assets = {};
+  const stickers = {};
+  const usedFonts = new Set();
+  (exported.items || []).forEach(it => {
+    if (it.assetKey && config.customLayoutAssets && config.customLayoutAssets[it.assetKey]) {
+      assets[it.assetKey] = config.customLayoutAssets[it.assetKey];
+    }
+    if (it.stickerKey && config.customStickerImages4R && config.customStickerImages4R[it.stickerKey]) {
+      stickers[it.stickerKey] = config.customStickerImages4R[it.stickerKey];
+    }
+    if (it.type === 'text' && it.fontFamily) usedFonts.add(it.fontFamily);
+  });
+  const fonts = (config.customFonts4R || []).filter(f => usedFonts.has(`'${f.family}', sans-serif`));
+  const pkg = {
+    type: 'memorytab-layout',
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    layout: exported,
+    assets,
+    stickers,
+    fonts
+  };
+  const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' });
+  const slug = (exported.name || 'layout').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+  if (typeof downloadBlob === 'function') downloadBlob(blob, `memorytab-layout-${slug}.json`);
+  if (typeof showToast === 'function') showToast('Layout JSON exported.');
+}
+
+async function builderImportLayoutJson(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const pkg = JSON.parse(text);
+    const incoming = pkg.layout || pkg;
+    if (!incoming || !Array.isArray(incoming.items)) throw new Error('Invalid layout file.');
+    builderEnsureStudioDefaults();
+    if (pkg.assets) Object.assign(config.customLayoutAssets, pkg.assets);
+    if (pkg.stickers) Object.assign(config.customStickerImages4R, pkg.stickers);
+    if (Array.isArray(pkg.fonts)) {
+      pkg.fonts.forEach(f => {
+        if (f && f.family && !config.customFonts4R.some(e => e.family === f.family)) {
+          config.customFonts4R.push(f);
+        }
+      });
+    }
+    if (typeof preloadCustomLayoutAssets === 'function') preloadCustomLayoutAssets();
+    preloadCustomStickers();
+    if (typeof loadCustomUploadedFonts === 'function') await loadCustomUploadedFonts();
+
+    const imported = builderClone(incoming);
+    const isReceipt = imported.size === 'receipt';
+    imported.id = builderUid(isReceipt ? 'custom_rcpt' : 'custom');
+    imported.code = builderNextCode(isReceipt);
+    builderResetHistory();
+    builderDraft = imported;
+    builderSetSelection(imported.items[0] ? [imported.items[0].id] : []);
+    builderSyncBgCache();
+    builderSyncMetaInputs();
+    renderBuilderCanvas();
+    builderRenderInspector();
+    builderRenderLayers();
+    builderBuildStickerTray();
+    await persistHeavyConfig();
+    if (typeof showToast === 'function') showToast('Layout imported! Press Save Layout to publish.');
+  } catch (err) {
+    if (typeof showToast === 'function') showToast('Could not import layout JSON.');
+  }
+}
+
+/* ---------- Autosave Drafts, Unsaved Guard, Version History ---------- */
+
+function builderScheduleAutosave() {
+  if (!builderDraft || builderDrag) return;
+  clearTimeout(builderAutosaveTimer);
+  builderAutosaveTimer = setTimeout(() => {
+    if (!builderDraft || !builderIsDirty()) return;
+    builderEnsureStudioDefaults();
+    config.layoutBuilderDrafts.autosave = {
+      savedAt: Date.now(),
+      draft: builderClone(builderDraft)
+    };
+    if (typeof persistHeavyConfig === 'function') persistHeavyConfig();
+  }, 1500);
+}
+
+function builderCheckAutosaveBanner() {
+  const banner = document.getElementById('builder-draft-banner');
+  const meta = document.getElementById('builder-draft-meta');
+  if (!banner) return;
+  const auto = config && config.layoutBuilderDrafts && config.layoutBuilderDrafts.autosave;
+  if (auto && auto.draft && Array.isArray(auto.draft.items)) {
+    banner.hidden = false;
+    if (meta) {
+      const dt = auto.savedAt ? new Date(auto.savedAt).toLocaleTimeString() : 'recently';
+      meta.textContent = ` — "${auto.draft.name || 'Untitled'}" auto-saved at ${dt}`;
+    }
+  } else {
+    banner.hidden = true;
+  }
+}
+
+function builderRestoreAutosaveDraft() {
+  const auto = config && config.layoutBuilderDrafts && config.layoutBuilderDrafts.autosave;
+  if (!auto || !auto.draft) return;
+  builderResetHistory();
+  builderDraft = builderClone(auto.draft);
+  const savedCopy = (config.customLayouts4R || []).find(l => l.id === builderDraft.id)
+    || (config.customReceiptLayouts || []).find(l => l.id === builderDraft.id);
+  if (savedCopy) {
+    const withBg = builderClone(savedCopy);
+    withBg.bgImageData = (config.layoutDesigns4R && config.layoutDesigns4R[savedCopy.id]) || '';
+    builderSavedSnap = JSON.stringify(withBg);
+  }
+  builderSetSelection(builderDraft.items[0] ? [builderDraft.items[0].id] : []);
+  builderSyncBgCache();
+  builderSyncMetaInputs();
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+  const banner = document.getElementById('builder-draft-banner');
+  if (banner) banner.hidden = true;
+  if (typeof showToast === 'function') showToast('Autosaved draft restored.');
+}
+
+async function builderDismissAutosaveDraft() {
+  if (config && config.layoutBuilderDrafts) config.layoutBuilderDrafts.autosave = null;
+  builderCheckAutosaveBanner();
+  await persistHeavyConfig();
+}
+
+function builderGuardUnsaved(onProceed) {
+  const builderTabVisible = document.getElementById('builder-canvas') && document.getElementById('builder-canvas').offsetParent !== null;
+  if (!builderTabVisible || !builderIsDirty()) return true;
+  const modal = document.getElementById('builder-unsaved-modal');
+  if (!modal) return true;
+  builderPendingUnsavedCb = typeof onProceed === 'function' ? onProceed : null;
+  modal.classList.add('active');
+  return false;
+}
+
+async function builderResolveUnsaved(choice) {
+  const modal = document.getElementById('builder-unsaved-modal');
+  if (modal) modal.classList.remove('active');
+  const cb = builderPendingUnsavedCb;
+  builderPendingUnsavedCb = null;
+  if (choice === 'cancel') return;
+  if (choice === 'save') {
+    const ok = await builderSaveLayout();
+    if (!ok) return;
+  } else if (choice === 'discard') {
+    if (builderDraft) builderSavedSnap = JSON.stringify(builderDraft);
+    updateBuilderStatus();
+  }
+  if (cb) cb();
+}
+
+window.addEventListener('beforeunload', (e) => {
+  const canvas = document.getElementById('builder-canvas');
+  if (canvas && canvas.offsetParent !== null && builderIsDirty()) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+function builderOpenHistoryModal() {
+  const modal = document.getElementById('builder-history-modal');
+  if (!modal || !builderDraft) return;
+  builderRenderHistoryList();
+  modal.classList.add('active');
+}
+
+function builderCloseHistoryModal() {
+  const modal = document.getElementById('builder-history-modal');
+  if (modal) modal.classList.remove('active');
+}
+
+async function builderSaveSnapshotNow() {
+  if (!builderDraft) return;
+  builderRecordVersionSnapshot('Snapshot · ' + new Date().toLocaleTimeString());
+  await persistHeavyConfig();
+  builderRenderHistoryList();
+  if (typeof showToast === 'function') showToast('Version snapshot saved.');
+}
+
+function builderRenderHistoryList() {
+  const listEl = document.getElementById('builder-history-list');
+  if (!listEl || !builderDraft) return;
+  const list = (config.layoutBuilderDrafts && config.layoutBuilderDrafts.versions && config.layoutBuilderDrafts.versions[builderDraft.id]) || [];
+  if (!list.length) {
+    listEl.innerHTML = '<p class="hint">No saved versions for this layout yet. Press Save Snapshot or Save Layout to record one.</p>';
+    return;
+  }
+  listEl.innerHTML = '';
+  list.forEach(entry => {
+    const row = document.createElement('div');
+    row.className = 'studio-history-row';
+    const info = document.createElement('div');
+    info.innerHTML = `<strong>${escapeHtml(entry.label || 'Snapshot')}</strong><div class="hint">${new Date(entry.ts).toLocaleString()} · ${(entry.snapshot && entry.snapshot.items || []).length} layers</div>`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-secondary studio-btn-sm';
+    btn.textContent = 'Restore';
+    btn.onclick = () => {
+      builderDraft = builderClone(entry.snapshot);
+      builderSetSelection(builderDraft.items[0] ? [builderDraft.items[0].id] : []);
+      builderSyncBgCache();
+      builderSyncMetaInputs();
+      renderBuilderCanvas();
+      builderRenderInspector();
+      builderRenderLayers();
+      builderCloseHistoryModal();
+      if (typeof showToast === 'function') showToast('Version restored.');
+    };
+    row.append(info, btn);
+    listEl.appendChild(row);
+  });
+}
+
+/* ---------- Brand Kit Modal ---------- */
+
+function builderOpenBrandKit() {
+  builderEnsureStudioDefaults();
+  builderRenderBrandKit();
+  const modal = document.getElementById('builder-brandkit-modal');
+  if (modal) modal.classList.add('active');
+}
+
+function builderCloseBrandKit() {
+  const modal = document.getElementById('builder-brandkit-modal');
+  if (modal) modal.classList.remove('active');
+}
+
+function builderRenderBrandKit() {
+  const body = document.getElementById('builder-brandkit-body');
+  if (!body) return;
+  const kit = config.brandKit;
+  const logosHtml = (kit.logos || []).map(l => `
+    <div class="studio-kit-card">
+      <img src="${l.dataUrl}" alt="${escapeHtml(l.name || 'Logo')}" />
+      <div class="builder-chip-row">
+        <button type="button" class="builder-mini-btn" onclick="builderPlaceKitAsset('${l.id}', 'Brand Logo')">Place</button>
+        <button type="button" class="builder-mini-btn" onclick="builderRemoveKitItem('logos', '${l.id}')">Del</button>
+      </div>
+    </div>`).join('') || '<span class="hint">No logos saved yet.</span>';
+
+  const assetsHtml = (kit.assets || []).map(a => `
+    <div class="studio-kit-card">
+      <img src="${a.dataUrl}" alt="${escapeHtml(a.name || 'Asset')}" />
+      <div class="builder-chip-row">
+        <button type="button" class="builder-mini-btn" onclick="builderPlaceKitAsset('${a.id}', 'Brand Asset')">Place</button>
+        <button type="button" class="builder-mini-btn" onclick="builderRemoveKitItem('assets', '${a.id}')">Del</button>
+      </div>
+    </div>`).join('') || '<span class="hint">No decorative assets saved yet.</span>';
+
+  const colorsHtml = (kit.colors || []).map((c, idx) => `
+    <div class="studio-inline-row">
+      <span class="studio-swatch-btn" style="background:${c};display:inline-block;" title="${c}"></span>
+      <button type="button" class="builder-mini-btn" onclick="builderRemoveKitColor(${idx})">×</button>
+    </div>`).join('');
+
+  const fontsHtml = (config.customFonts4R || []).map(f => `
+    <div class="studio-inline-row" style="background:var(--bg-surface);padding:4px 8px;border:1px solid var(--border-color);border-radius:3px;">
+      <span style="font-size:12px;">${escapeHtml(f.label)}</span>
+      <button type="button" class="builder-mini-btn" onclick="builderRemoveCustomFont('${f.id}')">Del</button>
+    </div>`).join('') || '<span class="hint">Upload TTF/OTF/WOFF2 fonts from the toolbar or below.</span>';
+
+  body.innerHTML = `
+    <div class="studio-kit-section">
+      <div class="studio-modal-head">
+        <strong>Business Logos</strong>
+        <label class="btn-secondary studio-btn-sm builder-upload-btn">
+          + Upload Logo
+          <input type="file" accept="image/*" hidden onchange="builderUploadKitAsset(event, 'logos')" />
+        </label>
+      </div>
+      <div class="studio-kit-grid">${logosHtml}</div>
+    </div>
+
+    <div class="studio-kit-section">
+      <div class="studio-modal-head">
+        <strong>Brand Colors</strong>
+        <div class="studio-inline-row">
+          <input type="color" id="kit-new-color" value="#C2A676" />
+          <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddKitColor()">+ Add Swatch</button>
+        </div>
+      </div>
+      <div class="studio-chip-actions">${colorsHtml}</div>
+    </div>
+
+    <div class="studio-kit-section">
+      <div class="studio-modal-head">
+        <strong>Custom Fonts</strong>
+        <label class="btn-secondary studio-btn-sm builder-upload-btn">
+          + Upload Font (TTF/OTF)
+          <input type="file" accept=".ttf,.otf,.woff,.woff2" hidden onchange="builderUploadFont(event).then(builderRenderBrandKit)" />
+        </label>
+      </div>
+      <div class="studio-chip-actions">${fontsHtml}</div>
+    </div>
+
+    <div class="studio-kit-section">
+      <div class="studio-modal-head">
+        <strong>Decorative Brand Assets</strong>
+        <label class="btn-secondary studio-btn-sm builder-upload-btn">
+          + Upload Asset
+          <input type="file" accept="image/*" hidden onchange="builderUploadKitAsset(event, 'assets')" />
+        </label>
+      </div>
+      <div class="studio-kit-grid">${assetsHtml}</div>
+    </div>
+
+    <div class="studio-kit-section">
+      <strong>Default Title &amp; Footer Copy</strong>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Default Brand Headline</label>
+          <div class="studio-inline-row">
+            <input type="text" id="kit-default-text" value="${escapeHtml(kit.defaultText || '')}" placeholder="e.g. MEMORY TAB STUDIO" oninput="builderUpdateKitCopy()" />
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderInsertKitCopy('defaultText')">Insert</button>
+          </div>
+        </div>
+        <div class="builder-field">
+          <label>Default Footer Message</label>
+          <div class="studio-inline-row">
+            <input type="text" id="kit-default-footer" value="${escapeHtml(kit.defaultFooter || '')}" placeholder="Keep this memory forever." oninput="builderUpdateKitCopy()" />
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderInsertKitCopy('defaultFooter')">Insert</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function builderUploadKitAsset(event, bucket) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    const isPng = file.type === 'image/png' || file.type === 'image/webp' || file.type === 'image/svg+xml';
+    const dataUrl = await loadImageFile(file, 1000, 1000, isPng ? 'image/png' : 'image/jpeg', 0.92);
+    const id = builderUid(bucket === 'logos' ? 'logo' : 'kasset');
+    config.brandKit[bucket].push({ id, name: (file.name || 'Asset').slice(0, 24), dataUrl });
+    config.customLayoutAssets[id] = dataUrl;
+    if (typeof preloadCustomLayoutAssets === 'function') preloadCustomLayoutAssets();
+    await persistHeavyConfig();
+    builderRenderBrandKit();
+  } catch (err) {
+    if (typeof showToast === 'function') showToast('Could not upload Brand Kit image.');
+  }
+}
+
+function builderPlaceKitAsset(id, label) {
+  builderCloseBrandKit();
+  const img = typeof getCustomAssetImage === 'function' ? getCustomAssetImage(id) : null;
+  const asp = (img && img.naturalWidth && img.naturalHeight) ? (img.naturalWidth / img.naturalHeight) : 1;
+  builderAddImageFromAsset(id, label, asp);
+}
+
+async function builderRemoveKitItem(bucket, id) {
+  config.brandKit[bucket] = (config.brandKit[bucket] || []).filter(x => x.id !== id);
+  await persistHeavyConfig();
+  builderRenderBrandKit();
+}
+
+async function builderAddKitColor() {
+  const el = document.getElementById('kit-new-color');
+  if (!el) return;
+  const hex = el.value.toUpperCase();
+  if (!config.brandKit.colors.includes(hex)) config.brandKit.colors.push(hex);
+  await persistHeavyConfig();
+  builderRenderBrandKit();
+  builderRenderInspector();
+}
+
+async function builderRemoveKitColor(idx) {
+  config.brandKit.colors.splice(idx, 1);
+  await persistHeavyConfig();
+  builderRenderBrandKit();
+  builderRenderInspector();
+}
+
+async function builderRemoveCustomFont(id) {
+  config.customFonts4R = (config.customFonts4R || []).filter(f => f.id !== id);
+  await persistHeavyConfig();
+  builderRenderBrandKit();
+  builderRenderInspector();
+}
+
+function builderUpdateKitCopy() {
+  const t = document.getElementById('kit-default-text');
+  const f = document.getElementById('kit-default-footer');
+  if (t) config.brandKit.defaultText = t.value;
+  if (f) config.brandKit.defaultFooter = f.value;
+  if (typeof persistHeavyConfig === 'function') persistHeavyConfig();
+}
+
+function builderInsertKitCopy(field) {
+  const txt = (config.brandKit && config.brandKit[field]) || (field === 'defaultFooter' ? 'Keep this memory forever.' : 'MEMORY TAB');
+  builderCloseBrandKit();
+  builderAddText(txt);
+}
+
+/* ---------- Calibrated Print Preview & High-Res PNG Export ---------- */
+
+function builderRenderFullOutputCanvas(applyPrintSafe) {
+  if (!builderDraft) return null;
+  const dims = builderPageDims(builderDraft);
+  const out = document.createElement('canvas');
+  out.width = dims.w;
+  out.height = dims.h;
+  const ctx = out.getContext('2d');
+  if (typeof drawCustomLayoutBackdrop === 'function') {
+    drawCustomLayoutBackdrop(ctx, builderDraft, dims.w, dims.h, { isReceipt: builderDraft.size === 'receipt' });
+  } else {
+    ctx.fillStyle = builderDraft.bgColor || '#fffdf6';
+    ctx.fillRect(0, 0, dims.w, dims.h);
+  }
+  builderDrawBgArtwork(ctx, builderBgImg, dims.w, dims.h, builderDraft);
+  const env = {
+    ctx,
+    t: photo4rTheme(),
+    text: default4RText(),
+    photos: builderPreviewPhotos(),
+    W: dims.w,
+    H: dims.h,
+    isReceipt: builderDraft.size === 'receipt',
+    design: !!(builderBgImg && builderBgImg.complete && builderBgImg.naturalWidth)
+  };
+  if (typeof drawCustomLayoutItems === 'function') {
+    drawCustomLayoutItems(env, builderDraft.items || []);
+  }
+  if (builderDraft.doubleStrip && builderDraft.cutLine !== false) {
+    p4cut(env);
+  }
+  if (builderDraft.size === 'receipt') {
+    const thermal = document.getElementById('builder-thermal-preview') && document.getElementById('builder-thermal-preview').checked;
+    if (thermal && typeof drawThermalPreview === 'function') drawThermalPreview(out, out);
+    return out;
+  }
+  if (applyPrintSafe && typeof makeCanonSafePrintCanvas === 'function') {
+    return makeCanonSafePrintCanvas(out);
+  }
+  return out;
+}
+
+function builderOpenPrintPreview() {
+  const modal = document.getElementById('builder-preview-modal');
+  if (!modal || !builderDraft) return;
+  builderRefreshPrintPreview();
+  modal.classList.add('active');
+}
+
+function builderClosePrintPreview() {
+  const modal = document.getElementById('builder-preview-modal');
+  if (modal) modal.classList.remove('active');
+}
+
+function builderRefreshPrintPreview() {
+  const target = document.getElementById('builder-preview-canvas');
+  const meta = document.getElementById('builder-preview-meta');
+  const applySafe = !!(document.getElementById('builder-preview-safe-apply') && document.getElementById('builder-preview-safe-apply').checked);
+  if (!target || !builderDraft) return;
+  const rendered = builderRenderFullOutputCanvas(applySafe);
+  if (!rendered) return;
+  target.width = rendered.width;
+  target.height = rendered.height;
+  target.getContext('2d').drawImage(rendered, 0, 0);
+  if (meta) {
+    const isRcpt = builderDraft.size === 'receipt';
+    const dpi = isRcpt ? 203.2 : 300;
+    const mmW = isRcpt ? rendered.width / 8 : (rendered.width / 300) * 25.4;
+    const mmH = isRcpt ? rendered.height / 8 : (rendered.height / 300) * 25.4;
+    meta.textContent = `${rendered.width} × ${rendered.height} px · ${mmW.toFixed(1)} × ${mmH.toFixed(1)} mm (${(mmW / 25.4).toFixed(2)} × ${(mmH / 25.4).toFixed(2)} in) @ ${Math.round(dpi)} DPI`;
+  }
+}
+
+function builderExportHighResPng(fromPreview) {
+  if (!builderDraft) return;
+  const applySafe = fromPreview
+    ? !!(document.getElementById('builder-preview-safe-apply') && document.getElementById('builder-preview-safe-apply').checked)
+    : false;
+  const canvas = builderRenderFullOutputCanvas(applySafe);
+  if (!canvas) return;
+  const link = document.createElement('a');
+  const slug = (builderDraft.name || 'layout').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+  link.download = `memorytab-${slug}-${canvas.width}x${canvas.height}.png`;
+  link.href = canvas.toDataURL('image/png');
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  if (typeof showToast === 'function') showToast(`Exported ${canvas.width} × ${canvas.height} PNG.`);
+}
+
 window.addEventListener('resize', () => {
   if (isAdminOpen && document.querySelector('.admin-tab[data-tab="builder"].active')) {
     renderBuilderCanvas();
   }
 });
 
-/* ---------- UNDO / REDO ---------- */
+/* ---------- Undo / Redo ---------- */
 let builderUndoStack = [];
 let builderRedoStack = [];
 let builderLastSnap = null;
 let builderLastSnapTime = 0;
-let builderSavedSnap = null;   // the layout as last saved (null = not known yet)
+let builderLastCoalesce = false;
+let builderSavedSnap = null;
 
 function builderResetHistory() {
   builderUndoStack = [];
   builderRedoStack = [];
   builderLastSnap = null;
   builderLastSnapTime = 0;
+  builderLastCoalesce = false;
   builderSavedSnap = null;
 }
 
-// Called on every canvas render. Saves the previous state when the layout changed.
-// Edits made within 800 ms of each other (typing, nudging) count as one undo step.
-// Drags are skipped while in progress and recorded once when the pointer is released.
-function builderTrackHistory() {
+function builderTrackHistory(coalesce) {
   if (!builderDraft || builderDrag) return;
   const snap = JSON.stringify(builderDraft);
   if (builderLastSnap === null) {
@@ -1349,10 +3051,12 @@ function builderTrackHistory() {
   }
   if (snap === builderLastSnap) return;
   const now = Date.now();
-  if (now - builderLastSnapTime > 800 || !builderUndoStack.length) {
+  const shouldCoalesce = !!coalesce && builderLastCoalesce && (now - builderLastSnapTime <= 600) && builderUndoStack.length > 0;
+  if (!shouldCoalesce) {
     builderUndoStack.push(builderLastSnap);
     if (builderUndoStack.length > 50) builderUndoStack.shift();
   }
+  builderLastCoalesce = !!coalesce;
   builderLastSnapTime = now;
   builderRedoStack = [];
   builderLastSnap = snap;
@@ -1362,9 +3066,9 @@ function builderRestoreSnap(snap) {
   builderDraft = JSON.parse(snap);
   builderLastSnap = snap;
   builderLastSnapTime = 0;
-  if (builderSelectedId && !(builderDraft.items || []).some(i => i.id === builderSelectedId)) {
-    builderSelectedId = null;
-  }
+  builderLastCoalesce = false;
+  builderSetSelection(builderSelectedIds);
+  builderSyncBgCache();
   builderSyncMetaInputs();
   renderBuilderCanvas();
   builderRenderInspector();
@@ -1383,59 +3087,85 @@ function builderRedo() {
   builderRestoreSnap(builderRedoStack.pop());
 }
 
+/* ---------- Desktop Keyboard Shortcuts ---------- */
+
 document.addEventListener('keydown', (e) => {
   const canvas = document.getElementById('builder-canvas');
-  if (!canvas || canvas.offsetParent === null) return;          // builder tab not visible
+  if (!canvas || canvas.offsetParent === null) return;
   const tag = (e.target && e.target.tagName) || '';
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
-  const sel = builderSelectedItem();
-  if (sel && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); builderDeleteItem(); return; }
-  if (sel && e.key.startsWith('Arrow')) {
+
+  const mod = e.ctrlKey || e.metaKey;
+  const key = e.key.toLowerCase();
+
+  if (mod && key === 'a') {
     e.preventDefault();
-    const d = e.shiftKey ? 10 : 1;
-    if (e.key === 'ArrowLeft') sel.x -= d;
-    if (e.key === 'ArrowRight') sel.x += d;
-    if (e.key === 'ArrowUp') sel.y -= d;
-    if (e.key === 'ArrowDown') sel.y += d;
-    builderSyncInspectorNumbers(sel);
-    renderBuilderCanvas();
+    builderSetSelection((builderDraft && builderDraft.items || []).filter(i => !i.hidden).map(i => i.id));
+    builderRenderOverlay(); builderRenderInspector(); builderRenderLayers();
     return;
   }
-  const mod = e.ctrlKey || e.metaKey;
-  if (mod && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); builderUndo(); }
-  else if (mod && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); builderRedo(); }
+  if (mod && key === 'c') { e.preventDefault(); builderCopySelection(); return; }
+  if (mod && key === 'v') { e.preventDefault(); builderPasteSelection(); return; }
+  if (mod && key === 'd') { e.preventDefault(); builderDuplicateItem(); return; }
+  if (mod && !e.shiftKey && key === 'g') { e.preventDefault(); builderGroupSelection(); return; }
+  if (mod && e.shiftKey && key === 'g') { e.preventDefault(); builderUngroupSelection(); return; }
+  if (mod && !e.shiftKey && key === 'z') { e.preventDefault(); builderUndo(); return; }
+  if (mod && (key === 'y' || (e.shiftKey && key === 'z'))) { e.preventDefault(); builderRedo(); return; }
+  if (mod && (e.key === '=' || e.key === '+')) { e.preventDefault(); builderStepZoom(0.1); return; }
+  if (mod && e.key === '-') { e.preventDefault(); builderStepZoom(-0.1); return; }
+  if (mod && e.key === '0') { e.preventDefault(); builderFitZoom(); return; }
+  if (e.key === ']' && builderSelectedId) { e.preventDefault(); builderMoveLayer(1); return; }
+  if (e.key === '[' && builderSelectedId) { e.preventDefault(); builderMoveLayer(-1); return; }
+
+  const selList = builderSelectedItems();
+  if (selList.length && (e.key === 'Delete' || e.key === 'Backspace')) {
+    e.preventDefault();
+    builderDeleteItem();
+    return;
+  }
+  if (selList.length && e.key.startsWith('Arrow')) {
+    e.preventDefault();
+    const d = e.shiftKey ? 10 : 1;
+    selList.filter(i => !i.locked).forEach(it => {
+      if (e.key === 'ArrowLeft') it.x -= d;
+      if (e.key === 'ArrowRight') it.x += d;
+      if (e.key === 'ArrowUp') it.y -= d;
+      if (e.key === 'ArrowDown') it.y += d;
+    });
+    if (builderSelectedItem()) builderSyncInspectorNumbers(builderSelectedItem());
+    renderBuilderCanvas();
+  }
 });
 
-/* ---------- PRINT TEST FROM THE BUILDER (receipt layouts) ---------- */
+/* ---------- Receipt Print Test & Paper Width ---------- */
+
 async function builderPrintTest() {
   if (!builderDraft || builderDraft.size !== 'receipt') {
     notify('Print test works for receipt layouts.');
     return;
   }
-  renderBuilderCanvas();                        // make sure the canvas shows the latest design
+  renderBuilderCanvas();
   const canvas = document.getElementById('builder-canvas');
   notify('Sending test print…');
   const result = await printWithRecovery(canvas, (msg) => notify(msg));
   notify(result && result.ok ? 'Test print sent. Check the paper.' : ((result && result.reason) || 'The test print did not go through.'));
 }
 
-/* ---------- PAPER WIDTH (58 mm / 80 mm) ---------- */
 function builderScaleLayoutX(layout, sx) {
   (layout.items || []).forEach(it => {
     it.x = Math.round(it.x * sx);
-    it.w = Math.max(24, Math.round(it.w * sx));
+    it.w = Math.max(16, Math.round(it.w * sx));
     if (it.type === 'text' && it.fontSize) it.fontSize = Math.max(12, Math.round(it.fontSize * sx));
-    if (it.type === 'slot' && it.borderWidth) it.borderWidth = Math.max(0, Math.round(it.borderWidth * sx));
+    if ((it.type === 'slot' || it.type === 'image') && it.borderWidth) it.borderWidth = Math.max(0, Math.round(it.borderWidth * sx));
   });
 }
 
 function builderChangePaperWidth(val) {
-  const newW = Number(val) === 384 ? 384 : 576;     // 384 = 58 mm, 576 = 80 mm
+  const newW = Number(val) === 384 ? 384 : 576;
   const oldW = config.paperWidth || 576;
   if (newW === oldW) return;
   const sx = newW / oldW;
   config.paperWidth = newW;
-  // rescale saved receipt layouts and the one open in the builder so they fit the new paper
   (config.customReceiptLayouts || []).forEach(l => builderScaleLayoutX(l, sx));
   if (builderDraft && builderDraft.size === 'receipt') builderScaleLayoutX(builderDraft, sx);
   if (typeof saveConfig === 'function') saveConfig();
@@ -1446,22 +3176,40 @@ function builderChangePaperWidth(val) {
   if (typeof showToast === 'function') showToast(`Receipt paper set to ${newW === 384 ? '58 mm' : '80 mm'}.`);
 }
 
-/* ---------- STATUS: printed size + unsaved changes ---------- */
+/* ---------- Status: Physical Size + DPI + Unsaved ---------- */
+
 function builderIsDirty() {
   if (!builderDraft) return false;
   const inConfig = [...(config.customLayouts4R || []), ...(config.customReceiptLayouts || [])]
     .some(l => l.id === builderDraft.id);
-  if (!inConfig) return true;                       // brand-new layout that was never saved
+  if (!inConfig) return true;
   return builderSavedSnap !== null && JSON.stringify(builderDraft) !== builderSavedSnap;
 }
 
 function updateBuilderStatus() {
   const el = document.getElementById('builder-status');
+  const undoBtn = document.getElementById('builder-undo-btn');
+  const redoBtn = document.getElementById('builder-redo-btn');
+  if (undoBtn) undoBtn.disabled = !builderUndoStack.length;
+  if (redoBtn) redoBtn.disabled = !builderRedoStack.length;
   if (!el || !builderDraft) return;
   const dims = builderPageDims();
-  // receipt: 8 dots per mm (203 dpi); photo layouts: 300 dpi
-  const mmW = builderDraft.size === 'receipt' ? dims.w / 8 : dims.w / 300 * 25.4;
-  const mmH = builderDraft.size === 'receipt' ? dims.h / 8 : dims.h / 300 * 25.4;
-  el.textContent = `Printed size ${mmW.toFixed(0)} × ${mmH.toFixed(0)} mm · ${builderIsDirty() ? '● Unsaved changes' : 'Saved'}`;
-  el.style.color = builderIsDirty() ? '#ff9f43' : '';
+  const isRcpt = builderDraft.size === 'receipt';
+  const dpi = isRcpt ? 203 : 300;
+  const mmW = isRcpt ? dims.w / 8 : (dims.w / 300) * 25.4;
+  const mmH = isRcpt ? dims.h / 8 : (dims.h / 300) * 25.4;
+  const inW = (mmW / 25.4).toFixed(2);
+  const inH = (mmH / 25.4).toFixed(2);
+  const dirty = builderIsDirty();
+  el.textContent = `${dims.w}×${dims.h} px · ${mmW.toFixed(0)}×${mmH.toFixed(0)} mm (${inW}×${inH} in @ ${dpi} DPI) · ${dirty ? '● Unsaved changes' : 'Saved'}`;
+  el.style.color = dirty ? '#B45309' : '';
 }
+
+document.addEventListener('wheel', (e) => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const wrap = document.getElementById('builder-stage-wrap');
+  if (!wrap || !wrap.contains(e.target)) return;
+  e.preventDefault();
+  builderStepZoom(e.deltaY < 0 ? 0.1 : -0.1);
+}, { passive: false });
+

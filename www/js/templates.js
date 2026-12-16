@@ -2737,16 +2737,25 @@ function customReceiptPoseCount(layout) {
 }
 
 function renderCustomReceiptLayout(ctx, width, layout) {
-  const height = NATIVE_H;
+  const height = layout.canvasH || NATIVE_H;
+  const fit = layout.bgFit || 'cover';
   ctx.save();
-  ctx.fillStyle = layout.bgColor || '#ffffff';
-  ctx.fillRect(0, 0, width, height);
+  if (typeof drawCustomLayoutBackdrop === 'function') {
+    drawCustomLayoutBackdrop(ctx, layout, width, height, { isReceipt: true });
+  } else {
+    ctx.fillStyle = layout.bgColor || '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+  }
   if (typeof draw4RDesign === 'function') {
-    draw4RDesign(ctx, layout.id, width, height);
+    draw4RDesign(ctx, layout.id, width, height, 'backdrop', false, fit);
   }
 
   const fakeEnv = {
     ctx,
+    W: width,
+    H: height,
+    photos: capturedPhotos || [],
+    isReceipt: true,
     text: {
       title: evName(),
       sub: evDateText(evDateObj().toLocaleDateString()),
@@ -2754,56 +2763,23 @@ function renderCustomReceiptLayout(ctx, width, layout) {
     }
   };
 
-  (layout.items || []).forEach(item => {
-    if (item.type === 'slot') {
-      const x = Number(item.x) || 0;
-      const y = Number(item.y) || 0;
-      const w = Math.max(24, Number(item.w) || 200);
-      const h = Math.max(24, Number(item.h) || 200);
-      const pose = Math.max(1, parseInt(item.pose, 10) || 1);
-      const rad = Math.max(0, Number(item.radius) || 0);
-      const bw = Math.max(0, Number(item.borderWidth) || 0);
-      const bColor = item.borderColor || '#000000';
-      const rot = (Number(item.rotation) || 0) * Math.PI / 180;
-      const n = Math.max(1, capturedPhotos.length);
-      const img = capturedPhotos.length ? capturedPhotos[(pose - 1) % n] : null;
-
-      ctx.save();
-      ctx.translate(x + w / 2, y + h / 2);
-      if (rot) ctx.rotate(rot);
-
-      if (bw > 0) {
-        ctx.fillStyle = bColor;
-        ctx.beginPath();
-        if ((rad || bw) && ctx.roundRect) ctx.roundRect(-w / 2 - bw, -h / 2 - bw, w + bw * 2, h + bw * 2, rad + bw * 0.4);
-        else ctx.rect(-w / 2 - bw, -h / 2 - bw, w + bw * 2, h + bw * 2);
-        ctx.fill();
+  if (typeof drawCustomLayoutItems === 'function') {
+    drawCustomLayoutItems(fakeEnv, layout.items || []);
+  } else {
+    (layout.items || []).forEach(item => {
+      if (item.hidden) return;
+      if (item.type === 'slot' && typeof drawCustomSlotItem === 'function') {
+        drawCustomSlotItem(fakeEnv, item);
+      } else if (item.type === 'text' && typeof drawCustomTextItem === 'function') {
+        drawCustomTextItem(ctx, item, fakeEnv);
+      } else if (item.type === 'sticker' && typeof drawCustomStickerItem === 'function') {
+        drawCustomStickerItem(ctx, item);
       }
-
-      ctx.beginPath();
-      if (rad && ctx.roundRect) ctx.roundRect(-w / 2, -h / 2, w, h, rad);
-      else ctx.rect(-w / 2, -h / 2, w, h);
-      ctx.clip();
-
-      if (img || thumbMode) {
-        drawImageCover(ctx, img, -w / 2, -h / 2, w, h);
-      } else {
-        ctx.fillStyle = '#f1ede4';
-        ctx.fillRect(-w / 2, -h / 2, w, h);
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        const fs = Math.max(14, Math.round(Math.min(w, h) * 0.16));
-        ctx.font = `700 ${fs}px 'Space Grotesk', sans-serif`;
-        ctx.fillText('POSE ' + pose, 0, 0);
-      }
-      ctx.restore();
-    } else if (item.type === 'text' && typeof drawCustomTextItem === 'function') {
-      drawCustomTextItem(ctx, item, fakeEnv);
-    } else if (item.type === 'sticker' && typeof drawCustomStickerItem === 'function') {
-      drawCustomStickerItem(ctx, item);
-    }
-  });
+    });
+  }
+  if (typeof draw4RDesign === 'function') {
+    draw4RDesign(ctx, layout.id, width, height, 'overlay', false, fit);
+  }
   ctx.restore();
 }
 
@@ -2818,7 +2794,7 @@ function allReceiptLayoutsMap() {
       name: layout.name || ('Custom Receipt ' + (idx + 1)),
       code: layout.code || ('R' + (idx + 1)),
       photoCount: customReceiptPoseCount(layout),
-      height: NATIVE_H,
+      height: layout.canvasH || NATIVE_H,
       bg: layout.bgColor || '#ffffff',
       isCustom: true,
       render: (ctx, width) => renderCustomReceiptLayout(ctx, width, layout)

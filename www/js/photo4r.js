@@ -384,7 +384,7 @@ function preload4RDesigns() {
   });
 }
 
-function draw4RDesign(ctx, id, w, h, targetLayer, doubleStrip) {
+function draw4RDesign(ctx, id, w, h, targetLayer, doubleStrip, fitMode) {
   const img = layoutDesignImages4R[id];
   if (!img || !img.complete || !img.naturalWidth) return false;
   const layer = get4RDesignSettings(id).layer;
@@ -392,15 +392,24 @@ function draw4RDesign(ctx, id, w, h, targetLayer, doubleStrip) {
   const rw = w || PHOTO4R_W;
   const rh = h || PHOTO4R_H;
   const imgAspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+  const drawFn = fitMode === 'contain' ? drawImageContain : drawImageCover;
   // If a narrow single 2x6 strip design is uploaded for a 2x6 x2 template, tile it equally onto both halves.
   if (doubleStrip && imgAspect < 0.48) {
     const halfW = Math.round(rw / 2);
-    drawImageCover(ctx, img, 0, 0, halfW, rh);
-    drawImageCover(ctx, img, halfW, 0, rw - halfW, rh);
+    drawFn(ctx, img, 0, 0, halfW, rh);
+    drawFn(ctx, img, halfW, 0, rw - halfW, rh);
     return true;
   }
-  drawImageCover(ctx, img, 0, 0, rw, rh);
+  drawFn(ctx, img, 0, 0, rw, rh);
   return true;
+}
+
+function drawImageContain(ctx, img, x, y, w, h) {
+  if (!img || !img.naturalWidth || !img.naturalHeight) return;
+  const scale = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = img.naturalWidth * scale;
+  const dh = img.naturalHeight * scale;
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
 
 // defaults for the three guest-editable text slots
@@ -5201,6 +5210,40 @@ const BUILDER_FONTS = [
   { label: 'Barcode 128',      value: "'Libre Barcode 128', cursive" }
 ];
 
+const loadedCustomFontKeys = new Set();
+
+function getAllBuilderFonts() {
+  const custom = (typeof config !== 'undefined' && Array.isArray(config.customFonts4R))
+    ? config.customFonts4R.map(f => ({
+        label: f.label || f.family || 'Custom Font',
+        value: `'${String(f.family || f.label || 'CustomFont').replace(/'/g, '')}', sans-serif`,
+        isCustom: true,
+        id: f.id
+      }))
+    : [];
+  return BUILDER_FONTS.concat(custom);
+}
+
+async function loadCustomUploadedFonts() {
+  if (typeof config === 'undefined' || !Array.isArray(config.customFonts4R) || typeof FontFace === 'undefined') return;
+  const tasks = config.customFonts4R.map(async (f) => {
+    if (!f || !f.dataUrl || !f.family) return;
+    const key = f.id + ':' + f.family;
+    if (loadedCustomFontKeys.has(key)) return;
+    try {
+      const ff = new FontFace(f.family, `url(${f.dataUrl})`);
+      const loaded = await ff.load();
+      document.fonts.add(loaded);
+      loadedCustomFontKeys.add(key);
+    } catch (err) {
+      console.warn('Could not load custom font:', f.label || f.family, err);
+    }
+  });
+  await Promise.all(tasks);
+  if (typeof thumb4RCache === 'object') Object.keys(thumb4RCache).forEach(k => delete thumb4RCache[k]);
+  if (typeof renderBuilderCanvas === 'function') renderBuilderCanvas();
+}
+
 const BUILDER_STICKERS = [
   // Vector shapes (tintable with any color)
   { key: 'heart',    kind: 'vector', label: 'Heart',    defaultColor: '#ff4f8b' },
@@ -5235,6 +5278,7 @@ const BUILDER_STICKERS = [
 ];
 
 const customStickerImageCache = {};
+const customLayoutAssetCache = {};
 
 function preloadCustomStickers() {
   const map = (typeof config !== 'undefined' && config.customStickerImages4R) || {};
@@ -5254,6 +5298,140 @@ function preloadCustomStickers() {
     img.src = src;
     customStickerImageCache[id] = img;
   });
+}
+
+function preloadCustomLayoutAssets() {
+  const map = (typeof config !== 'undefined' && config.customLayoutAssets) || {};
+  const kit = (typeof config !== 'undefined' && config.brandKit) || {};
+  const registerSrc = (id, src) => {
+    if (!id || !src) return;
+    const cached = customLayoutAssetCache[id];
+    if (cached && cached.src === src) return;
+    const img = new Image();
+    img.onload = () => {
+      Object.keys(thumb4RCache).forEach(k => delete thumb4RCache[k]);
+      if (typeof renderBuilderCanvas === 'function') renderBuilderCanvas();
+      if (typeof refreshDesignPreviews === 'function') refreshDesignPreviews();
+      if (typeof buildLayoutTiles === 'function' && typeof currentStep !== 'undefined' && currentStep === 'layout') buildLayoutTiles();
+      if (typeof renderCanvas === 'function' && typeof currentStep !== 'undefined' && currentStep === 'print') renderCanvas();
+    };
+    img.src = src;
+    customLayoutAssetCache[id] = img;
+  };
+  Object.keys(map).forEach(id => registerSrc(id, map[id]));
+  if (Array.isArray(kit.logos)) kit.logos.forEach(l => l && registerSrc(l.id, l.dataUrl));
+  if (Array.isArray(kit.assets)) kit.assets.forEach(a => a && registerSrc(a.id, a.dataUrl));
+}
+
+function getCustomAssetImage(key) {
+  if (!key) return null;
+  if (customLayoutAssetCache[key]) return customLayoutAssetCache[key];
+  if (customStickerImageCache[key]) return customStickerImageCache[key];
+  // Lazy-register if present in config
+  const src = (typeof config !== 'undefined' && config.customLayoutAssets && config.customLayoutAssets[key])
+    || (typeof config !== 'undefined' && config.customStickerImages4R && config.customStickerImages4R[key]);
+  if (src) {
+    const img = new Image();
+    img.src = src;
+    customLayoutAssetCache[key] = img;
+    return img;
+  }
+  return null;
+}
+
+const builderTextureTileCache = {};
+function getBuilderTexturePattern(ctx, type, isDark) {
+  if (!type || type === 'none') return null;
+  const cacheKey = type + ':' + (isDark ? 'd' : 'l');
+  if (!builderTextureTileCache[cacheKey]) {
+    const tile = document.createElement('canvas');
+    const ink = isDark ? 'rgba(255,255,255,0.22)' : 'rgba(40,35,31,0.16)';
+    const soft = isDark ? 'rgba(255,255,255,0.10)' : 'rgba(40,35,31,0.08)';
+    if (type === 'grain') {
+      tile.width = 96; tile.height = 96;
+      const tctx = tile.getContext('2d');
+      for (let i = 0; i < 420; i++) {
+        const px = Math.floor(prand(i * 19 + 3) * 96);
+        const py = Math.floor(prand(i * 37 + 11) * 96);
+        tctx.fillStyle = i % 2 === 0 ? ink : soft;
+        tctx.fillRect(px, py, 1.5, 1.5);
+      }
+    } else if (type === 'paper') {
+      tile.width = 120; tile.height = 120;
+      const tctx = tile.getContext('2d');
+      tctx.strokeStyle = soft;
+      tctx.lineWidth = 1;
+      for (let i = 0; i < 42; i++) {
+        const px = prand(i * 23 + 5) * 120;
+        const py = prand(i * 41 + 9) * 120;
+        const len = 4 + prand(i * 13) * 9;
+        const ang = prand(i * 31) * Math.PI;
+        tctx.beginPath();
+        tctx.moveTo(px, py);
+        tctx.lineTo(px + Math.cos(ang) * len, py + Math.sin(ang) * len);
+        tctx.stroke();
+      }
+    } else if (type === 'linen') {
+      tile.width = 24; tile.height = 24;
+      const tctx = tile.getContext('2d');
+      tctx.strokeStyle = soft;
+      tctx.lineWidth = 1;
+      for (let p = 0; p < 24; p += 6) {
+        tctx.beginPath(); tctx.moveTo(0, p + 0.5); tctx.lineTo(24, p + 0.5); tctx.stroke();
+        tctx.beginPath(); tctx.moveTo(p + 0.5, 0); tctx.lineTo(p + 0.5, 24); tctx.stroke();
+      }
+    } else if (type === 'dots') {
+      tile.width = 28; tile.height = 28;
+      const tctx = tile.getContext('2d');
+      tctx.fillStyle = ink;
+      tctx.beginPath(); tctx.arc(7, 7, 1.8, 0, Math.PI * 2); tctx.fill();
+      tctx.beginPath(); tctx.arc(21, 21, 1.8, 0, Math.PI * 2); tctx.fill();
+    } else if (type === 'grid-fine') {
+      tile.width = 40; tile.height = 40;
+      const tctx = tile.getContext('2d');
+      tctx.strokeStyle = soft;
+      tctx.lineWidth = 1;
+      tctx.beginPath();
+      tctx.moveTo(0, 0.5); tctx.lineTo(40, 0.5);
+      tctx.moveTo(0.5, 0); tctx.lineTo(0.5, 40);
+      tctx.stroke();
+    } else {
+      return null;
+    }
+    builderTextureTileCache[cacheKey] = tile;
+  }
+  return ctx.createPattern(builderTextureTileCache[cacheKey], 'repeat');
+}
+
+function drawCustomLayoutBackdrop(ctx, layout, W, H, opts) {
+  const o = opts || {};
+  const baseColor = (layout && layout.bgColor) || (o.isReceipt ? '#ffffff' : '#fffdf6');
+  ctx.save();
+  if (layout && layout.bgType === 'gradient' && layout.bgColor2) {
+    const ang = ((Number(layout.bgGradientAngle) || 135) * Math.PI) / 180;
+    const dx = Math.cos(ang), dy = Math.sin(ang);
+    const half = Math.hypot(W, H) * 0.5;
+    const cx = W / 2, cy = H / 2;
+    const g = ctx.createLinearGradient(cx - dx * half, cy - dy * half, cx + dx * half, cy + dy * half);
+    g.addColorStop(0, baseColor);
+    g.addColorStop(1, layout.bgColor2);
+    ctx.fillStyle = g;
+  } else {
+    ctx.fillStyle = baseColor;
+  }
+  ctx.fillRect(0, 0, W, H);
+
+  if (layout && layout.textureType && layout.textureType !== 'none') {
+    const isDark = isHexColorDark(baseColor);
+    const pat = getBuilderTexturePattern(ctx, layout.textureType, isDark);
+    if (pat) {
+      const op = layout.textureOpacity !== undefined ? Number(layout.textureOpacity) : 0.35;
+      ctx.globalAlpha = Math.max(0.05, Math.min(1, op));
+      ctx.fillStyle = pat;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+  ctx.restore();
 }
 
 function drawVectorSticker(c, key, w, h, color) {
@@ -5382,12 +5560,13 @@ function drawVectorSticker(c, key, w, h, color) {
 }
 
 function drawCustomStickerItem(c, item) {
+  if (item.hidden) return;
   const w = Math.max(20, Number(item.w) || 140);
   const h = Math.max(20, Number(item.h) || 140);
   const cx = (Number(item.x) || 0) + w / 2;
   const cy = (Number(item.y) || 0) + h / 2;
   const rot = (Number(item.rotation) || 0) * Math.PI / 180;
-  const alpha = item.opacity !== undefined ? Math.max(0.05, Math.min(1, Number(item.opacity))) : 1;
+  const alpha = item.opacity !== undefined ? Math.max(0.02, Math.min(1, Number(item.opacity))) : 1;
 
   c.save();
   c.globalAlpha *= alpha;
@@ -5396,9 +5575,8 @@ function drawCustomStickerItem(c, item) {
   c.translate(-w / 2, -h / 2);
 
   if (item.kind === 'image') {
-    const img = customStickerImageCache[item.stickerKey];
+    const img = customStickerImageCache[item.stickerKey] || getCustomAssetImage(item.stickerKey);
     if (img && img.complete && img.naturalWidth) {
-      // preserve aspect ratio inside box
       const ratio = Math.min(w / img.naturalWidth, h / img.naturalHeight);
       const dw = img.naturalWidth * ratio;
       const dh = img.naturalHeight * ratio;
@@ -5421,83 +5599,91 @@ function drawCustomStickerItem(c, item) {
   c.restore();
 }
 
-function resolveCustomLayoutText(raw, e) {
-  const textObj = (e && e.text) || {};
-  return String(raw == null ? '' : raw)
-    .replace(/\{eventName\}/gi, textObj.title || 'MEMORY TAB')
-    .replace(/\{date\}/gi, textObj.sub || '')
-    .replace(/\{note\}/gi, textObj.note || '');
-}
-
-function drawCustomTextItem(c, item, e) {
-  const w = Math.max(40, Number(item.w) || 400);
-  const h = Math.max(24, Number(item.h) || 80);
+function drawCustomShapeItem(c, item) {
+  if (item.hidden) return;
+  const w = Math.max(8, Number(item.w) || 200);
+  const h = Math.max(8, Number(item.h) || 200);
   const cx = (Number(item.x) || 0) + w / 2;
   const cy = (Number(item.y) || 0) + h / 2;
   const rot = (Number(item.rotation) || 0) * Math.PI / 180;
-  let txt = resolveCustomLayoutText(item.text || 'Your Text', e);
-  if (item.uppercase) txt = txt.toUpperCase();
+  const alpha = item.opacity !== undefined ? Math.max(0.02, Math.min(1, Number(item.opacity))) : 1;
+  const kind = item.shapeType || 'rect';
+  const fill = item.fillColor !== undefined ? item.fillColor : '#EAE5DA';
+  const stroke = item.strokeColor || '';
+  const sw = Math.max(0, Number(item.strokeWidth) || 0);
+  const rad = Math.max(0, Number(item.radius) || 0);
 
   c.save();
+  c.globalAlpha *= alpha;
   c.translate(cx, cy);
   if (rot) c.rotate(rot);
 
-  if (item.bgColor) {
-    c.fillStyle = item.bgColor;
-    const rad = Math.max(0, Number(item.bgRadius) || 0);
+  if (kind === 'line') {
+    c.strokeStyle = stroke || fill || '#28231F';
+    c.lineWidth = Math.max(2, sw || Math.min(h, 12));
+    c.lineCap = 'round';
+    if (item.strokeStyle === 'dashed') c.setLineDash([c.lineWidth * 3, c.lineWidth * 2]);
+    else if (item.strokeStyle === 'dotted') c.setLineDash([c.lineWidth, c.lineWidth * 2]);
     c.beginPath();
-    if (rad && c.roundRect) c.roundRect(-w / 2, -h / 2, w, h, rad);
-    else c.rect(-w / 2, -h / 2, w, h);
-    c.fill();
+    c.moveTo(-w / 2, 0);
+    c.lineTo(w / 2, 0);
+    c.stroke();
+    c.restore();
+    return;
   }
 
-  const fontSize = Math.max(14, Number(item.fontSize) || 48);
-  const weight = item.fontWeight || '700';
-  const stylePrefix = item.italic ? 'italic ' : '';
-  const family = item.fontFamily || "'Playfair Display', serif";
-  c.font = `${stylePrefix}${weight} ${fontSize}px ${family}`;
-  c.fillStyle = item.color || '#111111';
-  c.textBaseline = 'middle';
+  c.beginPath();
+  if (kind === 'circle') {
+    c.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+  } else if (kind === 'arch') {
+    const r = Math.min(w / 2, h);
+    c.moveTo(-w / 2, h / 2);
+    c.lineTo(-w / 2, -h / 2 + r);
+    c.ellipse(0, -h / 2 + r, w / 2, r, 0, Math.PI, 0, false);
+    c.lineTo(w / 2, h / 2);
+    c.closePath();
+  } else if (kind === 'pill') {
+    const r = Math.min(w, h) / 2;
+    if (c.roundRect) c.roundRect(-w / 2, -h / 2, w, h, r);
+    else c.rect(-w / 2, -h / 2, w, h);
+  } else {
+    if (rad && c.roundRect) c.roundRect(-w / 2, -h / 2, w, h, Math.min(rad, w / 2, h / 2));
+    else c.rect(-w / 2, -h / 2, w, h);
+  }
 
-  const align = item.align || 'center';
-  const pad = Math.max(8, Number(item.bgPadding) || 16);
-  const spacing = Number(item.letterSpacing) || 0;
-  if ('letterSpacing' in c) c.letterSpacing = spacing ? spacing + 'px' : '0px';
-
-  const lines = txt.split(/\r?\n/);
-  const lineHeight = fontSize * 1.18;
-  const startY = -((lines.length - 1) * lineHeight) / 2;
-  let tx = 0;
-  if (align === 'left') { c.textAlign = 'left'; tx = -w / 2 + pad; }
-  else if (align === 'right') { c.textAlign = 'right'; tx = w / 2 - pad; }
-  else { c.textAlign = 'center'; tx = 0; }
-
-  const maxTextW = Math.max(20, w - pad * 2);
-  lines.forEach((line, idx) => {
-    c.fillText(line, tx, startY + idx * lineHeight, maxTextW);
-  });
-
-  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  if (fill) {
+    c.save();
+    if (item.fillOpacity !== undefined) c.globalAlpha *= Math.max(0, Math.min(1, Number(item.fillOpacity)));
+    c.fillStyle = fill;
+    c.fill();
+    c.restore();
+  }
+  if (stroke && sw > 0) {
+    c.strokeStyle = stroke;
+    c.lineWidth = sw;
+    if (item.strokeStyle === 'dashed') c.setLineDash([sw * 3, sw * 2]);
+    else if (item.strokeStyle === 'dotted') c.setLineDash([sw, sw * 2]);
+    c.stroke();
+  }
   c.restore();
 }
 
-function drawCustomSlotItem(e, item) {
-  const c = e.ctx;
-  const x = Number(item.x) || 0;
-  const y = Number(item.y) || 0;
-  const w = Math.max(30, Number(item.w) || 300);
-  const h = Math.max(30, Number(item.h) || 300);
-  const pose = Math.max(1, parseInt(item.pose, 10) || 1);
+function drawCustomImageItem(c, item) {
+  if (item.hidden) return;
+  const w = Math.max(20, Number(item.w) || 240);
+  const h = Math.max(20, Number(item.h) || 240);
+  const cx = (Number(item.x) || 0) + w / 2;
+  const cy = (Number(item.y) || 0) + h / 2;
+  const rot = (Number(item.rotation) || 0) * Math.PI / 180;
+  const alpha = item.opacity !== undefined ? Math.max(0.02, Math.min(1, Number(item.opacity))) : 1;
   const rad = Math.max(0, Number(item.radius) || 0);
   const bw = Math.max(0, Number(item.borderWidth) || 0);
   const bColor = item.borderColor || '#ffffff';
-  const rot = (Number(item.rotation) || 0) * Math.PI / 180;
-  const img = photoShot(e, pose - 1);
-
-  if (captureSlotsInto) captureSlotsInto.push({ x, y, w, h });
+  const img = getCustomAssetImage(item.assetKey);
 
   c.save();
-  c.translate(x + w / 2, y + h / 2);
+  c.globalAlpha *= alpha;
+  c.translate(cx, cy);
   if (rot) c.rotate(rot);
 
   if (bw > 0) {
@@ -5513,15 +5699,431 @@ function drawCustomSlotItem(e, item) {
   else c.rect(-w / 2, -h / 2, w, h);
   c.clip();
 
-  if (img) {
-    drawImageCover(c, img, -w / 2, -h / 2, w, h);
+  if (img && img.complete && img.naturalWidth) {
+    drawImageWithCropAndFit(c, img, -w / 2, -h / 2, w, h, item.fitMode || 'contain', item.cropZoom, item.cropX, item.cropY);
+  } else {
+    c.fillStyle = 'rgba(40,35,31,0.06)';
+    c.fillRect(-w / 2, -h / 2, w, h);
+    c.strokeStyle = 'rgba(40,35,31,0.28)';
+    c.lineWidth = 2;
+    c.setLineDash([8, 6]);
+    c.strokeRect(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4);
+  }
+  c.restore();
+}
+
+function drawDecorativeFrameBox(c, w, h, style, color, secondary, sw, rad) {
+  const col = color || '#28231F';
+  const sec = secondary || '#C2A676';
+  const lw = Math.max(1.5, Number(sw) || 3);
+  const r = Math.max(0, Number(rad) || 0);
+  c.save();
+  c.strokeStyle = col;
+  c.fillStyle = col;
+
+  if (style === 'double-hairline') {
+    c.lineWidth = lw;
+    c.beginPath();
+    if (r && c.roundRect) c.roundRect(-w / 2, -h / 2, w, h, r); else c.rect(-w / 2, -h / 2, w, h);
+    c.stroke();
+    const gap = Math.max(8, lw * 3);
+    c.strokeStyle = sec;
+    c.lineWidth = Math.max(1, lw * 0.55);
+    c.beginPath();
+    if (r && c.roundRect) c.roundRect(-w / 2 + gap, -h / 2 + gap, w - gap * 2, h - gap * 2, Math.max(0, r - gap * 0.5));
+    else c.rect(-w / 2 + gap, -h / 2 + gap, w - gap * 2, h - gap * 2);
+    c.stroke();
+  } else if (style === 'corner-brackets') {
+    const leg = Math.min(w, h) * 0.16;
+    c.lineWidth = lw * 1.4;
+    c.lineCap = 'square';
+    const x0 = -w / 2, y0 = -h / 2, x1 = w / 2, y1 = h / 2;
+    c.beginPath();
+    c.moveTo(x0, y0 + leg); c.lineTo(x0, y0); c.lineTo(x0 + leg, y0);
+    c.moveTo(x1 - leg, y0); c.lineTo(x1, y0); c.lineTo(x1, y0 + leg);
+    c.moveTo(x0, y1 - leg); c.lineTo(x0, y1); c.lineTo(x0 + leg, y1);
+    c.moveTo(x1 - leg, y1); c.lineTo(x1, y1); c.lineTo(x1, y1 - leg);
+    c.stroke();
+    c.strokeStyle = sec;
+    c.lineWidth = Math.max(1, lw * 0.5);
+    c.strokeRect(x0 + lw * 2, y0 + lw * 2, w - lw * 4, h - lw * 4);
+  } else if (style === 'film-border') {
+    const band = Math.max(18, Math.min(w, h) * 0.08);
+    c.fillStyle = col;
+    c.fillRect(-w / 2 - band, -h / 2, band, h);
+    c.fillRect(w / 2, -h / 2, band, h);
+    c.fillRect(-w / 2 - band, -h / 2 - 4, w + band * 2, 4);
+    c.fillRect(-w / 2 - band, h / 2, w + band * 2, 4);
+    c.fillStyle = sec === '#C2A676' ? '#F5F2EB' : sec;
+    const step = Math.max(24, band * 1.35);
+    const holeW = band * 0.52, holeH = step * 0.52;
+    for (let y = -h / 2 + step * 0.25; y < h / 2 - holeH; y += step) {
+      c.beginPath();
+      if (c.roundRect) c.roundRect(-w / 2 - band * 0.76, y, holeW, holeH, 3);
+      else c.rect(-w / 2 - band * 0.76, y, holeW, holeH);
+      if (c.roundRect) c.roundRect(w / 2 + band * 0.24, y, holeW, holeH, 3);
+      else c.rect(w / 2 + band * 0.24, y, holeW, holeH);
+      c.fill();
+    }
+  } else if (style === 'scallop-frame' || style === 'stamp-edge') {
+    c.lineWidth = lw;
+    c.setLineDash([Math.max(6, lw * 2.2), Math.max(5, lw * 1.8)]);
+    c.beginPath();
+    if (r && c.roundRect) c.roundRect(-w / 2, -h / 2, w, h, r); else c.rect(-w / 2, -h / 2, w, h);
+    c.stroke();
+    c.setLineDash([]);
+    const holeR = Math.max(4, lw * 1.8);
+    const pitch = holeR * 3.2;
+    c.fillStyle = sec;
+    for (let px = -w / 2 + pitch / 2; px <= w / 2 - pitch / 2; px += pitch) {
+      c.beginPath(); c.arc(px, -h / 2, holeR * 0.55, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(px, h / 2, holeR * 0.55, 0, Math.PI * 2); c.fill();
+    }
+  } else if (style === 'editorial-mat') {
+    const pad = Math.max(12, Math.min(w, h) * 0.055);
+    c.lineWidth = lw;
+    c.strokeStyle = col;
+    c.strokeRect(-w / 2 - pad, -h / 2 - pad, w + pad * 2, h + pad * 2);
+    c.lineWidth = Math.max(1, lw * 0.5);
+    c.strokeStyle = sec;
+    c.strokeRect(-w / 2 - pad * 0.45, -h / 2 - pad * 0.45, w + pad * 0.9, h + pad * 0.9);
+  } else if (style === 'botanical-border') {
+    c.lineWidth = lw;
+    c.strokeRect(-w / 2, -h / 2, w, h);
+    const sc = Math.max(0.25, Math.min(w, h) / 700);
+    drawBotanicalVine(c, -w / 2 + 12 * sc, -h / 2 + 120 * sc, sc * 0.65, 0.45, col, sec);
+    drawBotanicalVine(c, w / 2 - 12 * sc, h / 2 - 12 * sc, sc * 0.65, -2.65, col, sec);
+  } else if (style === 'polaroid') {
+    const side = Math.max(10, Math.min(w, h) * 0.04);
+    const bot = Math.max(28, Math.min(w, h) * 0.14);
+    c.fillStyle = col === '#28231F' ? '#ffffff' : col;
+    c.fillRect(-w / 2 - side, -h / 2 - side, w + side * 2, h + side + bot);
+    c.strokeStyle = 'rgba(0,0,0,0.12)';
+    c.lineWidth = 1.5;
+    c.strokeRect(-w / 2 - side, -h / 2 - side, w + side * 2, h + side + bot);
+  }
+  c.restore();
+}
+
+function drawCustomFrameItem(c, item) {
+  if (item.hidden) return;
+  const w = Math.max(24, Number(item.w) || 400);
+  const h = Math.max(24, Number(item.h) || 500);
+  const cx = (Number(item.x) || 0) + w / 2;
+  const cy = (Number(item.y) || 0) + h / 2;
+  const rot = (Number(item.rotation) || 0) * Math.PI / 180;
+  const alpha = item.opacity !== undefined ? Math.max(0.02, Math.min(1, Number(item.opacity))) : 1;
+
+  c.save();
+  c.globalAlpha *= alpha;
+  c.translate(cx, cy);
+  if (rot) c.rotate(rot);
+  drawDecorativeFrameBox(
+    c,
+    w,
+    h,
+    item.frameStyle || 'double-hairline',
+    item.color || '#28231F',
+    item.secondaryColor || '#C2A676',
+    item.strokeWidth || 4,
+    item.radius || 0
+  );
+  c.restore();
+}
+
+function drawImageWithCropAndFit(ctx, img, x, y, w, h, fitMode, cropZoom, cropX, cropY) {
+  if (!img) {
+    if (typeof thumbMode !== 'undefined' && thumbMode && typeof drawThumbSlot === 'function') {
+      drawThumbSlot(ctx, x, y, w, h);
+      return;
+    }
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(x, y, w, h);
+    return;
+  }
+  const iw = img.naturalWidth || img.width || 1;
+  const ih = img.naturalHeight || img.height || 1;
+  const zoom = Math.max(1, Math.min(3, Number(cropZoom) || 1));
+  const panX = Math.max(-100, Math.min(100, Number(cropX) || 0)) / 100;
+  const panY = Math.max(-100, Math.min(100, Number(cropY) || 0)) / 100;
+
+  if (fitMode === 'contain') {
+    const baseScale = Math.min(w / iw, h / ih) * zoom;
+    const dw = iw * baseScale;
+    const dh = ih * baseScale;
+    const maxOffsetX = Math.abs(w - dw) * 0.5;
+    const maxOffsetY = Math.abs(h - dh) * 0.5;
+    const dx = x + (w - dw) / 2 + panX * maxOffsetX;
+    const dy = y + (h - dh) / 2 + panY * maxOffsetY;
+    ctx.drawImage(img, 0, 0, iw, ih, dx, dy, dw, dh);
+    return;
+  }
+
+  // Cover (Fill) mode with independent pan & zoom crop
+  const targetAspect = w / h;
+  const imgAspect = iw / ih;
+  let baseSW = iw, baseSH = ih;
+  if (imgAspect > targetAspect) {
+    baseSW = ih * targetAspect;
+  } else {
+    baseSH = iw / targetAspect;
+  }
+  const sWidth = baseSW / zoom;
+  const sHeight = baseSH / zoom;
+  const availX = Math.max(0, iw - sWidth);
+  const availY = Math.max(0, ih - sHeight);
+  const sx = Math.max(0, Math.min(availX, availX * 0.5 - panX * availX * 0.5));
+  const sy = Math.max(0, Math.min(availY, availY * 0.5 - panY * availY * 0.5));
+  ctx.drawImage(img, sx, sy, sWidth, sHeight, x, y, w, h);
+}
+
+function buildSlotCanvasFilterString(item) {
+  const parts = [];
+  const bright = item.brightness !== undefined ? Number(item.brightness) : 100;
+  const contrast = item.contrast !== undefined ? Number(item.contrast) : 100;
+  if (bright !== 100) parts.push(`brightness(${bright}%)`);
+  if (contrast !== 100) parts.push(`contrast(${contrast}%)`);
+  const f = item.slotFilter || 'none';
+  if (f === 'warm') parts.push('sepia(24%) saturate(118%)');
+  else if (f === 'cool') parts.push('hue-rotate(12deg) saturate(92%) brightness(102%)');
+  else if (f === 'mono') parts.push('grayscale(100%) contrast(108%)');
+  else if (f === 'vintage') parts.push('sepia(45%) contrast(94%) brightness(98%)');
+  else if (f === 'softglow') parts.push('brightness(106%) contrast(92%) saturate(108%)');
+  return parts.join(' ');
+}
+
+function drawFilteredSlotImage(c, img, x, y, w, h, item) {
+  const filterStr = buildSlotCanvasFilterString(item);
+  if (!filterStr) {
+    drawImageWithCropAndFit(c, img, x, y, w, h, item.fitMode || 'cover', item.cropZoom, item.cropX, item.cropY);
+    return;
+  }
+  // Check native ctx.filter support (Safari/WKWebView may ignore ctx.filter on older versions)
+  const supportsFilter = typeof c.filter === 'string';
+  if (supportsFilter) {
+    c.save();
+    c.filter = filterStr;
+    drawImageWithCropAndFit(c, img, x, y, w, h, item.fitMode || 'cover', item.cropZoom, item.cropX, item.cropY);
+    c.restore();
+    return;
+  }
+  // Pixel fallback for WebKit without CanvasRenderingContext2D.filter
+  const tmp = document.createElement('canvas');
+  tmp.width = Math.max(1, Math.round(w));
+  tmp.height = Math.max(1, Math.round(h));
+  const tctx = tmp.getContext('2d');
+  drawImageWithCropAndFit(tctx, img, 0, 0, tmp.width, tmp.height, item.fitMode || 'cover', item.cropZoom, item.cropX, item.cropY);
+  const idata = tctx.getImageData(0, 0, tmp.width, tmp.height);
+  const d = idata.data;
+  const bMult = (item.brightness !== undefined ? Number(item.brightness) : 100) / 100;
+  const cMult = (item.contrast !== undefined ? Number(item.contrast) : 100) / 100;
+  const flt = item.slotFilter || 'none';
+  for (let i = 0; i < d.length; i += 4) {
+    let r = d[i], g = d[i + 1], b = d[i + 2];
+    if (flt === 'mono') {
+      const m = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = g = b = m;
+    } else if (flt === 'warm') {
+      r = Math.min(255, r * 1.08); b = b * 0.9;
+    } else if (flt === 'cool') {
+      r = r * 0.92; b = Math.min(255, b * 1.08);
+    } else if (flt === 'vintage') {
+      const sr = r * 0.393 + g * 0.769 + b * 0.189;
+      const sg = r * 0.349 + g * 0.686 + b * 0.168;
+      const sb = r * 0.272 + g * 0.534 + b * 0.131;
+      r = r * 0.55 + sr * 0.45; g = g * 0.55 + sg * 0.45; b = b * 0.55 + sb * 0.45;
+    }
+    r = ((r * bMult - 128) * cMult) + 128;
+    g = ((g * bMult - 128) * cMult) + 128;
+    b = ((b * bMult - 128) * cMult) + 128;
+    d[i] = Math.max(0, Math.min(255, r));
+    d[i + 1] = Math.max(0, Math.min(255, g));
+    d[i + 2] = Math.max(0, Math.min(255, b));
+  }
+  tctx.putImageData(idata, 0, 0);
+  c.drawImage(tmp, x, y, w, h);
+}
+
+function resolveCustomLayoutText(raw, e) {
+  const textObj = (e && e.text) || {};
+  return String(raw == null ? '' : raw)
+    .replace(/\{eventName\}/gi, textObj.title || 'MEMORY TAB')
+    .replace(/\{date\}/gi, textObj.sub || '')
+    .replace(/\{note\}/gi, textObj.note || '');
+}
+
+function drawCustomTextItem(c, item, e) {
+  if (item.hidden) return;
+  const w = Math.max(40, Number(item.w) || 400);
+  const h = Math.max(24, Number(item.h) || 80);
+  const cx = (Number(item.x) || 0) + w / 2;
+  const cy = (Number(item.y) || 0) + h / 2;
+  const rot = (Number(item.rotation) || 0) * Math.PI / 180;
+  const alpha = item.opacity !== undefined ? Math.max(0.02, Math.min(1, Number(item.opacity))) : 1;
+  let txt = resolveCustomLayoutText(item.text || 'Your Text', e);
+  if (item.uppercase) txt = txt.toUpperCase();
+
+  c.save();
+  c.globalAlpha *= alpha;
+  c.translate(cx, cy);
+  if (rot) c.rotate(rot);
+
+  if (item.bgColor) {
+    c.save();
+    const bgAlpha = item.bgOpacity !== undefined ? Math.max(0, Math.min(1, Number(item.bgOpacity))) : 1;
+    c.globalAlpha *= bgAlpha;
+    c.fillStyle = item.bgColor;
+    const rad = Math.max(0, Number(item.bgRadius) || 0);
+    c.beginPath();
+    if (rad && c.roundRect) c.roundRect(-w / 2, -h / 2, w, h, rad);
+    else c.rect(-w / 2, -h / 2, w, h);
+    c.fill();
+    c.restore();
+  }
+
+  const fontSize = Math.max(12, Number(item.fontSize) || 48);
+  const weight = item.fontWeight || '700';
+  const stylePrefix = item.italic ? 'italic ' : '';
+  const family = item.fontFamily || "'Playfair Display', serif";
+  c.font = `${stylePrefix}${weight} ${fontSize}px ${family}`;
+  c.fillStyle = item.color || '#111111';
+  c.textBaseline = 'middle';
+
+  const align = item.align || 'center';
+  const pad = Math.max(6, Number(item.bgPadding) || 16);
+  const spacing = Number(item.letterSpacing) || 0;
+  if ('letterSpacing' in c) c.letterSpacing = spacing ? spacing + 'px' : '0px';
+
+  const lines = txt.split(/\r?\n/);
+  const lineHeight = fontSize * 1.18;
+  const startY = -((lines.length - 1) * lineHeight) / 2;
+  let tx = 0;
+  if (align === 'left') { c.textAlign = 'left'; tx = -w / 2 + pad; }
+  else if (align === 'right') { c.textAlign = 'right'; tx = w / 2 - pad; }
+  else { c.textAlign = 'center'; tx = 0; }
+
+  const maxTextW = Math.max(20, w - pad * 2);
+
+  if (item.shadowBlur > 0 || item.shadowOffsetX || item.shadowOffsetY) {
+    c.shadowColor = item.shadowColor || 'rgba(0,0,0,0.35)';
+    c.shadowBlur = Math.max(0, Number(item.shadowBlur) || 0);
+    c.shadowOffsetX = Number(item.shadowOffsetX) || 0;
+    c.shadowOffsetY = Number(item.shadowOffsetY) || 0;
+  }
+
+  const outlineW = Math.max(0, Number(item.strokeWidth) || 0);
+  if (outlineW > 0 && item.strokeColor) {
+    c.lineJoin = 'round';
+    c.lineWidth = outlineW * 2;
+    c.strokeStyle = item.strokeColor;
+    lines.forEach((line, idx) => {
+      c.strokeText(line, tx, startY + idx * lineHeight, maxTextW);
+    });
+  }
+
+  lines.forEach((line, idx) => {
+    c.fillText(line, tx, startY + idx * lineHeight, maxTextW);
+  });
+
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  c.restore();
+}
+
+function drawSlotMaskPath(c, w, h, item, expandPx) {
+  const ex = Number(expandPx) || 0;
+  const mw = Math.max(8, w + ex * 2);
+  const mh = Math.max(8, h + ex * 2);
+  const shape = String((item && item.maskShape) || 'rect').toLowerCase();
+  const rad = Math.max(0, Number(item && item.radius) || 0) + (ex > 0 ? ex * 0.4 : 0);
+
+  c.beginPath();
+  if (shape === 'circle' || shape === 'oval') {
+    c.ellipse(0, 0, mw / 2, mh / 2, 0, 0, Math.PI * 2);
+  } else if (shape === 'arch') {
+    const r = Math.min(mw / 2, mh * 0.55);
+    c.moveTo(-mw / 2, mh / 2);
+    c.lineTo(-mw / 2, -mh / 2 + r);
+    c.ellipse(0, -mh / 2 + r, mw / 2, r, 0, Math.PI, 0, false);
+    c.lineTo(mw / 2, mh / 2);
+    c.closePath();
+  } else if (shape === 'custom' && item && Array.isArray(item.customMaskPath) && item.customMaskPath.length >= 3) {
+    item.customMaskPath.forEach((pt, idx) => {
+      const px = ((Number(pt.x) || 0) - 0.5) * mw;
+      const py = ((Number(pt.y) || 0) - 0.5) * mh;
+      if (idx === 0) c.moveTo(px, py);
+      else c.lineTo(px, py);
+    });
+    c.closePath();
+  } else {
+    if (rad > 0 && c.roundRect) c.roundRect(-mw / 2, -mh / 2, mw, mh, Math.min(rad, mw / 2, mh / 2));
+    else c.rect(-mw / 2, -mh / 2, mw, mh);
+  }
+}
+
+function drawCustomSlotItem(e, item) {
+  if (item.hidden) return;
+  const c = e.ctx;
+  const x = Number(item.x) || 0;
+  const y = Number(item.y) || 0;
+  const w = Math.max(24, Number(item.w) || 300);
+  const h = Math.max(24, Number(item.h) || 300);
+  const pose = Math.max(1, parseInt(item.pose, 10) || 1);
+  const rad = Math.max(0, Number(item.radius) || 0);
+  const bw = Math.max(0, Number(item.borderWidth) || 0);
+  const bColor = item.borderColor || '#ffffff';
+  const rot = (Number(item.rotation) || 0) * Math.PI / 180;
+  const alpha = item.opacity !== undefined ? Math.max(0.05, Math.min(1, Number(item.opacity))) : 1;
+  const img = photoShot(e, pose - 1);
+
+  if (captureSlotsInto) captureSlotsInto.push({ x, y, w, h });
+
+  c.save();
+  c.globalAlpha *= alpha;
+  c.translate(x + w / 2, y + h / 2);
+  if (rot) c.rotate(rot);
+
+  if (item.frameStyle && item.frameStyle !== 'none' && !blankMode) {
+    drawDecorativeFrameBox(
+      c,
+      w,
+      h,
+      item.frameStyle,
+      item.frameColor || bColor || '#28231F',
+      item.frameSecondaryColor || '#C2A676',
+      Math.max(2, bw || 3),
+      rad
+    );
+  }
+
+  if (bw > 0) {
+    c.fillStyle = bColor;
+    drawSlotMaskPath(c, w, h, item, bw);
+    c.fill();
+  }
+
+  drawSlotMaskPath(c, w, h, item, 0);
+  c.clip();
+
+  if (img || (typeof thumbMode !== 'undefined' && thumbMode && item.fitMode !== 'contain')) {
+    if (!img && item.fitMode === 'contain') {
+      c.fillStyle = blankMode ? '#ffffff' : '#f1ede4';
+      c.fillRect(-w / 2, -h / 2, w, h);
+    } else if (img) {
+      if (item.fitMode === 'contain') {
+        c.fillStyle = item.matColor || '#FAF7F0';
+        c.fillRect(-w / 2, -h / 2, w, h);
+      }
+      drawFilteredSlotImage(c, img, -w / 2, -h / 2, w, h, item);
+    } else {
+      drawImageCover(c, null, -w / 2, -h / 2, w, h);
+    }
   } else {
     c.fillStyle = blankMode ? '#ffffff' : '#f1ede4';
     c.fillRect(-w / 2, -h / 2, w, h);
     if (!blankMode) {
-      c.fillStyle = 'rgba(0,0,0,0.32)';
+      c.fillStyle = 'rgba(0,0,0,0.34)';
       c.textAlign = 'center'; c.textBaseline = 'middle';
-      const fs = Math.max(18, Math.round(Math.min(w, h) * 0.18));
+      const fs = Math.max(14, Math.round(Math.min(w, h) * 0.16));
       c.font = `700 ${fs}px 'Space Grotesk', sans-serif`;
       c.fillText('POSE ' + pose, 0, 0);
     }
@@ -5533,7 +6135,8 @@ function drawCustomSlotItem(e, item) {
     c.translate(x + w / 2, y + h / 2);
     if (rot) c.rotate(rot);
     c.strokeStyle = '#7fa6d4'; c.lineWidth = 4; c.setLineDash([18, 12]);
-    c.strokeRect(-w / 2, -h / 2, w, h);
+    drawSlotMaskPath(c, w, h, item, 0);
+    c.stroke();
     c.setLineDash([]);
     c.fillStyle = '#41628c'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.font = "800 30px 'Space Grotesk', sans-serif";
@@ -5553,21 +6156,27 @@ function customLayoutPoseCount(layout) {
   return maxPose;
 }
 
-function drawCustomLayout4R(e, layout) {
+function drawCustomLayoutItems(e, items) {
   const c = e.ctx;
-  if (!e.design && !blankMode && layout.bgColor) {
-    c.fillStyle = layout.bgColor;
-    c.fillRect(0, 0, e.W, e.H);
-  }
-  const items = layout.items || [];
-  items.forEach(item => {
-    if (item.type === 'slot') drawCustomSlotItem(e, item);
-    else if (item.type === 'text') {
-      if (!blankMode) drawCustomTextItem(c, item, e);
-    } else if (item.type === 'sticker') {
-      if (!blankMode) drawCustomStickerItem(c, item);
+  (items || []).forEach(item => {
+    if (!item || item.hidden) return;
+    if (item.type === 'slot') {
+      drawCustomSlotItem(e, item);
+    } else if (!blankMode) {
+      if (item.type === 'text') drawCustomTextItem(c, item, e);
+      else if (item.type === 'sticker') drawCustomStickerItem(c, item);
+      else if (item.type === 'shape') drawCustomShapeItem(c, item);
+      else if (item.type === 'image') drawCustomImageItem(c, item);
+      else if (item.type === 'frame') drawCustomFrameItem(c, item);
     }
   });
+}
+
+function drawCustomLayout4R(e, layout) {
+  if (!e.backdropDrawn && !e.design && !blankMode) {
+    drawCustomLayoutBackdrop(e.ctx, layout, e.W, e.H, { isReceipt: false });
+  }
+  drawCustomLayoutItems(e, layout.items || []);
   if (layout.doubleStrip && layout.cutLine !== false) {
     p4cut(e);
   }
@@ -5642,16 +6251,22 @@ function render4RPhoto(canvas, photos, style, colorMode, texts) {
     t.muted = '#cbd5e1';
     t.border = 'rgba(248, 250, 252, 0.28)';
   }
-  const e = { ctx, t, text, photos: photos || [], W: page.w, H: page.h };
+  const e = { ctx, t, text, photos: photos || [], W: page.w, H: page.h, backdropDrawn: false };
 
   // paper (white for a Canva blank), then built-in preset or backdrop image
   ctx.fillStyle = blankMode ? '#ffffff' : t.paper;
   ctx.fillRect(0, 0, page.w, page.h);
 
+  if (template.isCustom && template.customLayout && !blankMode) {
+    drawCustomLayoutBackdrop(ctx, template.customLayout, page.w, page.h, { isReceipt: false });
+    e.backdropDrawn = true;
+  }
+
   presetBgActive = !blankMode && drawBuiltin4RBackground(ctx, designMeta.presetId, designMeta.color, page.w, page.h, !!template.doubleStrip);
   e.presetIsLight = presetBgActive && !isDarkPreset;
   e.presetId = presetBgActive ? designMeta.presetId : 'none';
-  e.design = !blankMode && draw4RDesign(ctx, id, page.w, page.h, 'backdrop', !!template.doubleStrip);
+  const customFit = (template.customLayout && template.customLayout.bgFit) || 'cover';
+  e.design = !blankMode && draw4RDesign(ctx, id, page.w, page.h, 'backdrop', !!template.doubleStrip, customFit);
   designActive = !!e.design;
 
   if (!template.fullBleed) {
@@ -5694,7 +6309,7 @@ function render4RPhoto(canvas, photos, style, colorMode, texts) {
 
   // Transparent PNG foreground overlay sits cleanly over photo frames
   if (!blankMode) {
-    draw4RDesign(ctx, id, page.w, page.h, 'overlay', !!template.doubleStrip);
+    draw4RDesign(ctx, id, page.w, page.h, 'overlay', !!template.doubleStrip, customFit);
   }
 
   if (!blankMode && typeof drawSmartBrand4R === 'function') {

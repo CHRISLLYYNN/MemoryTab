@@ -887,6 +887,27 @@ let config = {
   // uploaded transparent PNG stickers used inside custom layouts, keyed by sticker id
   customStickerImages4R: {},
 
+  // uploaded standalone images & brand kit assets used in Layout Studio, keyed by asset id
+  customLayoutAssets: {},
+
+  // uploaded custom TTF/OTF/WOFF2 fonts: [{ id, label, family, format, dataUrl }]
+  customFonts4R: [],
+
+  // Studio Brand Kit: reusable logos, colors, decorative assets, default texts
+  brandKit: {
+    logos: [],
+    colors: ['#28231F', '#F5F2EB', '#EAE5DA', '#C2A676', '#544F49', '#FFFFFF'],
+    assets: [],
+    defaultText: '',
+    defaultFooter: 'Keep this memory forever.'
+  },
+
+  // Layout Studio autosave draft & version history snapshots
+  layoutBuilderDrafts: {
+    autosave: null,
+    versions: {}
+  },
+
   // audio & video guestbook (optional prompt after printing)
   guestbookEnabled: true,
   guestbookMode: "both",     // "both" | "video" | "audio"

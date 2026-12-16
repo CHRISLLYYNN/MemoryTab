@@ -22,7 +22,7 @@
 
   function isStandalonePwa() {
     return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
-      || window.navigator.standalone === true;
+      || (typeof navigator !== 'undefined' && navigator.standalone === true);
   }
 
   function isIosBrowser() {
@@ -164,11 +164,24 @@
     }
 
     try {
-      swActiveState = navigator.serviceWorker.controller ? 'ready' : 'installing';
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      swActiveState = hadController ? 'ready' : 'installing';
       updatePwaStatusUi();
 
-      const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+      let reloadedForSw = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloadedForSw) return;
+        if (typeof window.builderOpenHistoryModal !== 'function' && navigator.onLine !== false) {
+          reloadedForSw = true;
+          window.location.reload();
+        }
+      });
+
+      const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' });
       swRegistration = reg;
+      if (navigator.onLine !== false && typeof reg.update === 'function') {
+        reg.update().catch(() => {});
+      }
       if (reg.active) {
         swActiveState = 'ready';
       }

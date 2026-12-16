@@ -1014,8 +1014,49 @@
 
       <!-- EVENT STATS -->
       <div class="admin-card" data-group="stats">
-        <h3>📊 Event Stats</h3>
-        <p id="stat-since" class="hint"></p>
+        <div class="stat-head-row">
+          <div>
+            <h3>📊 Event Stats</h3>
+            <p id="stat-since" class="hint"></p>
+          </div>
+          <div class="stat-scope-bar" role="group" aria-label="Filter event stats by print style">
+            <button type="button" id="stat-scope-all" class="stat-scope-btn active" aria-pressed="true" onclick="setStatsScope('all')">All Styles</button>
+            <button type="button" id="stat-scope-photo4r" class="stat-scope-btn" aria-pressed="false" onclick="setStatsScope('photo4r')">Colored 4R</button>
+            <button type="button" id="stat-scope-thermal" class="stat-scope-btn" aria-pressed="false" onclick="setStatsScope('thermal')">Receipt Strip</button>
+          </div>
+        </div>
+
+        <div class="stat-style-split">
+          <div class="stat-split-cards">
+            <div class="stat-split-card is-colored">
+              <div class="stat-split-title">
+                <span class="stat-style-badge is-colored">4R</span>
+                <strong>Colored 4R</strong>
+              </div>
+              <div class="stat-split-metrics">
+                <div><b id="stat-colored-sessions">0</b><span>Sessions</span></div>
+                <div><b id="stat-colored-prints">0</b><span>Prints</span></div>
+                <div><b id="stat-colored-qr">0</b><span>Digital</span></div>
+              </div>
+            </div>
+            <div class="stat-split-card is-receipt">
+              <div class="stat-split-title">
+                <span class="stat-style-badge is-receipt">RCPT</span>
+                <strong>Receipt Strip</strong>
+              </div>
+              <div class="stat-split-metrics">
+                <div><b id="stat-receipt-sessions">0</b><span>Sessions</span></div>
+                <div><b id="stat-receipt-prints">0</b><span>Prints</span></div>
+                <div><b id="stat-receipt-qr">0</b><span>Digital</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="stat-split-bar-track" aria-hidden="true">
+            <div id="stat-split-colored-fill" class="stat-split-bar-fill" style="width: 50%;"></div>
+          </div>
+          <div id="stat-split-ratio-label" class="stat-split-ratio-label">No Colored or Receipt prints recorded yet</div>
+        </div>
+
         <div class="stat-grid">
           <div class="stat"><b id="stat-sessions">0</b><span>Guest sessions</span></div>
           <div class="stat"><b id="stat-prints">0</b><span>Prints</span></div>
@@ -1304,108 +1345,266 @@
         </div>
       </div>
 
-      <!-- INTERACTIVE CUSTOM LAYOUT BUILDER -->
-      <div class="admin-card builder-card" data-group="builder">
+      <!-- INTERACTIVE LAYOUT STUDIO -->
+      <div class="admin-card builder-card studio-shell" data-group="builder">
         <div class="builder-header-row">
-          <div>
-            <h3>✨ Custom Layout Builder</h3>
-            <p class="hint">Create your own 4×6, 2×6, or 80mm thermal receipt layouts: drag and resize photo slots, customize fonts and text, and decorate with stickers.</p>
+          <div class="studio-title-block">
+            <span class="studio-eyebrow">MEMORY TAB · LAYOUT STUDIO</span>
+            <h3>Photobooth Layout Studio</h3>
+            <p class="hint">Design editorial 4×6, 2×6 strip, and thermal receipt layouts with layered precision and calibrated print margins.</p>
           </div>
           <div class="builder-header-actions">
-            <button type="button" class="btn-secondary" onclick="builderNewLayout('4x6')">+ New 4×6</button>
-            <button type="button" class="btn-secondary" onclick="builderNewLayout('2x6')">+ New 2×6 ×2 Strip</button>
-            <button type="button" class="btn-secondary" onclick="builderNewLayout('4x6l')">+ New Landscape</button>
-            <button type="button" class="btn-secondary" onclick="builderNewLayout('receipt')">🧾 + New Receipt Strip</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderNewLayout('4x6')">+ 4×6 Portrait</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderNewLayout('2x6')">+ 2×6 ×2 Strip</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderNewLayout('4x6l')">+ 4×6 Landscape</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderNewLayout('receipt')">+ Receipt Strip</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderOpenBrandKit()">Brand Kit</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderOpenHistoryModal()">History</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderExportLayoutJson()">Export JSON</button>
+            <label class="btn-secondary studio-btn-sm builder-upload-btn" title="Import a single layout JSON file">
+              Import JSON
+              <input type="file" id="builder-import-json-file" accept="application/json,.json" hidden onchange="builderImportLayoutJson(event)" />
+            </label>
+            <label class="btn-primary studio-btn-sm builder-upload-btn" title="Upload a finished PNG, JPG, or PDF photobooth template and auto-detect photo slots">
+              Import Ready-Made Layout
+              <input type="file" id="builder-import-readymade-file" accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf" hidden onchange="builderStartImportReadyMade(event)" />
+            </label>
+          </div>
+        </div>
+
+        <div id="builder-draft-banner" class="studio-draft-banner" hidden>
+          <div>
+            <strong>Unsaved draft found</strong>
+            <span id="builder-draft-meta" class="hint"></span>
+          </div>
+          <div class="studio-draft-actions">
+            <button type="button" class="btn-primary studio-btn-sm" onclick="builderRestoreAutosaveDraft()">Restore Draft</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderDismissAutosaveDraft()">Dismiss</button>
           </div>
         </div>
 
         <div class="builder-saved-bar">
-          <span class="builder-saved-label">Your Custom Layouts:</span>
+          <span class="builder-saved-label">Saved Layouts</span>
           <div id="builder-saved-list" class="builder-saved-list"></div>
         </div>
 
-        <div class="builder-meta-grid">
+        <div class="builder-meta-grid studio-meta-grid">
           <div class="form-group">
             <label>Layout Name</label>
-            <input type="text" id="builder-name" maxlength="32" placeholder="e.g. Garden Wedding 3-Pose" oninput="builderUpdateMeta()" />
+            <input type="text" id="builder-name" maxlength="40" placeholder="e.g. Seoul Editorial 3-Pose" oninput="builderUpdateMeta()" />
           </div>
           <div class="form-group">
             <label>Badge Code</label>
             <input type="text" id="builder-code" maxlength="6" placeholder="C1" oninput="builderUpdateMeta()" />
           </div>
           <div class="form-group">
-            <label>Sheet Format</label>
-            <button type="button" class="btn-secondary" id="builder-undo-btn" onclick="builderUndo()" title="Undo (Ctrl+Z)">↶ Undo</button>
-            <button type="button" class="btn-secondary" id="builder-redo-btn" onclick="builderRedo()" title="Redo (Ctrl+Y)">↷ Redo</button>
-            <span id="builder-status" class="hint" style="margin-left: 8px;"></span>
-            <label class="builder-snap-toggle" title="Show the layout at its printed size"><input type="checkbox" id="builder-true-size" onchange="builderTrueSize = this.checked; renderBuilderCanvas()" /> True size</label>
-            <select id="builder-size" onchange="builderChangeSize(this.value)">
-              <option value="4x6">4×6 Portrait (1200 × 1800)</option>
-              <option value="4x6l">4×6 Landscape (1800 × 1200)</option>
-              <option value="2x6">2×6 ×2 Double Strip (1200 × 1800)</option>
-              <option value="receipt">🧾 Receipt Strip (576 × 1100 · Thermal)</option>
-            </select>
+            <label>Sheet Format &amp; Paper</label>
+            <div class="studio-inline-row">
+              <select id="builder-size" onchange="builderChangeSize(this.value)">
+                <option value="4x6">4×6 Portrait (1200 × 1800 px · 300 DPI)</option>
+                <option value="4x6l">4×6 Landscape (1800 × 1200 px · 300 DPI)</option>
+                <option value="2x6">2×6 ×2 Double Strip (1200 × 1800 px · 300 DPI)</option>
+                <option value="receipt">Receipt Strip (Thermal · 203 DPI)</option>
+              </select>
+              <label class="builder-snap-toggle" id="builder-paper-wrap" hidden>
+                Roll
+                <select id="builder-paper-width" onchange="builderChangePaperWidth(this.value)">
+                  <option value="576">80 mm</option>
+                  <option value="384">58 mm</option>
+                </select>
+              </label>
+            </div>
           </div>
           <div class="form-group">
-            <label>Paper Color</label>
+            <label>Canvas Backdrop &amp; Texture</label>
             <div class="builder-bg-controls">
-              <input type="color" id="builder-bg-color" value="#fffdf6" oninput="builderUpdateMeta()" />
-              <label class="btn-secondary builder-upload-btn" title="Upload background image">
-                🖼️ BG Image
+              <select id="builder-bg-type" onchange="builderUpdateBackdrop()" title="Backdrop fill type">
+                <option value="solid">Solid</option>
+                <option value="gradient">Gradient</option>
+              </select>
+              <input type="color" id="builder-bg-color" value="#fffdf6" oninput="builderUpdateBackdrop()" title="Primary background color" />
+              <span id="builder-bg-grad-wrap" class="studio-inline-row" hidden>
+                <input type="color" id="builder-bg-color2" value="#EAE5DA" oninput="builderUpdateBackdrop()" title="Gradient end color" />
+                <input type="number" id="builder-bg-angle" min="0" max="360" step="15" value="135" class="studio-mini-num" oninput="builderUpdateBackdrop()" title="Gradient angle (deg)" />
+              </span>
+              <select id="builder-texture" onchange="builderUpdateBackdrop()" title="Subtle paper/grain overlay">
+                <option value="none">No Texture</option>
+                <option value="paper">Fine Paper</option>
+                <option value="grain">Film Grain</option>
+                <option value="linen">Woven Linen</option>
+                <option value="dots">Micro Dots</option>
+                <option value="grid-fine">Editorial Grid</option>
+              </select>
+              <input type="range" id="builder-texture-opacity" min="5" max="90" value="35" style="width:62px;" oninput="builderUpdateBackdrop()" title="Texture strength" />
+              <label class="btn-secondary studio-btn-sm builder-upload-btn" title="Upload full-sheet background artwork">
+                BG Image
                 <input type="file" id="builder-bg-file" accept="image/*" hidden onchange="builderUploadBg(event)" />
               </label>
-              <button type="button" class="btn-secondary" id="builder-bg-clear" onclick="builderClearBg()" hidden>✕</button>
+              <button type="button" class="btn-secondary studio-btn-sm" id="builder-bg-clear" onclick="builderClearBg()" hidden title="Clear background image">Clear BG</button>
             </div>
           </div>
         </div>
 
-        <div class="builder-toolbar">
-          <button type="button" class="btn-secondary" onclick="builderAddSlot()">📷 + Photo Slot</button>
-          <button type="button" class="btn-secondary" onclick="builderAddText()">✏️ + Text</button>
-          <button type="button" class="btn-secondary" id="builder-sticker-toggle" onclick="builderToggleStickers()">⭐ + Stickers</button>
-          <button type="button" class="btn-secondary" id="builder-sync-strips-btn" hidden onclick="builderSyncStrips()" title="Mirror left and right 2×6 strips at exact equal sizes">⇄ Match 2 Strips</button>
-          <label class="builder-snap-toggle"><input type="checkbox" id="builder-snap" checked /> Snap guides</label>
-          <label class="builder-snap-toggle" id="builder-paper-wrap" hidden>Paper: <select id="builder-paper-width" onchange="builderChangePaperWidth(this.value)"><option value="576">80 mm</option><option value="384">58 mm</option></select></label>
-            <button type="button" class="btn-secondary" id="builder-print-test-btn" hidden style="padding: 6px 10px; font-size: 12px;" onclick="builderPrintTest()">🧪 Print test</button>
-          <label class="builder-snap-toggle" id="builder-thermal-wrap" hidden><input type="checkbox" id="builder-thermal-preview" onchange="renderBuilderCanvas()" /> 1-bit Thermal preview</label>
+        <!-- Primary Studio Toolbar -->
+        <div class="builder-toolbar studio-toolbar">
+          <div class="studio-tool-group" aria-label="Insert elements">
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddSlot()">+ Photo Slot</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddText()">+ Text</button>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-shape-toggle" onclick="builderToggleTray('shape')">+ Shape</button>
+            <label class="btn-secondary studio-btn-sm builder-upload-btn" title="Upload image element">
+              + Image
+              <input type="file" id="builder-image-upload" accept="image/*" hidden onchange="builderUploadImageElement(event)" />
+            </label>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-frame-toggle" onclick="builderToggleTray('frame')">+ Frame</button>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-sticker-toggle" onclick="builderToggleTray('sticker')">+ Stickers</button>
+            <label class="btn-secondary studio-btn-sm builder-upload-btn" title="Upload custom TTF, OTF, or WOFF2 font">
+              + Font
+              <input type="file" id="builder-font-upload" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff2" hidden onchange="builderUploadFont(event)" />
+            </label>
+          </div>
+
+          <div class="studio-tool-group" aria-label="Edit and selection">
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-undo-btn" onclick="builderUndo()" title="Undo (Ctrl+Z)">Undo</button>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-redo-btn" onclick="builderRedo()" title="Redo (Ctrl+Y)">Redo</button>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-multiselect-btn" onclick="builderToggleMultiSelectMode()" title="Toggle tap-to-add multi-select mode for touchscreens">Multi-Select</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderCopySelection()" title="Copy (Ctrl+C)">Copy</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderPasteSelection()" title="Paste (Ctrl+V)">Paste</button>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-group-btn" onclick="builderGroupSelection()" title="Group selected elements (Ctrl+G)">Group</button>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-ungroup-btn" onclick="builderUngroupSelection()" title="Ungroup (Ctrl+Shift+G)">Ungroup</button>
+          </div>
+
+          <div class="studio-tool-group" aria-label="View, guides, and print">
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderStepZoom(-0.1)" title="Zoom out">−</button>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-zoom-label" onclick="builderFitZoom()" title="Fit to screen">Fit</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderStepZoom(0.1)" title="Zoom in">+</button>
+            <label class="builder-snap-toggle" title="Show layout at true physical print size">
+              <input type="checkbox" id="builder-true-size" onchange="builderSetTrueSize(this.checked)" /> True Size
+            </label>
+            <label class="builder-snap-toggle" title="Show canvas grid">
+              <input type="checkbox" id="builder-grid-toggle" onchange="renderBuilderCanvas()" /> Grid
+            </label>
+            <select id="builder-grid-size" class="studio-mini-select" onchange="renderBuilderCanvas()" title="Grid spacing">
+              <option value="24">24px</option>
+              <option value="48" selected>48px</option>
+              <option value="100">100px</option>
+            </select>
+            <label class="builder-snap-toggle" title="Snap to guides and sibling edges">
+              <input type="checkbox" id="builder-snap" checked /> Snap
+            </label>
+            <select id="builder-snap-threshold" class="studio-mini-select" title="Snap sensitivity">
+              <option value="8">8px</option>
+              <option value="16" selected>16px</option>
+              <option value="24">24px</option>
+            </select>
+            <label class="builder-snap-toggle" title="Show Canon SELPHY / thermal print-safe margins &amp; bleed perimeter">
+              <input type="checkbox" id="builder-safe-guides" checked onchange="builderRenderOverlay()" /> Print Guides
+            </label>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-sync-strips-btn" hidden onclick="builderSyncStrips()" title="Mirror left and right 2×6 strips">Match 2 Strips</button>
+            <label class="builder-snap-toggle" id="builder-thermal-wrap" hidden>
+              <input type="checkbox" id="builder-thermal-preview" onchange="renderBuilderCanvas()" /> 1-bit Preview
+            </label>
+          </div>
+
           <div class="builder-toolbar-spacer"></div>
-          <button type="button" class="btn-secondary" id="builder-duplicate-layout-btn" onclick="builderDuplicateLayout()" hidden>⧉ Save Copy</button>
-          <button type="button" class="btn-danger" id="builder-delete-layout-btn" onclick="builderDeleteLayout()" hidden>🗑️ Delete</button>
-          <button type="button" class="btn-primary" onclick="builderSaveLayout()">💾 Save Layout</button>
+
+          <div class="studio-tool-group" aria-label="Save and export">
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-print-test-btn" hidden onclick="builderPrintTest()">Print Test</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderOpenPrintPreview()">Print Preview</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderExportHighResPng()">Export PNG</button>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-duplicate-layout-btn" onclick="builderDuplicateLayout()" hidden>Duplicate</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderSaveAsNewLayout()" title="Save a new copy with a new ID">Save As New</button>
+            <button type="button" class="btn-danger studio-btn-sm" id="builder-delete-layout-btn" onclick="builderDeleteLayout()" hidden>Delete</button>
+            <button type="button" class="btn-primary studio-btn-sm" onclick="builderSaveLayout()">Save Layout</button>
+          </div>
+        </div>
+
+        <!-- Expandable Insert Trays -->
+        <div id="builder-shape-tray" class="builder-sticker-tray studio-subtray" hidden>
+          <div class="builder-sticker-tray-head">
+            <span>Add Geometric or Editorial Shape</span>
+            <div class="studio-chip-actions">
+              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddShape('rect')">Rectangle</button>
+              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddShape('pill')">Rounded Pill</button>
+              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddShape('circle')">Circle / Oval</button>
+              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddShape('arch')">Editorial Arch</button>
+              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddShape('line')">Hairline Rule</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="builder-frame-tray" class="builder-sticker-tray studio-subtray" hidden>
+          <div class="builder-sticker-tray-head">
+            <span>Add Standalone Decorative Frame Overlay</span>
+            <div class="studio-chip-actions">
+              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddFrame('double-hairline')">Double Hairline</button>
+              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddFrame('corner-brackets')">Corner Brackets</button>
+              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddFrame('editorial-mat')">Gallery Mat</button>
+              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddFrame('film-border')">35mm Film</button>
+              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddFrame('stamp-edge')">Postage Stamp</button>
+              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddFrame('botanical-border')">Botanical Vine</button>
+            </div>
+          </div>
         </div>
 
         <div id="builder-sticker-tray" class="builder-sticker-tray" hidden>
           <div class="builder-sticker-tray-head">
-            <span>Tap a sticker to place it on the layout</span>
-            <label class="btn-secondary builder-upload-btn">
-              📤 Upload PNG Sticker
+            <span>Tap a sticker or upload PNG artwork</span>
+            <label class="btn-secondary studio-btn-sm builder-upload-btn">
+              Upload PNG Sticker
               <input type="file" id="builder-sticker-upload" accept="image/*" hidden onchange="builderUploadSticker(event)" />
             </label>
           </div>
           <div id="builder-sticker-grid" class="builder-sticker-grid"></div>
         </div>
 
-        <div class="builder-workspace">
+        <!-- Main Studio Workspace -->
+        <div class="builder-workspace studio-workspace">
           <div class="builder-stage-column">
             <div id="builder-stage-wrap" class="builder-stage-wrap">
               <div id="builder-canvas-box" class="builder-canvas-box">
                 <canvas id="builder-canvas" width="1200" height="1800"></canvas>
+                <div id="builder-guides-overlay" class="builder-guides-overlay"></div>
                 <div id="builder-overlay" class="builder-overlay"></div>
               </div>
             </div>
-            <p class="hint" style="text-align: center; margin-top: 8px;">Drag elements to move · Drag corners/edges to resize · Tap an item to customize it</p>
+            <div class="studio-status-bar">
+              <span id="builder-status" class="studio-status-text"></span>
+              <span class="hint">Drag to move · Handles to resize · Top knob to rotate · Shift/Multi-Select for alignment &amp; grouping</span>
+            </div>
           </div>
 
           <div class="builder-side-column">
+            <div id="builder-align-bar" class="studio-align-bar">
+              <span class="studio-align-label">Align &amp; Distribute</span>
+              <div class="builder-chip-row">
+                <button type="button" class="builder-mini-btn" onclick="builderAlignSelection('left')" title="Align Left">L</button>
+                <button type="button" class="builder-mini-btn" onclick="builderAlignSelection('centerX')" title="Align Center Horizontal">C</button>
+                <button type="button" class="builder-mini-btn" onclick="builderAlignSelection('right')" title="Align Right">R</button>
+                <button type="button" class="builder-mini-btn" onclick="builderAlignSelection('top')" title="Align Top">T</button>
+                <button type="button" class="builder-mini-btn" onclick="builderAlignSelection('centerY')" title="Align Middle Vertical">M</button>
+                <button type="button" class="builder-mini-btn" onclick="builderAlignSelection('bottom')" title="Align Bottom">B</button>
+                <button type="button" class="builder-mini-btn" onclick="builderDistributeSelection('h')" title="Distribute Horizontally (3+ selected)">Dist H</button>
+                <button type="button" class="builder-mini-btn" onclick="builderDistributeSelection('v')" title="Distribute Vertically (3+ selected)">Dist V</button>
+              </div>
+            </div>
+
             <div id="builder-inspector" class="builder-inspector">
               <div class="builder-empty-inspector">
                 <b>No element selected</b>
-                <p>Tap a photo slot, text box, or sticker on the canvas — or add a new one above.</p>
+                <p>Select a photo slot, text layer, shape, image, frame, or sticker on the canvas to edit its properties.</p>
               </div>
             </div>
 
             <div class="builder-layers-box">
-              <div class="builder-layers-title">Layers (front to back)</div>
+              <div class="studio-layers-head">
+                <span class="builder-layers-title">Layers (Front to Back)</span>
+                <div class="builder-chip-row">
+                  <button type="button" class="builder-mini-btn" onclick="builderMoveLayer('front')" title="Bring to Front">Front</button>
+                  <button type="button" class="builder-mini-btn" onclick="builderMoveLayer(1)" title="Bring Forward">Up</button>
+                  <button type="button" class="builder-mini-btn" onclick="builderMoveLayer(-1)" title="Send Backward">Down</button>
+                  <button type="button" class="builder-mini-btn" onclick="builderMoveLayer('back')" title="Send to Back">Back</button>
+                </div>
+              </div>
               <div id="builder-layers" class="builder-layers"></div>
             </div>
           </div>
@@ -2019,6 +2218,139 @@
     </div>
   </div>
 
+  <!-- Layout Studio Unsaved Changes Guard Modal -->
+  <div id="builder-unsaved-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="builder-unsaved-title" onclick="if(event.target===this)builderResolveUnsaved('cancel')">
+    <div class="modal-card">
+      <h3 id="builder-unsaved-title">Unsaved Layout Changes</h3>
+      <p id="builder-unsaved-message">You have unsaved edits in Layout Studio. Save before leaving?</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" onclick="builderResolveUnsaved('cancel')">Stay</button>
+        <button type="button" class="btn-secondary" onclick="builderResolveUnsaved('discard')">Discard</button>
+        <button type="button" class="btn-primary" onclick="builderResolveUnsaved('save')">Save &amp; Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Layout Studio Version History Modal -->
+  <div id="builder-history-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="builder-history-title" onclick="if(event.target===this)builderCloseHistoryModal()">
+    <div class="modal-card studio-modal-wide">
+      <div class="studio-modal-head">
+        <h3 id="builder-history-title">Version History</h3>
+        <button type="button" class="btn-secondary studio-btn-sm" onclick="builderSaveSnapshotNow()">Save Snapshot</button>
+      </div>
+      <p class="hint">Snapshots are recorded when saving layouts or on demand. Restore any point in time.</p>
+      <div id="builder-history-list" class="studio-history-list"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" onclick="builderCloseHistoryModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Layout Studio Brand Kit Modal -->
+  <div id="builder-brandkit-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="builder-brandkit-title" onclick="if(event.target===this)builderCloseBrandKit()">
+    <div class="modal-card studio-modal-wide">
+      <div class="studio-modal-head">
+        <h3 id="builder-brandkit-title">Studio Brand Kit</h3>
+        <button type="button" class="btn-secondary studio-btn-sm" onclick="builderCloseBrandKit()">Done</button>
+      </div>
+      <div id="builder-brandkit-body" class="studio-brandkit-body"></div>
+    </div>
+  </div>
+
+  <!-- Layout Studio Print Preview Modal -->
+  <div id="builder-preview-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="builder-preview-title" onclick="if(event.target===this)builderClosePrintPreview()">
+    <div class="modal-card studio-modal-wide">
+      <div class="studio-modal-head">
+        <div>
+          <h3 id="builder-preview-title">Calibrated Print Preview</h3>
+          <p id="builder-preview-meta" class="hint"></p>
+        </div>
+        <div class="studio-chip-actions">
+          <label class="builder-snap-toggle"><input type="checkbox" id="builder-preview-safe-apply" checked onchange="builderRefreshPrintPreview()" /> Apply Canon/Thermal Print Scaling</label>
+          <button type="button" class="btn-primary studio-btn-sm" onclick="builderExportHighResPng(true)">Download Print PNG</button>
+          <button type="button" class="btn-secondary studio-btn-sm" onclick="builderClosePrintPreview()">Close</button>
+        </div>
+      </div>
+      <div class="studio-preview-stage">
+        <canvas id="builder-preview-canvas"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import Ready-Made Layout: AI + Pixel CV Detection Review Modal -->
+  <div id="builder-import-review-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="import-review-title" onclick="if(event.target===this)builderCloseImportModal()">
+    <div class="modal-card import-review-modal-card">
+      <div class="studio-modal-head">
+        <div>
+          <span class="studio-eyebrow">AI VISION + COMPUTER VISION</span>
+          <h3 id="import-review-title">Review Detected Photo Slots</h3>
+          <p id="import-review-status" class="hint">Analyzing uploaded layout…</p>
+        </div>
+        <div class="studio-chip-actions">
+          <button type="button" class="btn-secondary studio-btn-sm" onclick="builderReanalyzeImportSlots()">Re-Analyze</button>
+          <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddManualImportSlot()">+ Add Slot</button>
+          <button type="button" class="btn-secondary studio-btn-sm" onclick="builderCloseImportModal()">Cancel</button>
+          <button type="button" class="btn-primary studio-btn-sm" onclick="builderConfirmImportLayout()">Confirm &amp; Save Layout</button>
+        </div>
+      </div>
+
+      <div id="import-uncertain-banner" class="import-uncertain-banner" hidden></div>
+
+      <div class="import-meta-strip">
+        <label class="import-meta-field">
+          <span>Layout Name</span>
+          <input type="text" id="import-layout-name" maxlength="40" placeholder="Imported Design" />
+        </label>
+        <label class="import-meta-field import-meta-code">
+          <span>Code</span>
+          <input type="text" id="import-layout-code" maxlength="6" placeholder="C1" />
+        </label>
+        <label class="import-meta-field">
+          <span>Output Format</span>
+          <select id="import-layout-format" onchange="builderChangeImportFormat(this.value)">
+            <option value="4x6">4×6 Portrait (1200×1800)</option>
+            <option value="4x6l">4×6 Landscape (1800×1200)</option>
+            <option value="2x6">2×6 Double Strip (×2 Mirrored)</option>
+            <option value="receipt">Thermal Receipt Strip</option>
+          </select>
+        </label>
+        <label id="import-pdf-page-wrap" class="import-meta-field" hidden>
+          <span>PDF Page</span>
+          <select id="import-pdf-page" onchange="builderChangeImportPdfPage(this.value)"></select>
+        </label>
+        <label class="import-meta-field import-meta-color">
+          <span>Sheet Fill</span>
+          <input type="color" id="import-bg-color" value="#ffffff" />
+        </label>
+        <label class="import-meta-field">
+          <span>Artwork Layer</span>
+          <select id="import-artwork-layer">
+            <option value="backdrop">Backdrop (photos clip inside frames)</option>
+            <option value="overlay">Foreground Overlay (transparent cutouts)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="import-review-grid">
+        <div class="import-stage-pane">
+          <div class="import-stage-tip hint">Drag slots to move, use handles to resize/rotate, or drag on empty canvas to draw a missing slot.</div>
+          <div id="import-review-stage" class="import-review-stage">
+            <div id="import-review-box" class="import-review-box">
+              <canvas id="import-review-canvas"></canvas>
+              <div id="import-review-overlay" class="import-review-overlay"></div>
+            </div>
+          </div>
+        </div>
+        <div class="import-slots-pane">
+          <div class="studio-layers-head">
+            <span class="builder-layers-title">Detected Openings &amp; Masks</span>
+          </div>
+          <div id="import-slots-list" class="import-slots-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- iOS Safari Add-to-Home-Screen Offline Kiosk Guide Modal -->
   <div id="ios-pwa-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ios-pwa-title" onclick="if(event.target===this)closeIosPwaModal()">
     <div class="modal-card">
@@ -2047,6 +2379,25 @@
   <script src="js/templates.js"></script>
   <script src="js/photo4r.js"></script>
   <script src="js/layout-builder.js"></script>
+  <script src="js/layout-import.js"></script>
+  <script>
+    if ((typeof builderOpenHistoryModal !== 'function' || typeof builderStartImportReadyMade !== 'function') && 'caches' in window && navigator.onLine !== false) {
+      caches.keys().then(function (keys) {
+        return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+      }).then(function () {
+        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+          return navigator.serviceWorker.getRegistrations().then(function (regs) {
+            return Promise.all(regs.map(function (r) { return r.update().catch(function () {}); }));
+          });
+        }
+      }).finally(function () {
+        if (!sessionStorage.getItem('mt_sw_recovered_v4')) {
+          sessionStorage.setItem('mt_sw_recovered_v4', '1');
+          location.reload();
+        }
+      });
+    }
+  </script>
   <script src="js/bluetooth.js"></script>
   <script src="js/stats.js"></script>
   <script src="js/gif-encoder.js"></script>

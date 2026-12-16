@@ -135,6 +135,10 @@ const HEAVY_CONFIG_KEYS = [
   'customLayouts4R',
   'customReceiptLayouts',
   'customStickerImages4R',
+  'customLayoutAssets',
+  'customFonts4R',
+  'brandKit',
+  'layoutBuilderDrafts',
   'startPhotoData',
   'startBgLandscape',
   'startBgPortrait',
@@ -264,6 +268,14 @@ function loadConfig() {
     config.layoutDesignSettings4R = designMeta4r;
     if (!Array.isArray(config.customLayouts4R)) config.customLayouts4R = [];
     if (!Array.isArray(config.customReceiptLayouts)) config.customReceiptLayouts = [];
+    if (!config.customLayoutAssets || typeof config.customLayoutAssets !== 'object') config.customLayoutAssets = {};
+    if (!Array.isArray(config.customFonts4R)) config.customFonts4R = [];
+    if (!config.brandKit || typeof config.brandKit !== 'object') {
+      config.brandKit = { logos: [], colors: ['#28231F', '#F5F2EB', '#EAE5DA', '#C2A676', '#544F49', '#FFFFFF'], assets: [], defaultText: '', defaultFooter: 'Keep this memory forever.' };
+    }
+    if (!config.layoutBuilderDrafts || typeof config.layoutBuilderDrafts !== 'object') {
+      config.layoutBuilderDrafts = { autosave: null, versions: {} };
+    }
     // the receipt header used to default to the studio name; move it to the new title
     if (config.receiptHeaderTitle === 'AESTHETIC STUDIO') config.receiptHeaderTitle = 'Memory Tab';
     // older installs had a working link but no on/off flag
@@ -420,7 +432,11 @@ function migrateLegacy4RWords(words4r) {
    ========================================================= */
 
 function toggleAdminPanel() {
-  if (isAdminOpen) { goToStartPage(); return; }
+  if (isAdminOpen) {
+    if (typeof builderGuardUnsaved === 'function' && !builderGuardUnsaved(() => goToStartPage())) return;
+    goToStartPage();
+    return;
+  }
   const modal = document.getElementById('admin-login');
   document.getElementById('admin-pass-input').value = '';
   document.getElementById('admin-pass-error').innerText = '';
@@ -470,7 +486,10 @@ function showToast(message) {
   showToast.timer = setTimeout(() => toast.classList.remove('active'), 4000);
 }
 
-function exitAdmin() { goToStartPage(); }
+function exitAdmin() {
+  if (typeof builderGuardUnsaved === 'function' && !builderGuardUnsaved(() => goToStartPage())) return;
+  goToStartPage();
+}
 
 function hasGuestProgress() {
   if (currentStep === 'start' || currentStep === 'qr') return false;
@@ -674,11 +693,21 @@ async function importSettings(event) {
     if (!Array.isArray(config.customLayouts4R)) config.customLayouts4R = [];
     if (!Array.isArray(config.customReceiptLayouts)) config.customReceiptLayouts = [];
     if (!config.customStickerImages4R || typeof config.customStickerImages4R !== 'object') config.customStickerImages4R = {};
+    if (!config.customLayoutAssets || typeof config.customLayoutAssets !== 'object') config.customLayoutAssets = {};
+    if (!Array.isArray(config.customFonts4R)) config.customFonts4R = [];
+    if (!config.brandKit || typeof config.brandKit !== 'object') {
+      config.brandKit = { logos: [], colors: ['#28231F', '#F5F2EB', '#EAE5DA', '#C2A676', '#544F49', '#FFFFFF'], assets: [], defaultText: '', defaultFooter: 'Keep this memory forever.' };
+    }
+    if (!config.layoutBuilderDrafts || typeof config.layoutBuilderDrafts !== 'object') {
+      config.layoutBuilderDrafts = { autosave: null, versions: {} };
+    }
     if (data.stats && typeof data.stats === 'object') { stats = Object.assign(defaultStats(), data.stats); saveStats(); }
     await persistHeavyConfig();
     saveConfig();
     preload4RDesigns();
     if (typeof preloadCustomStickers === 'function') preloadCustomStickers();
+    if (typeof preloadCustomLayoutAssets === 'function') preloadCustomLayoutAssets();
+    if (typeof loadCustomUploadedFonts === 'function') await loadCustomUploadedFonts();
     buildAdminLayoutToggles();
     applyAdminSettings();
     syncAdminFields();
@@ -2524,7 +2553,13 @@ function updateStepper(step) {
 }
 
 // Switch between the grouped sections of the admin dashboard
-function switchAdminTab(name) {
+function switchAdminTab(name, skipDirtyGuard) {
+  const currentActive = document.querySelector('.admin-tab.active');
+  if (!skipDirtyGuard && currentActive && currentActive.dataset.tab === 'builder' && name !== 'builder') {
+    if (typeof builderGuardUnsaved === 'function' && !builderGuardUnsaved(() => switchAdminTab(name, true))) {
+      return;
+    }
+  }
   if (name !== 'printer') stopAdminCamera();
   document.querySelectorAll('.admin-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   document.querySelectorAll('#admin-grid .admin-card').forEach(c => {
@@ -2861,6 +2896,9 @@ function goToLayoutPage() {
     updateLayoutConfirmBar();
   }
   showStep('layout');
+  if (typeof statRecordSessionStyle === 'function') {
+    statRecordSessionStyle(isPhoto4RMode() ? 'photo4r' : 'thermal');
+  }
   // The in-card title is hidden to keep the previews big; put the step hint in the header.
   const subEl = document.getElementById('header-subtitle');
   if (subEl) subEl.innerText = isPhoto4RMode() ? 'Choose your 4 × 6 photo style' : 'Tap a style to begin';
@@ -4968,6 +5006,8 @@ window.onload = async () => {
   buildAdminLayoutToggles();
   preload4RDesigns();
   if (typeof preloadCustomStickers === 'function') preloadCustomStickers();
+  if (typeof preloadCustomLayoutAssets === 'function') preloadCustomLayoutAssets();
+  if (typeof loadCustomUploadedFonts === 'function') await loadCustomUploadedFonts();
   syncAdminFields();
   applyAdminSettings();
   if (typeof syncPublicPaymentConfig === 'function') await syncPublicPaymentConfig();

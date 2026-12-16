@@ -27,6 +27,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const staticDir = path.join(__dirname, 'www');
 
+app.use('/api/layout/detect-slots', express.json({ limit: '10mb' }));
 app.use(express.json({ limit: '3mb' }));
 
 // Initialize store once on boot
@@ -991,12 +992,192 @@ app.post('/api/pay/admin/ledger/reset', requireAdminAuth, async (_req, res) => {
 });
 
 /* =========================================================
-   STATIC KIOSK APP & LOCAL OCR WORKER ASSETS
+   AI LAYOUT IMPORT & PHOTO SLOT DETECTION (GEMINI INTERACTIONS API)
+   ========================================================= */
+
+function sanitizeLayoutSlotDetection(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const x = Math.max(0, Math.min(0.98, Number(raw.x)));
+  const y = Math.max(0, Math.min(0.98, Number(raw.y)));
+  const w = Math.max(0.02, Math.min(1 - x, Number(raw.w)));
+  const h = Math.max(0.02, Math.min(1 - y, Number(raw.h)));
+  if (![x, y, w, h].every(Number.isFinite)) return null;
+  const allowedShapes = new Set(['rect', 'square', 'circle', 'oval', 'arch', 'custom']);
+  const shape = allowedShapes.has(String(raw.shape || '').toLowerCase())
+    ? String(raw.shape).toLowerCase()
+    : 'rect';
+  let rotationDeg = Number(raw.rotationDeg);
+  if (!Number.isFinite(rotationDeg)) rotationDeg = 0;
+  rotationDeg = Math.max(-180, Math.min(180, Math.round(rotationDeg * 10) / 10));
+  let cornerRadiusPct = Number(raw.cornerRadiusPct);
+  if (!Number.isFinite(cornerRadiusPct)) cornerRadiusPct = 0;
+  cornerRadiusPct = Math.max(0, Math.min(0.5, cornerRadiusPct));
+  let confidence = Number(raw.confidence);
+  if (!Number.isFinite(confidence)) confidence = 0.75;
+  confidence = Math.max(0, Math.min(1, confidence));
+  return {
+    x,
+    y,
+    w,
+    h,
+    shape,
+    rotationDeg,
+    cornerRadiusPct,
+    confidence,
+    uncertain: Boolean(raw.uncertain) || confidence < 0.75,
+    reason: String(raw.reason || '').trim().slice(0, 140)
+  };
+}
+
+app.post('/api/layout/detect-slots', async (req, res) => {
+  const ai = getGeminiClient();
+  if (!ai) {
+    return res.status(503).json({
+      ok: false,
+      fallbackEligible: true,
+      code: 'no_api_key',
+      error: 'AI Vision is unavailable because GEMINI_API_KEY is not configured in Settings > Secrets.'
+    });
+  }
+
+  const imagePart = parseImageDataUrl(req.body?.imageDataUrl);
+  if (!imagePart || imagePart.data.length > 8 * 1024 * 1024) {
+    return res.status(400).json({ ok: false, error: 'Invalid or oversized layout image.' });
+  }
+
+  const srcW = Math.max(1, parseInt(req.body?.width, 10) || 1200);
+  const srcH = Math.max(1, parseInt(req.body?.height, 10) || 1800);
+  const hasTransparency = Boolean(req.body?.hasTransparency);
+  const rawCv = Array.isArray(req.body?.cvCandidates) ? req.body.cvCandidates.slice(0, 24) : [];
+  const cvSummary = rawCv.map((c, idx) => ({
+    idx: idx + 1,
+    x: Math.round((Number(c.x) || 0) * 1000) / 1000,
+    y: Math.round((Number(c.y) || 0) * 1000) / 1000,
+    w: Math.round((Number(c.w) || 0) * 1000) / 1000,
+    h: Math.round((Number(c.h) || 0) * 1000) / 1000,
+    shape: String(c.shape || 'rect'),
+    rot: Math.round((Number(c.rotationDeg) || 0) * 10) / 10
+  }));
+
+  const systemInstruction = [
+    'You are an expert computer vision analyst for photobooth print templates (4x6 cards, 2x6 photo strips, and 58mm/80mm thermal receipts).',
+    'Your job is to locate every true PHOTO PLACEHOLDER / PHOTO OPENING where guest camera photos should be placed.',
+    'STRICT EXCLUSION RULES:',
+    '- Ignore outer page borders, decorative lines, ribbons, stickers, QR codes, barcodes, logos, date/event text banners, blank header/footer bars, and small icons.',
+    '- Do NOT mistake text boxes, decorative callout boxes, or nested double-border trim lines for photo slots.',
+    'COORDINATE CONVENTION:',
+    '- All coordinates are normalized [0.0 .. 1.0] relative to the full uploaded image width and height.',
+    '- Return (x, y, w, h) for the UNROTATED bounding box centered at (x + w/2, y + h/2), plus rotationDeg (clockwise degrees) when a photo frame is tilted (like rotated polaroids).',
+    '- Detect openings regardless of fill color: solid white frames, black/dark placeholders, pastel/colored boxes, sample/demo photos inside frames, or transparent cutout holes.',
+    '- Set shape to one of: rect, square, circle, oval, arch, custom.',
+    '- Set uncertain=true when a boundary is low-contrast, partially occluded, ambiguous, or possibly decorative.'
+  ].join('\n');
+
+  const promptText = [
+    `Analyze this ready-made photobooth layout design (${srcW}x${srcH} px, hasTransparency=${hasTransparency}).`,
+    cvSummary.length
+      ? `Pre-computed pixel CV candidate regions (for cross-checking boundaries — verify, refine, merge/reject false decorative boxes, and add any photo frames CV missed): ${JSON.stringify(cvSummary)}`
+      : 'Locate all true photo openings directly from the image.',
+    'Return detectedFormat ("4x6", "4x6l", "2x6", or "receipt"), hasTransparentSlots, notes, and the sorted list of photo slots.'
+  ].join('\n');
+
+  const responseSchema = {
+    type: 'object',
+    properties: {
+      detectedFormat: { type: 'string', description: 'One of: 4x6, 4x6l, 2x6, receipt' },
+      hasTransparentSlots: { type: 'boolean' },
+      notes: { type: 'string' },
+      slots: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            x: { type: 'number', description: 'Left normalized 0..1' },
+            y: { type: 'number', description: 'Top normalized 0..1' },
+            w: { type: 'number', description: 'Width normalized 0..1' },
+            h: { type: 'number', description: 'Height normalized 0..1' },
+            shape: { type: 'string', description: 'rect, square, circle, oval, arch, or custom' },
+            rotationDeg: { type: 'number', description: 'Clockwise rotation in degrees (-180..180)' },
+            cornerRadiusPct: { type: 'number', description: 'Corner radius as fraction of min(w,h), 0..0.5' },
+            confidence: { type: 'number', description: '0..1 confidence score' },
+            uncertain: { type: 'boolean' },
+            reason: { type: 'string' }
+          },
+          required: ['x', 'y', 'w', 'h', 'shape', 'rotationDeg', 'confidence', 'uncertain']
+        }
+      }
+    },
+    required: ['detectedFormat', 'slots']
+  };
+
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-4-hydrogen',
+        system_instruction: systemInstruction,
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        input: [
+          { type: 'image', mime_type: imagePart.mimeType, data: imagePart.data },
+          { type: 'text', text: promptText }
+        ],
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: responseSchema
+        }
+      });
+
+      const rawText = (interaction.output_text || '').trim();
+      const parsed = JSON.parse(rawText || '{}');
+      const slots = (Array.isArray(parsed.slots) ? parsed.slots : [])
+        .map(sanitizeLayoutSlotDetection)
+        .filter(Boolean);
+
+      return res.json({
+        ok: true,
+        engine: 'gemini-4-hydrogen',
+        detectedFormat: ['4x6', '4x6l', '2x6', 'receipt'].includes(parsed.detectedFormat) ? parsed.detectedFormat : '',
+        hasTransparentSlots: Boolean(parsed.hasTransparentSlots),
+        notes: String(parsed.notes || '').slice(0, 220),
+        slots
+      });
+    } catch (err) {
+      lastErr = err;
+      const status = err?.status || err?.statusCode || 500;
+      if (attempt === 0 && (status === 429 || status >= 500)) {
+        await new Promise((r) => setTimeout(r, 600));
+        continue;
+      }
+      break;
+    }
+  }
+
+  const errStatus = lastErr?.status || lastErr?.statusCode || 502;
+  return res.status(errStatus >= 400 && errStatus < 600 ? errStatus : 502).json({
+    ok: false,
+    fallbackEligible: true,
+    error: lastErr?.message || 'AI Vision slot detection request failed.'
+  });
+});
+
+/* =========================================================
+   STATIC KIOSK APP & LOCAL OCR / PDF WORKER ASSETS
    ========================================================= */
 
 app.use('/vendor/tesseract', express.static(path.join(__dirname, 'node_modules/tesseract.js/dist')));
 app.use('/vendor/tesseract-core', express.static(path.join(__dirname, 'node_modules/tesseract.js-core')));
-app.use(express.static(staticDir));
+app.use('/vendor/pdfjs', express.static(path.join(__dirname, 'node_modules/pdfjs-dist/legacy/build')));
+app.use('/vendor/pdfjs/cmaps', express.static(path.join(__dirname, 'node_modules/pdfjs-dist/cmaps')));
+app.use('/vendor/pdfjs/standard_fonts', express.static(path.join(__dirname, 'node_modules/pdfjs-dist/standard_fonts')));
+app.use(express.static(staticDir, {
+  setHeaders(res, filePath) {
+    if (/\.(html|js|css|json)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  }
+}));
 
 app.get('*', (_req, res) => {
   res.sendFile(path.join(staticDir, 'index.html'));

@@ -7,6 +7,19 @@ const STATS_KEY = 'encantar_stats_v1';
 const DOTS_PER_MM = 8;          // 203 dpi thermal head
 const FEED_DOTS_PER_PRINT = 24; // paper pushed out for the cut
 
+function defaultStyleBucket() {
+  return {
+    sessions: 0,
+    photoSets: 0,
+    retakes: 0,
+    prints: 0,
+    printJobs: 0,
+    printFailures: 0,
+    qrShown: 0,
+    digitalOnly: 0
+  };
+}
+
 function defaultStats() {
   return {
     startedAt: Date.now(),
@@ -18,19 +31,48 @@ function defaultStats() {
     printFailures: 0,
     qrShown: 0,
     digitalOnly: 0,     // guests who took the digital copy without printing
-    layouts: {},        // layout id -> times chosen
+    layouts: {},        // layout id -> times chosen ("4r-<id>" for Colored, "<id>" for Receipt)
     hourly: {},         // hour of day -> prints
+    byStyle: {
+      photo4r: defaultStyleBucket(),
+      thermal: defaultStyleBucket()
+    },
+    hourlyByStyle: {
+      photo4r: {},
+      thermal: {}
+    },
     rollUsedDots: 0,    // paper used on the current roll (not reset with the event)
     rollStartedAt: Date.now()
   };
 }
 
 let stats = defaultStats();
+let currentStatsScope = 'all'; // 'all' | 'photo4r' | 'thermal'
+let activeSessionAttributedStyle = null;
+
+function resolveStatStyle(explicitStyle) {
+  if (explicitStyle === 'photo4r' || explicitStyle === 'thermal') return explicitStyle;
+  if (typeof isPhoto4RMode === 'function') return isPhoto4RMode() ? 'photo4r' : 'thermal';
+  return 'thermal';
+}
 
 function loadStats() {
   try {
     const raw = localStorage.getItem(STATS_KEY);
-    if (raw) stats = Object.assign(defaultStats(), JSON.parse(raw));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      stats = Object.assign(defaultStats(), parsed);
+      const bs = parsed && parsed.byStyle ? parsed.byStyle : {};
+      stats.byStyle = {
+        photo4r: Object.assign(defaultStyleBucket(), bs.photo4r || {}),
+        thermal: Object.assign(defaultStyleBucket(), bs.thermal || {})
+      };
+      const hbs = parsed && parsed.hourlyByStyle ? parsed.hourlyByStyle : {};
+      stats.hourlyByStyle = {
+        photo4r: Object.assign({}, hbs.photo4r || {}),
+        thermal: Object.assign({}, hbs.thermal || {})
+      };
+    }
   } catch (e) { stats = defaultStats(); }
 }
 
@@ -38,8 +80,36 @@ function saveStats() {
   try { localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch (e) { /* storage full: keep counting in memory */ }
 }
 
-function statBump(key, n) {
-  stats[key] = (stats[key] || 0) + (n === undefined ? 1 : n);
+function statBump(key, n, explicitStyle) {
+  const delta = n === undefined ? 1 : n;
+  stats[key] = (stats[key] || 0) + delta;
+  if (key === 'sessions') {
+    activeSessionAttributedStyle = null;
+    if (explicitStyle === 'photo4r' || explicitStyle === 'thermal') {
+      stats.byStyle[explicitStyle].sessions = Math.max(0, (stats.byStyle[explicitStyle].sessions || 0) + delta);
+      activeSessionAttributedStyle = explicitStyle;
+    }
+  } else {
+    const mode = resolveStatStyle(explicitStyle);
+    if (!stats.byStyle || !stats.byStyle[mode]) {
+      stats.byStyle = stats.byStyle || { photo4r: defaultStyleBucket(), thermal: defaultStyleBucket() };
+      stats.byStyle[mode] = stats.byStyle[mode] || defaultStyleBucket();
+    }
+    stats.byStyle[mode][key] = Math.max(0, (stats.byStyle[mode][key] || 0) + delta);
+  }
+  saveStats();
+}
+
+function statRecordSessionStyle(mode) {
+  const target = mode === 'photo4r' ? 'photo4r' : 'thermal';
+  if (!stats.byStyle) stats.byStyle = { photo4r: defaultStyleBucket(), thermal: defaultStyleBucket() };
+  if (activeSessionAttributedStyle === target) return;
+  if (activeSessionAttributedStyle && stats.byStyle[activeSessionAttributedStyle]) {
+    stats.byStyle[activeSessionAttributedStyle].sessions = Math.max(0, (stats.byStyle[activeSessionAttributedStyle].sessions || 0) - 1);
+  }
+  stats.byStyle[target] = stats.byStyle[target] || defaultStyleBucket();
+  stats.byStyle[target].sessions = (stats.byStyle[target].sessions || 0) + 1;
+  activeSessionAttributedStyle = target;
   saveStats();
 }
 
@@ -48,21 +118,29 @@ function statLayoutChosen(id) {
   saveStats();
 }
 
-// one successfully printed copy
+// one successfully printed thermal receipt copy
 function recordPrintedCopy(heightDots) {
   stats.prints += 1;
+  if (!stats.byStyle) stats.byStyle = { photo4r: defaultStyleBucket(), thermal: defaultStyleBucket() };
+  stats.byStyle.thermal.prints = (stats.byStyle.thermal.prints || 0) + 1;
   const hour = String(new Date().getHours());
   stats.hourly[hour] = (stats.hourly[hour] || 0) + 1;
+  if (!stats.hourlyByStyle) stats.hourlyByStyle = { photo4r: {}, thermal: {} };
+  stats.hourlyByStyle.thermal[hour] = (stats.hourlyByStyle.thermal[hour] || 0) + 1;
   stats.rollUsedDots += heightDots + FEED_DOTS_PER_PRINT;
   saveStats();
   if (typeof updatePrinterPill === 'function') updatePrinterPill();
 }
 
-// a 4R sheet print: counts toward the event, but uses no thermal roll
+// a 4R colored sheet print: counts toward the event & photo4r bucket, uses no thermal roll
 function recordPhotoPrint() {
   stats.prints += 1;
+  if (!stats.byStyle) stats.byStyle = { photo4r: defaultStyleBucket(), thermal: defaultStyleBucket() };
+  stats.byStyle.photo4r.prints = (stats.byStyle.photo4r.prints || 0) + 1;
   const hour = String(new Date().getHours());
   stats.hourly[hour] = (stats.hourly[hour] || 0) + 1;
+  if (!stats.hourlyByStyle) stats.hourlyByStyle = { photo4r: {}, thermal: {} };
+  stats.hourlyByStyle.photo4r[hour] = (stats.hourlyByStyle.photo4r[hour] || 0) + 1;
   saveStats();
   if (typeof updatePrinterPill === 'function') updatePrinterPill();
 }
@@ -112,44 +190,95 @@ function newRollLoaded() {
 
 /* ---------- summary ---------- */
 
-function busiestHourLabel() {
+function busiestHourLabel(scope) {
+  const map = scope === 'photo4r'
+    ? ((stats.hourlyByStyle && stats.hourlyByStyle.photo4r) || {})
+    : (scope === 'thermal'
+      ? ((stats.hourlyByStyle && stats.hourlyByStyle.thermal) || {})
+      : (stats.hourly || {}));
   let best = null, bestN = 0;
-  Object.keys(stats.hourly).forEach(h => { if (stats.hourly[h] > bestN) { best = Number(h); bestN = stats.hourly[h]; } });
+  Object.keys(map).forEach(h => { if (map[h] > bestN) { best = Number(h); bestN = map[h]; } });
   if (best === null) return '-';
   const fmt = (h) => { const hh = h % 12 === 0 ? 12 : h % 12; return hh + (h < 12 ? ' AM' : ' PM'); };
   return `${fmt(best)} - ${fmt((best + 1) % 24)} (${bestN} prints)`;
 }
 
-function layoutRanking() {
-  const receiptMap = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
-  return Object.keys(stats.layouts)
-    .filter(id => receiptMap[id])
-    .map(id => ({ id, name: receiptMap[id].name, count: stats.layouts[id] }))
-    .sort((a, b) => b.count - a.count);
+function resolve4RLayoutLabel(rawId) {
+  const id = (typeof LEGACY_4R_IDS !== 'undefined' && LEGACY_4R_IDS[rawId]) ? LEGACY_4R_IDS[rawId] : rawId;
+  const list = typeof all4RTemplates === 'function' ? all4RTemplates() : [];
+  const tpl = list.find(t => t.id === id);
+  if (tpl) return tpl.name || tpl.code || id;
+  return null;
 }
 
-function buildSummary() {
-  const avg = stats.printJobs ? (stats.prints / stats.printJobs) : 0;
+function layoutRanking(scope) {
+  const wantScope = scope || 'all';
+  const receiptMap = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
+  const items = [];
+
+  Object.keys(stats.layouts || {}).forEach(key => {
+    const count = stats.layouts[key] || 0;
+    if (count <= 0) return;
+    if (key.startsWith('4r-')) {
+      if (wantScope === 'thermal') return;
+      const realId = key.slice(3);
+      const name = resolve4RLayoutLabel(realId);
+      if (!name) return;
+      items.push({ id: key, name, count, kind: 'photo4r', kindLabel: 'Colored' });
+    } else {
+      if (wantScope === 'photo4r') return;
+      if (!receiptMap[key]) return;
+      items.push({ id: key, name: receiptMap[key].name, count, kind: 'thermal', kindLabel: 'Receipt' });
+    }
+  });
+
+  return items.sort((a, b) => b.count - a.count);
+}
+
+function buildSummary(scope) {
+  const s = scope || 'all';
+  const b4r = Object.assign(defaultStyleBucket(), (stats.byStyle && stats.byStyle.photo4r) || {});
+  const bRcpt = Object.assign(defaultStyleBucket(), (stats.byStyle && stats.byStyle.thermal) || {});
+  const src = s === 'photo4r' ? b4r : (s === 'thermal' ? bRcpt : stats);
+  const avg = src.printJobs ? (src.prints / src.printJobs) : 0;
+
   return {
+    scope: s,
     event: (config.printEventName || '').trim() || config.eventTitle,
     date: (config.printEventDate || '').trim() || new Date(stats.startedAt).toLocaleDateString(),
-    sessions: stats.sessions,
-    photoSets: stats.photoSets,
-    retakes: stats.retakes,
-    prints: stats.prints,
+    sessions: src.sessions || 0,
+    photoSets: src.photoSets || 0,
+    retakes: src.retakes || 0,
+    prints: src.prints || 0,
     printLimit: config.printLimit || 0,
-    failures: stats.printFailures,
-    qrShown: stats.qrShown,
-    digitalOnly: stats.digitalOnly,
+    failures: src.printFailures || 0,
+    qrShown: src.qrShown || 0,
+    digitalOnly: src.digitalOnly || 0,
     avgCopies: avg,
-    busiest: busiestHourLabel(),
-    ranking: layoutRanking()
+    busiest: busiestHourLabel(s),
+    ranking: layoutRanking(s),
+    photo4r: b4r,
+    thermal: bRcpt
   };
+}
+
+function setStatsScope(scope) {
+  currentStatsScope = (scope === 'photo4r' || scope === 'thermal') ? scope : 'all';
+  renderStatsAdmin();
 }
 
 function renderStatsAdmin() {
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
-  const s = buildSummary();
+  const s = buildSummary(currentStatsScope);
+
+  ['all', 'photo4r', 'thermal'].forEach(key => {
+    const btn = document.getElementById('stat-scope-' + key);
+    if (btn) {
+      btn.classList.toggle('active', currentStatsScope === key);
+      btn.setAttribute('aria-pressed', currentStatsScope === key ? 'true' : 'false');
+    }
+  });
+
   set('stat-sessions', s.sessions);
   set('stat-prints', s.prints);
   set('stat-qr', s.qrShown);
@@ -159,16 +288,71 @@ function renderStatsAdmin() {
   set('stat-peak', s.busiest);
   set('stat-since', 'Counting since ' + new Date(stats.startedAt).toLocaleString());
 
+  set('stat-colored-sessions', s.photo4r.sessions);
+  set('stat-colored-prints', s.photo4r.prints);
+  set('stat-colored-qr', s.photo4r.qrShown);
+  set('stat-receipt-sessions', s.thermal.sessions);
+  set('stat-receipt-prints', s.thermal.prints);
+  set('stat-receipt-qr', s.thermal.qrShown);
+
+  const ratioBar = document.getElementById('stat-split-colored-fill');
+  const ratioLabel = document.getElementById('stat-split-ratio-label');
+  const totalStylePrints = (s.photo4r.prints || 0) + (s.thermal.prints || 0);
+  if (ratioBar) {
+    ratioBar.style.width = totalStylePrints > 0
+      ? Math.round((s.photo4r.prints / totalStylePrints) * 100) + '%'
+      : '50%';
+  }
+  if (ratioLabel) {
+    if (totalStylePrints > 0) {
+      const p4 = Math.round((s.photo4r.prints / totalStylePrints) * 100);
+      ratioLabel.textContent = `Print mix: ${p4}% Colored (${s.photo4r.prints}) · ${100 - p4}% Receipt (${s.thermal.prints})`;
+    } else {
+      const totalSess = (s.photo4r.sessions || 0) + (s.thermal.sessions || 0);
+      if (totalSess > 0) {
+        const s4 = Math.round((s.photo4r.sessions / totalSess) * 100);
+        ratioLabel.textContent = `Session mix: ${s4}% Colored (${s.photo4r.sessions}) · ${100 - s4}% Receipt (${s.thermal.sessions})`;
+      } else {
+        ratioLabel.textContent = 'No Colored or Receipt prints recorded yet';
+      }
+    }
+  }
+
   const bars = document.getElementById('stat-layout-bars');
   if (bars) {
     bars.innerHTML = '';
     const rank = s.ranking;
     const max = rank.length ? rank[0].count : 1;
-    if (!rank.length) bars.innerText = 'No layouts chosen yet.';
+    if (!rank.length) {
+      bars.innerText = currentStatsScope === 'photo4r'
+        ? 'No Colored 4R layouts chosen yet.'
+        : (currentStatsScope === 'thermal' ? 'No Receipt layouts chosen yet.' : 'No layouts chosen yet.');
+    }
     rank.forEach(r => {
       const row = document.createElement('div');
       row.className = 'bar-row';
-      row.innerHTML = `<span class="bar-name">${r.name}</span><span class="bar-track"><span class="bar-fill" style="width:${Math.max(6, r.count / max * 100)}%"></span></span><b>${r.count}</b>`;
+
+      const nameWrap = document.createElement('span');
+      nameWrap.className = 'bar-name';
+      const badge = document.createElement('span');
+      badge.className = 'stat-style-badge ' + (r.kind === 'photo4r' ? 'is-colored' : 'is-receipt');
+      badge.textContent = r.kind === 'photo4r' ? '4R' : 'RCPT';
+      const txt = document.createElement('span');
+      txt.className = 'bar-name-text';
+      txt.textContent = r.name;
+      nameWrap.append(badge, txt);
+
+      const track = document.createElement('span');
+      track.className = 'bar-track';
+      const fill = document.createElement('span');
+      fill.className = 'bar-fill ' + (r.kind === 'photo4r' ? 'is-colored' : 'is-receipt');
+      fill.style.width = `${Math.max(6, (r.count / max) * 100)}%`;
+      track.appendChild(fill);
+
+      const val = document.createElement('b');
+      val.textContent = String(r.count);
+
+      row.append(nameWrap, track, val);
       bars.appendChild(row);
     });
   }
@@ -185,22 +369,34 @@ function resetEventStats() {
   if (!confirm("Start a new event? This clears sessions, prints and layout counts. (The paper-roll estimate is kept.)")) return;
   const keep = { rollUsedDots: stats.rollUsedDots, rollStartedAt: stats.rollStartedAt };
   stats = Object.assign(defaultStats(), keep);
+  activeSessionAttributedStyle = null;
   saveStats();
   renderStatsAdmin();
   if (typeof updatePrinterPill === 'function') updatePrinterPill();
 }
 
 function downloadSummaryCsv() {
-  const s = buildSummary();
+  const s = buildSummary('all');
   const rows = [
     ['Event', s.event], ['Date', s.date],
-    ['Guest sessions', s.sessions], ['Photo sets taken', s.photoSets], ['Retakes', s.retakes],
-    ['Prints', s.prints], ['Print limit', s.printLimit || 'none'], ['Average copies per guest', s.avgCopies.toFixed(1)],
-    ['Digital copies only', s.digitalOnly], ['QR codes shown', s.qrShown], ['Print problems', s.failures],
+    ['Guest sessions (Total)', s.sessions],
+    ['Colored 4R sessions', s.photo4r.sessions],
+    ['Receipt Strip sessions', s.thermal.sessions],
+    ['Photo sets taken', s.photoSets], ['Retakes', s.retakes],
+    ['Prints (Total)', s.prints],
+    ['Colored 4R prints', s.photo4r.prints],
+    ['Receipt Strip prints', s.thermal.prints],
+    ['Print limit', s.printLimit || 'none'],
+    ['Average copies per guest', s.avgCopies.toFixed(1)],
+    ['Digital copies only', s.digitalOnly],
+    ['QR codes shown (Total)', s.qrShown],
+    ['Colored 4R QR shown', s.photo4r.qrShown],
+    ['Receipt Strip QR shown', s.thermal.qrShown],
+    ['Print problems', s.failures],
     ['Busiest hour', s.busiest], [],
-    ['Layout', 'Times chosen']
+    ['Layout', 'Style', 'Times chosen']
   ];
-  s.ranking.forEach(r => rows.push([r.name, r.count]));
+  s.ranking.forEach(r => rows.push([r.name, r.kindLabel, r.count]));
   const csv = rows.map(r => r.map(v => `"${String(v === undefined ? '' : v).replace(/"/g, '""')}"`).join(',')).join('\n');
   const blob = new Blob([csv], { type: 'text/csv' });
   const a = document.createElement('a');
@@ -212,10 +408,10 @@ function downloadSummaryCsv() {
 
 // small receipt slip to hand to the client at the end of the event
 function buildSummarySlip() {
-  const s = buildSummary();
+  const s = buildSummary('all');
   const W = config.paperWidth;
   const rows = Math.min(6, s.ranking.length);
-  const H = 640 + rows * 34;
+  const H = 760 + rows * 34;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const x = c.getContext('2d');
@@ -238,7 +434,9 @@ function buildSummarySlip() {
   x.font = "18px 'Courier Prime', monospace";
   const lines = [
     ['Guest sessions', s.sessions],
-    ['Prints', s.printLimit ? `${s.prints} / ${s.printLimit}` : s.prints],
+    ['Prints (Total)', s.printLimit ? `${s.prints} / ${s.printLimit}` : s.prints],
+    ['  Colored 4R prints', s.photo4r.prints],
+    ['  Receipt prints', s.thermal.prints],
     ['Avg copies per guest', s.avgCopies.toFixed(1)],
     ['Retakes', s.retakes],
     ['Digital copies', s.qrShown],
@@ -257,7 +455,8 @@ function buildSummarySlip() {
   x.fillText('Favourite layouts', 36, y); y += 34;
   x.font = "17px 'Courier Prime', monospace";
   s.ranking.slice(0, 6).forEach((r, i) => {
-    x.textAlign = 'left'; x.fillText(`${i + 1}. ${r.name}`, 36, y);
+    const tag = r.kind === 'photo4r' ? '[4R]' : '[Rcpt]';
+    x.textAlign = 'left'; x.fillText(`${i + 1}. ${tag} ${r.name}`, 36, y);
     x.textAlign = 'right'; x.fillText(String(r.count), W - 36, y);
     y += 34;
   });
