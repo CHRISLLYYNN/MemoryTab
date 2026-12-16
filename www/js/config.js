@@ -853,7 +853,7 @@ let config = {
   paymentPriceReceipt: 80,
   paymentQrphEnabled: true,
   paymentVoucherEnabled: true,
-  paymentGatewayMode: "auto",      // auto | paymongo | xendit | static
+  paymentGatewayMode: "auto",      // auto | notify | static
   paymentAccountProvider: "GCash", // GCash | Maya | BPI | BDO | UnionBank | ...
   paymentAccountName: "",
   paymentAccountNumber: "",

@@ -27,13 +27,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const staticDir = path.join(__dirname, 'www');
 
-// Capture raw body for PayMongo webhook HMAC verification
-app.use(express.json({
-  limit: '3mb',
-  verify: (req, _res, buf) => {
-    req.rawBody = buf.toString('utf8');
-  }
-}));
+app.use(express.json({ limit: '3mb' }));
 
 // Initialize store once on boot
 loadStore();
@@ -43,10 +37,8 @@ loadStore();
    ========================================================= */
 
 function getCapabilities() {
-  const paymongoReady = Boolean((process.env.PAYMONGO_SECRET_KEY || '').trim());
-  const xenditReady = Boolean((process.env.XENDIT_SECRET_KEY || '').trim());
   const geminiReady = Boolean((process.env.GEMINI_API_KEY || '').trim());
-  return { paymongoReady, xenditReady, geminiReady };
+  return { geminiReady };
 }
 
 let cachedGeminiClient = null;
@@ -69,13 +61,7 @@ function getGeminiClient() {
 }
 
 function resolveActiveGateway(preferredMode) {
-  const { paymongoReady, xenditReady } = getCapabilities();
   if (preferredMode === 'static') return 'static';
-  if (preferredMode === 'notify') return 'notify';
-  if (preferredMode === 'paymongo') return paymongoReady ? 'paymongo' : 'notify';
-  if (preferredMode === 'xendit') return xenditReady ? 'xendit' : 'notify';
-  if (paymongoReady) return 'paymongo';
-  if (xenditReady) return 'xendit';
   return 'notify';
 }
 
@@ -113,165 +99,6 @@ function mintUnlockToken(sessionId, styleType, amountPhp, method) {
   });
 }
 
-/* =========================================================
-   PAYMONGO & XENDIT QRPH HELPERS (SERVER-SIDE ONLY)
-   ========================================================= */
-
-function basicAuthHeader(secretKey) {
-  return 'Basic ' + Buffer.from(`${secretKey}:`).toString('base64');
-}
-
-async function createPayMongoQrph({ amountPhp, styleType, sessionId }) {
-  const secretKey = (process.env.PAYMONGO_SECRET_KEY || '').trim();
-  if (!secretKey) throw new Error('PayMongo secret key is not configured on the server.');
-  const centavos = Math.round(Number(amountPhp) * 100);
-  if (centavos < 2000) {
-    throw new Error('PayMongo QRPh requires a minimum charge of ₱20.00.');
-  }
-  const headers = {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-    Authorization: basicAuthHeader(secretKey)
-  };
-
-  // 1. Create QRPh PaymentMethod
-  const pmRes = await fetch('https://api.paymongo.com/v1/payment_methods', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ data: { attributes: { type: 'qrph' } } })
-  });
-  const pmJson = await pmRes.json();
-  if (!pmRes.ok || !pmJson?.data?.id) {
-    const detail = pmJson?.errors?.[0]?.detail || 'Failed to create PayMongo QRPh method.';
-    throw new Error(detail);
-  }
-  const pmId = pmJson.data.id;
-
-  // 2. Create PaymentIntent
-  const desc = styleType === 'photo4r' ? 'Memory Tab 4R Photo Print' : 'Memory Tab Receipt Strip';
-  const piRes = await fetch('https://api.paymongo.com/v1/payment_intents', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      data: {
-        attributes: {
-          amount: centavos,
-          payment_method_allowed: ['qrph'],
-          currency: 'PHP',
-          capture_type: 'automatic',
-          description: desc,
-          metadata: { sessionId, styleType }
-        }
-      }
-    })
-  });
-  const piJson = await piRes.json();
-  if (!piRes.ok || !piJson?.data?.id) {
-    const detail = piJson?.errors?.[0]?.detail || 'Failed to create PayMongo PaymentIntent.';
-    throw new Error(detail);
-  }
-  const intentId = piJson.data.id;
-
-  // 3. Attach PaymentMethod to Intent
-  const attachRes = await fetch(`https://api.paymongo.com/v1/payment_intents/${encodeURIComponent(intentId)}/attach`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ data: { attributes: { payment_method: pmId } } })
-  });
-  const attachJson = await attachRes.json();
-  if (!attachRes.ok) {
-    const detail = attachJson?.errors?.[0]?.detail || 'Failed to generate PayMongo QRPh code.';
-    throw new Error(detail);
-  }
-
-  const code = attachJson?.data?.attributes?.next_action?.code || {};
-  const imageUrl = code.image_url || '';
-  if (!imageUrl) {
-    throw new Error('PayMongo did not return a QRPh image.');
-  }
-
-  return {
-    gateway: 'paymongo',
-    gatewayRef: intentId,
-    qrImageUrl: imageUrl,
-    qrString: '',
-    expiresAt: Date.now() + 25 * 60 * 1000
-  };
-}
-
-async function checkPayMongoStatus(intentId) {
-  const secretKey = (process.env.PAYMONGO_SECRET_KEY || '').trim();
-  if (!secretKey || !intentId) return 'pending';
-  const res = await fetch(`https://api.paymongo.com/v1/payment_intents/${encodeURIComponent(intentId)}`, {
-    method: 'GET',
-    headers: {
-      Accept: 'application/json',
-      Authorization: basicAuthHeader(secretKey)
-    }
-  });
-  if (!res.ok) return 'pending';
-  const json = await res.json();
-  const status = json?.data?.attributes?.status;
-  if (status === 'succeeded') return 'paid';
-  if (status === 'awaiting_payment_method' || status === 'cancelled') return 'failed';
-  return 'pending';
-}
-
-async function createXenditQrph({ amountPhp, sessionId }) {
-  const secretKey = (process.env.XENDIT_SECRET_KEY || '').trim();
-  if (!secretKey) throw new Error('Xendit secret key is not configured on the server.');
-  const amount = Math.round(Number(amountPhp) * 100) / 100;
-  if (amount < 1) {
-    throw new Error('Xendit QRPh requires an amount of at least ₱1.00.');
-  }
-  const expiresIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-  const res = await fetch('https://api.xendit.co/qr_codes', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'api-version': '2022-07-31',
-      Authorization: basicAuthHeader(secretKey)
-    },
-    body: JSON.stringify({
-      reference_id: sessionId,
-      type: 'DYNAMIC',
-      currency: 'PHP',
-      amount,
-      channel_code: 'QRPH',
-      expires_at: expiresIso
-    })
-  });
-  const json = await res.json();
-  if (!res.ok || !json?.qr_string) {
-    const detail = json?.message || 'Failed to generate Xendit QRPh code.';
-    throw new Error(detail);
-  }
-  return {
-    gateway: 'xendit',
-    gatewayRef: json.id || sessionId,
-    qrImageUrl: '',
-    qrString: json.qr_string,
-    expiresAt: json.expires_at ? new Date(json.expires_at).getTime() : (Date.now() + 15 * 60 * 1000)
-  };
-}
-
-async function checkXenditStatus(gatewayRef) {
-  const secretKey = (process.env.XENDIT_SECRET_KEY || '').trim();
-  if (!secretKey || !gatewayRef) return 'pending';
-  const res = await fetch(`https://api.xendit.co/qr_codes/${encodeURIComponent(gatewayRef)}`, {
-    method: 'GET',
-    headers: {
-      'api-version': '2022-07-31',
-      Authorization: basicAuthHeader(secretKey)
-    }
-  });
-  if (!res.ok) return 'pending';
-  const json = await res.json();
-  const st = String(json?.status || '').toUpperCase();
-  if (st === 'SUCCEEDED' || st === 'COMPLETED' || st === 'PAID') return 'paid';
-  if (st === 'INACTIVE' || st === 'EXPIRED') return 'expired';
-  return 'pending';
-}
 
 function finalizePaidSession(store, session, method, voucherCode = '', receiptThumb = '') {
   if (session.status !== 'paid') {
@@ -304,8 +131,6 @@ app.get('/api/pay/capabilities', (_req, res) => {
   const store = loadStore();
   const caps = getCapabilities();
   res.json({
-    paymongoReady: caps.paymongoReady,
-    xenditReady: caps.xenditReady,
     geminiReady: caps.geminiReady,
     activeGateway: resolveActiveGateway(store.settings.gatewayMode),
     staffPinIsDefault: Boolean(store.staffPinIsDefault)
@@ -324,8 +149,6 @@ app.get('/api/pay/public-config', (_req, res) => {
     voucherEnabled: Boolean(s.voucherEnabled),
     gatewayMode: s.gatewayMode,
     activeGateway: resolveActiveGateway(s.gatewayMode),
-    paymongoReady: caps.paymongoReady,
-    xenditReady: caps.xenditReady,
     geminiReady: caps.geminiReady,
     cameraVerifyEnabled: s.cameraVerifyEnabled !== false,
     cameraVerifyMode: s.cameraVerifyMode || 'both',
@@ -368,94 +191,33 @@ app.post('/api/pay/qrph/create', async (req, res) => {
 
   const activeGateway = forceStatic ? 'static' : resolveActiveGateway(store.settings.gatewayMode);
 
-  if (activeGateway === 'static' || activeGateway === 'notify') {
-    const session = {
-      sessionId,
-      styleType,
-      amountPhp,
-      gateway: activeGateway,
-      gatewayRef: '',
-      qrImageUrl: '',
-      qrString: '',
-      expiresAt: Date.now() + 30 * 60 * 1000,
-      status: 'pending',
-      createdAt: Date.now()
-    };
-    store.sessions[sessionId] = session;
-    await persistStore();
-    return res.json({
-      sessionId,
-      styleType,
-      amountPhp,
-      gateway: activeGateway,
-      expiresAt: session.expiresAt,
-      status: 'pending',
-      staticQrData: store.settings.staticQrData || '',
-      accountProvider: store.settings.accountProvider || 'GCash',
-      accountName: store.settings.accountName || '',
-      accountNumber: store.settings.accountNumber || '',
-      paymentNote: store.settings.paymentNote || ''
-    });
-  }
-
-  try {
-    const created = activeGateway === 'paymongo'
-      ? await createPayMongoQrph({ amountPhp, styleType, sessionId })
-      : await createXenditQrph({ amountPhp, sessionId });
-
-    const session = {
-      sessionId,
-      styleType,
-      amountPhp,
-      gateway: created.gateway,
-      gatewayRef: created.gatewayRef,
-      qrImageUrl: created.qrImageUrl,
-      qrString: created.qrString,
-      expiresAt: created.expiresAt,
-      status: 'pending',
-      createdAt: Date.now()
-    };
-    store.sessions[sessionId] = session;
-    await persistStore();
-    return res.json({
-      sessionId,
-      styleType,
-      amountPhp,
-      gateway: session.gateway,
-      status: 'pending',
-      qrImageUrl: session.qrImageUrl,
-      qrString: session.qrString,
-      expiresAt: session.expiresAt
-    });
-  } catch (err) {
-    // Provide clean fallback metadata when live gateway call fails
-    const session = {
-      sessionId,
-      styleType,
-      amountPhp,
-      gateway: 'static',
-      gatewayRef: '',
-      expiresAt: Date.now() + 30 * 60 * 1000,
-      status: 'pending',
-      createdAt: Date.now()
-    };
-    store.sessions[sessionId] = session;
-    await persistStore();
-    return res.status(200).json({
-      sessionId,
-      styleType,
-      amountPhp,
-      gateway: 'static',
-      fallbackFrom: activeGateway,
-      gatewayError: err.message || 'Gateway unavailable; switched to static QR.',
-      status: 'pending',
-      staticQrData: store.settings.staticQrData || '',
-      accountProvider: store.settings.accountProvider || 'GCash',
-      accountName: store.settings.accountName || '',
-      accountNumber: store.settings.accountNumber || '',
-      paymentNote: store.settings.paymentNote || ''
-    });
-  }
+  const session = {
+    sessionId,
+    styleType,
+    amountPhp,
+    gateway: activeGateway,
+    gatewayRef: '',
+    qrImageUrl: '',
+    qrString: '',
+    expiresAt: Date.now() + 30 * 60 * 1000,
+    status: 'pending',
+    createdAt: Date.now()
+  };
+  store.sessions[sessionId] = session;
+  await persistStore();
+  return res.json({
+    sessionId,
+    styleType,
+    amountPhp,
+    gateway: activeGateway,
+    expiresAt: session.expiresAt,
+    status: 'pending',
+    staticQrData: store.settings.staticQrData || '',
+    accountProvider: store.settings.accountProvider || 'GCash',
+    accountName: store.settings.accountName || '',
+    accountNumber: store.settings.accountNumber || '',
+    paymentNote: store.settings.paymentNote || ''
+  });
 });
 
 app.get('/api/pay/qrph/status/:sessionId', async (req, res) => {
@@ -478,44 +240,6 @@ app.get('/api/pay/qrph/status/:sessionId', async (req, res) => {
     session.status = 'expired';
     await persistStore();
     return res.json({ sessionId: sid, status: 'expired' });
-  }
-
-  if (session.gateway === 'paymongo' && session.gatewayRef) {
-    const liveStatus = await checkPayMongoStatus(session.gatewayRef);
-    if (liveStatus === 'paid') {
-      finalizePaidSession(store, session, 'qrph_paymongo');
-      await persistStore();
-      return res.json({
-        sessionId: sid,
-        status: 'paid',
-        method: session.method,
-        amountPhp: session.amountPhp,
-        unlockToken: session.unlockToken
-      });
-    }
-    if (liveStatus === 'failed') {
-      session.status = 'failed';
-      await persistStore();
-      return res.json({ sessionId: sid, status: 'failed' });
-    }
-  } else if (session.gateway === 'xendit' && session.gatewayRef) {
-    const liveStatus = await checkXenditStatus(session.gatewayRef);
-    if (liveStatus === 'paid') {
-      finalizePaidSession(store, session, 'qrph_xendit');
-      await persistStore();
-      return res.json({
-        sessionId: sid,
-        status: 'paid',
-        method: session.method,
-        amountPhp: session.amountPhp,
-        unlockToken: session.unlockToken
-      });
-    }
-    if (liveStatus === 'expired') {
-      session.status = 'expired';
-      await persistStore();
-      return res.json({ sessionId: sid, status: 'expired' });
-    }
   }
 
   return res.json({ sessionId: sid, status: session.status || 'pending' });
@@ -923,76 +647,8 @@ app.post('/api/pay/consume-unlock', async (req, res) => {
 });
 
 /* =========================================================
-   WEBHOOK RECEIVERS (PAYMONGO & XENDIT)
+   WEBHOOK RECEIVER (PHONE NOTIFICATION AUTO-VERIFY)
    ========================================================= */
-
-app.post('/api/pay/webhook/paymongo', async (req, res) => {
-  const webhookSecret = (process.env.PAYMONGO_WEBHOOK_SECRET || '').trim();
-  if (webhookSecret) {
-    const sigHeader = req.get('paymongo-signature') || '';
-    const parts = {};
-    sigHeader.split(',').forEach(part => {
-      const [k, v] = part.split('=');
-      if (k && v) parts[k.trim()] = v.trim();
-    });
-    const ts = parts.t;
-    const isTest = (process.env.PAYMONGO_SECRET_KEY || '').startsWith('sk_test_');
-    const candidateSig = isTest ? (parts.te || parts.li) : (parts.li || parts.te);
-    if (!ts || !candidateSig) {
-      return res.status(401).json({ error: 'Invalid PayMongo signature header.' });
-    }
-    const expected = crypto
-      .createHmac('sha256', webhookSecret)
-      .update(`${ts}.${req.rawBody || ''}`)
-      .digest('hex');
-    const bufA = Buffer.from(candidateSig);
-    const bufB = Buffer.from(expected);
-    if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
-      return res.status(401).json({ error: 'PayMongo signature mismatch.' });
-    }
-  }
-
-  const eventType = req.body?.data?.attributes?.type || '';
-  const dataObj = req.body?.data?.attributes?.data || {};
-  const intentId = dataObj?.attributes?.payment_intent_id || dataObj?.id || '';
-  if ((eventType === 'payment.paid' || eventType === 'payment_intent.succeeded') && intentId) {
-    const store = loadStore();
-    const session = Object.values(store.sessions || {}).find(s => s.gatewayRef === intentId);
-    if (session && session.status !== 'paid') {
-      finalizePaidSession(store, session, 'qrph_paymongo');
-      await persistStore();
-    }
-  }
-  return res.json({ received: true });
-});
-
-app.post('/api/pay/webhook/xendit', async (req, res) => {
-  const expectedToken = (process.env.XENDIT_CALLBACK_TOKEN || '').trim();
-  if (expectedToken) {
-    const incoming = req.get('x-callback-token') || '';
-    const bufA = Buffer.from(incoming);
-    const bufB = Buffer.from(expectedToken);
-    if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
-      return res.status(401).json({ error: 'Invalid Xendit callback token.' });
-    }
-  }
-
-  const body = req.body || {};
-  const status = String(body.status || body.data?.status || '').toUpperCase();
-  const refId = body.reference_id || body.data?.reference_id || '';
-  const qrId = body.qr_id || body.id || body.data?.id || '';
-  if (status === 'SUCCEEDED' || status === 'COMPLETED' || status === 'PAID') {
-    const store = loadStore();
-    const session = Object.values(store.sessions || {}).find(
-      s => (refId && s.sessionId === refId) || (qrId && s.gatewayRef === qrId)
-    );
-    if (session && session.status !== 'paid') {
-      finalizePaidSession(store, session, 'qrph_xendit');
-      await persistStore();
-    }
-  }
-  return res.json({ received: true });
-});
 
 function matchAndUnlockNotifyPayment(store, { amountPhp, rawText, providerRef }) {
   const now = Date.now();
@@ -1165,8 +821,6 @@ app.get('/api/pay/admin/settings', requireAdminAuth, (_req, res) => {
   res.json({
     settings: store.settings,
     capabilities: {
-      paymongoReady: caps.paymongoReady,
-      xenditReady: caps.xenditReady,
       geminiReady: caps.geminiReady,
       activeGateway: resolveActiveGateway(store.settings.gatewayMode)
     },
@@ -1186,8 +840,6 @@ app.post('/api/pay/admin/settings', requireAdminAuth, async (req, res) => {
     ok: true,
     settings: store.settings,
     capabilities: {
-      paymongoReady: caps.paymongoReady,
-      xenditReady: caps.xenditReady,
       geminiReady: caps.geminiReady,
       activeGateway: resolveActiveGateway(store.settings.gatewayMode)
     },

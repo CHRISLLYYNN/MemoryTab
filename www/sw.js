@@ -4,7 +4,7 @@
    images, and bundled fonts so the app boots and works offline.
    ========================================================= */
 
-const CACHE_NAME = 'memorytab-booth-v1';
+const CACHE_NAME = 'memorytab-booth-v2';
 
 const PRECACHE_URLS = [
   '/',

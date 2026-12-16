@@ -368,7 +368,6 @@
           <div class="pay-qr-actions">
             <button type="button" id="pay-cam-verify-btn" class="btn-primary" onclick="openReceiptCameraModal()">📷 <span data-i18n="pay.scanReceiptBtn">Show Receipt on Camera</span></button>
             <button type="button" class="btn-secondary" onclick="initiateQrphPayment(false)">↻ <span data-i18n="pay.refreshQr">Refresh QR</span></button>
-            <button type="button" id="pay-use-static-btn" class="btn-secondary" onclick="initiateQrphPayment(true)" hidden data-i18n="pay.useStatic">Use Static QR</button>
           </div>
         </section>
 
@@ -1614,17 +1613,14 @@
         <!-- CARD 2: RECEIVING GCASH / BANK ACCOUNT & QRPH SETUP -->
         <div class="admin-card" data-group="payments">
           <h3>🏦 Your GCash / Bank Account &amp; QRPh</h3>
-          <p class="hint">Editable per booth owner or buyer. Upload your own GCash, Maya, or bank QRPh image for direct transfers, or link your payout account to PayMongo / Xendit on the server for hands-free auto-verification.</p>
+          <p class="hint">Editable per booth owner or buyer. Upload your own GCash, Maya, or bank QRPh image for direct transfers — verify automatically via Phone Auto-Verify (₱0 fee), Camera Receipt Scan, or Staff PIN.</p>
           <div class="form-group">
             <label>QRPh Verification Mode</label>
             <select id="cfg-pay-gateway">
-              <option value="auto">Auto (Phone Auto-Verify ₱0 Fee, or Gateway API if set)</option>
-              <option value="notify">Direct GCash / Bank QR + Phone Auto-Verify (₱0 Fee)</option>
-              <option value="static">Direct GCash / Bank QR + Staff PIN Only (₱0 Fee)</option>
-              <option value="paymongo">PayMongo QRPh (Gateway API)</option>
-              <option value="xendit">Xendit QRPh (Gateway API)</option>
+              <option value="auto">Direct GCash / Bank QR + Phone Auto-Verify (₱0 Fee — Recommended)</option>
+              <option value="static">Direct GCash / Bank QR + Staff PIN / Camera Verify Only (₱0 Fee)</option>
             </select>
-            <span id="pay-gateway-status-badge" class="hint">Checking server payment gateway status…</span>
+            <span id="pay-gateway-status-badge" class="hint">Checking server payment settings…</span>
           </div>
 
           <div class="pay-price-grid">

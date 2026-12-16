@@ -10,8 +10,6 @@ let payPublicConfig = {
   voucherEnabled: true,
   gatewayMode: 'auto',
   activeGateway: 'static',
-  paymongoReady: false,
-  xenditReady: false,
   geminiReady: false,
   cameraVerifyEnabled: true,
   cameraVerifyMode: 'both',
@@ -22,6 +20,8 @@ let payPublicConfig = {
   hasStaticQr: false,
   staticQrData: ''
 };
+
+let payServerReachable = false;
 
 let paySessionState = {
   sessionId: '',
@@ -166,8 +166,12 @@ function hasValidPaymentUnlockForStyle(styleType) {
 async function syncPublicPaymentConfig() {
   try {
     const res = await fetch('/api/pay/public-config', { cache: 'no-store' });
-    if (!res.ok) return payPublicConfig;
+    if (!res.ok) {
+      payServerReachable = false;
+      return payPublicConfig;
+    }
     const data = await res.json();
+    payServerReachable = true;
     payPublicConfig = Object.assign({}, payPublicConfig, data);
     // Keep client config mirrored for offline awareness & stepper visibility
     config.paymentEnabled = Boolean(data.enabled);
@@ -175,7 +179,7 @@ async function syncPublicPaymentConfig() {
     config.paymentPriceReceipt = Number(data.priceReceipt ?? config.paymentPriceReceipt);
     config.paymentQrphEnabled = data.qrphEnabled !== false;
     config.paymentVoucherEnabled = data.voucherEnabled !== false;
-    config.paymentGatewayMode = data.gatewayMode || 'auto';
+    config.paymentGatewayMode = data.gatewayMode === 'static' ? 'static' : 'auto';
     config.paymentAccountProvider = data.accountProvider || 'GCash';
     config.paymentAccountName = data.accountName || '';
     config.paymentAccountNumber = data.accountNumber || '';
@@ -186,6 +190,7 @@ async function syncPublicPaymentConfig() {
     return payPublicConfig;
   } catch {
     // Offline fallback uses local saved config
+    payServerReachable = false;
     payPublicConfig.enabled = Boolean(config.paymentEnabled);
     payPublicConfig.pricePhoto4r = Number(config.paymentPricePhoto4r ?? 150);
     payPublicConfig.priceReceipt = Number(config.paymentPriceReceipt ?? 80);
@@ -308,7 +313,6 @@ async function initiateQrphPayment(forceStatic) {
   const statusPill = document.getElementById('pay-status-pill');
   const timerEl = document.getElementById('pay-expiry-timer');
   const modeNote = document.getElementById('pay-mode-note');
-  const fallbackBtn = document.getElementById('pay-use-static-btn');
   const staffBtn = document.getElementById('pay-staff-approve-btn');
 
   if (qrCanvasHost) qrCanvasHost.innerHTML = '';
@@ -316,16 +320,15 @@ async function initiateQrphPayment(forceStatic) {
   if (noQrBox) noQrBox.hidden = true;
   if (statusPill) {
     statusPill.className = 'pay-status-pill pending';
-    statusPill.textContent = typeof t === 'function' ? t('pay.generatingQr') : 'Generating QRPh code…';
+    statusPill.textContent = typeof t === 'function' ? t('pay.generatingQr') : 'Preparing QRPh code…';
   }
   if (timerEl) timerEl.textContent = '';
 
-  if (!payAdminToken) {
+  if (!payServerReachable) {
     const qrData = config.paymentStaticQrData || payPublicConfig.staticQrData || '';
     renderRecipientInfo(payPublicConfig.accountProvider || config.paymentAccountProvider || 'QRPh', payPublicConfig.accountName || config.paymentAccountName || '', payPublicConfig.accountNumber || config.paymentAccountNumber || '', payPublicConfig.paymentNote || config.paymentNote || 'Scan using a QRPh-supported banking or wallet app.');
     if (qrData && staticImg) { staticImg.src = qrData; staticImg.hidden = false; }
     else if (noQrBox) noQrBox.hidden = false;
-    if (fallbackBtn) fallbackBtn.hidden = true;
     if (staffBtn) staffBtn.hidden = false;
     if (modeNote) modeNote.textContent = 'Static QR mode: after the guest pays, the attendant must check the payment receipt and approve with Staff PIN. Payment is not automatically verified.';
     if (statusPill) { statusPill.className = 'pay-status-pill static'; statusPill.textContent = qrData ? 'Scan QR and ask staff to verify payment' : 'No QR image saved — ask staff'; }
@@ -358,75 +361,36 @@ async function initiateQrphPayment(forceStatic) {
       data.paymentNote !== undefined ? data.paymentNote : payPublicConfig.paymentNote
     );
 
-    if (data.gateway === 'paymongo' && data.qrImageUrl) {
-      const img = document.createElement('img');
-      img.src = data.qrImageUrl;
-      img.alt = 'QRPh Payment Code';
-      img.className = 'pay-qr-rendered-img';
-      if (qrCanvasHost) qrCanvasHost.appendChild(img);
-      if (modeNote) modeNote.textContent = typeof t === 'function' ? t('pay.autoVerifyNote') : 'Camera unlocks automatically once payment clears.';
+    const qrData = data.staticQrData || payPublicConfig.staticQrData || config.paymentStaticQrData || '';
+    if (qrData && staticImg) {
+      staticImg.src = qrData;
+      staticImg.hidden = false;
+    } else if (noQrBox) {
+      noQrBox.hidden = false;
+    }
+    if (staffBtn) staffBtn.hidden = false;
+
+    if (data.gateway === 'notify') {
+      if (modeNote) {
+        modeNote.textContent = typeof t === 'function'
+          ? t('pay.notifyNote')
+          : 'Scan with GCash, Maya, or any bank app. Camera unlocks automatically once paid.';
+      }
       if (statusPill) {
         statusPill.className = 'pay-status-pill waiting';
-        statusPill.textContent = typeof t === 'function' ? t('pay.waitingAuto') : 'Waiting for QRPh payment…';
+        statusPill.textContent = typeof t === 'function' ? t('pay.waitingNotify') : 'Waiting for payment confirmation…';
       }
-      if (fallbackBtn) fallbackBtn.hidden = false;
-      if (staffBtn) staffBtn.hidden = false;
-      startQrphPolling();
-      startQrExpiryCountdown();
-    } else if (data.gateway === 'xendit' && data.qrString) {
-      if (qrCanvasHost && typeof QRCode !== 'undefined') {
-        new QRCode(qrCanvasHost, {
-          text: data.qrString,
-          width: 224,
-          height: 224,
-          colorDark: '#0d0c0b',
-          colorLight: '#ffffff',
-          correctLevel: QRCode.CorrectLevel.M
-        });
-      }
-      if (modeNote) modeNote.textContent = typeof t === 'function' ? t('pay.autoVerifyNote') : 'Camera unlocks automatically once payment clears.';
-      if (statusPill) {
-        statusPill.className = 'pay-status-pill waiting';
-        statusPill.textContent = typeof t === 'function' ? t('pay.waitingAuto') : 'Waiting for QRPh payment…';
-      }
-      if (fallbackBtn) fallbackBtn.hidden = false;
-      if (staffBtn) staffBtn.hidden = false;
       startQrphPolling();
       startQrExpiryCountdown();
     } else {
-      // Static QR (with optional Phone Notification Auto-Verify polling)
-      const qrData = data.staticQrData || payPublicConfig.staticQrData || config.paymentStaticQrData || '';
-      if (qrData && staticImg) {
-        staticImg.src = qrData;
-        staticImg.hidden = false;
-      } else if (noQrBox) {
-        noQrBox.hidden = false;
+      if (modeNote) {
+        modeNote.textContent = typeof t === 'function'
+          ? t('pay.staticNote')
+          : 'Scan with GCash, Maya, or any bank app, then tap Staff Verify.';
       }
-      if (fallbackBtn) fallbackBtn.hidden = true;
-      if (staffBtn) staffBtn.hidden = false;
-
-      if (data.gateway === 'notify') {
-        if (modeNote) {
-          modeNote.textContent = data.gatewayError
-            ? `${data.gatewayError} Auto-listening for payment notification or ask staff.`
-            : (typeof t === 'function' ? t('pay.notifyNote') : 'Scan with GCash, Maya, or any bank app. Camera unlocks automatically once paid.');
-        }
-        if (statusPill) {
-          statusPill.className = 'pay-status-pill waiting';
-          statusPill.textContent = typeof t === 'function' ? t('pay.waitingNotify') : 'Waiting for payment confirmation…';
-        }
-        startQrphPolling();
-        startQrExpiryCountdown();
-      } else {
-        if (modeNote) {
-          modeNote.textContent = data.gatewayError
-            ? `${data.gatewayError} Show your payment receipt to the attendant.`
-            : (typeof t === 'function' ? t('pay.staticNote') : 'Scan with GCash, Maya, or any bank app, then tap Staff Verify.');
-        }
-        if (statusPill) {
-          statusPill.className = 'pay-status-pill static';
-          statusPill.textContent = typeof t === 'function' ? t('pay.waitingStaff') : 'Scan & verify with attendant';
-        }
+      if (statusPill) {
+        statusPill.className = 'pay-status-pill static';
+        statusPill.textContent = typeof t === 'function' ? t('pay.waitingStaff') : 'Scan & verify with attendant';
       }
     }
   } catch (err) {
@@ -548,7 +512,7 @@ async function redeemGuestVoucher() {
   if (btn) btn.disabled = true;
   if (msgEl) { msgEl.className = 'pay-msg'; msgEl.textContent = 'Checking voucher…'; }
 
-  if (!payAdminToken) {
+  if (!payServerReachable) {
     const result = redeemLocalVoucher(code);
     if (!result.ok) {
       if (msgEl) { msgEl.className = 'pay-msg error'; msgEl.textContent = result.error; }
@@ -619,7 +583,7 @@ async function submitStaffPinUnlock() {
     if (errEl) errEl.textContent = 'Enter the Staff Override PIN.';
     return;
   }
-  if (!payAdminToken) {
+  if (!payServerReachable) {
     try {
       if (!(await verifyLocalStaffPin(pin))) { if (errEl) errEl.textContent = 'Incorrect Staff PIN.'; return; }
       completePaymentUnlock('local-staff-' + Date.now(), paySessionState.styleType, 'Approved by Staff on this device.');
@@ -1078,7 +1042,8 @@ function applyServerSettingsToAdminForm(settings, caps, staffPinIsDefault, notif
   setVal('cfg-pay-price-receipt', settings.priceReceipt ?? 80);
   setChk('cfg-pay-qrph-enabled', settings.qrphEnabled !== false);
   setChk('cfg-pay-voucher-enabled', settings.voucherEnabled !== false);
-  setVal('cfg-pay-gateway', settings.gatewayMode || 'auto');
+  const normalizedMode = settings.gatewayMode === 'static' ? 'static' : 'auto';
+  setVal('cfg-pay-gateway', normalizedMode);
   setVal('cfg-pay-provider', settings.accountProvider || 'GCash');
   setVal('cfg-pay-acc-name', settings.accountName || '');
   setVal('cfg-pay-acc-number', settings.accountNumber || '');
@@ -1092,7 +1057,7 @@ function applyServerSettingsToAdminForm(settings, caps, staffPinIsDefault, notif
   config.paymentPriceReceipt = Number(settings.priceReceipt ?? 80);
   config.paymentQrphEnabled = settings.qrphEnabled !== false;
   config.paymentVoucherEnabled = settings.voucherEnabled !== false;
-  config.paymentGatewayMode = settings.gatewayMode || 'auto';
+  config.paymentGatewayMode = normalizedMode;
   config.paymentAccountProvider = settings.accountProvider || 'GCash';
   config.paymentAccountName = settings.accountName || '';
   config.paymentAccountNumber = settings.accountNumber || '';
@@ -1112,14 +1077,9 @@ function applyServerSettingsToAdminForm(settings, caps, staffPinIsDefault, notif
 
   const badge = document.getElementById('pay-gateway-status-badge');
   if (badge && caps) {
-    const activeLabel = caps.activeGateway === 'paymongo'
-      ? 'Active: PayMongo Auto-Verify'
-      : caps.activeGateway === 'xendit'
-        ? 'Active: Xendit Auto-Verify'
-        : caps.activeGateway === 'notify'
-          ? 'Active: Direct QR + Phone Auto-Verify (₱0 Fee)'
-          : 'Active: Static QR + Staff PIN Only (₱0 Fee)';
-    badge.textContent = activeLabel;
+    badge.textContent = caps.activeGateway === 'notify'
+      ? 'Active: Direct QR + Phone Auto-Verify (₱0 Fee)'
+      : 'Active: Direct QR + Staff PIN / Camera Only (₱0 Fee)';
   }
 
   const camBadge = document.getElementById('pay-cam-engine-badge');
@@ -1647,8 +1607,6 @@ function renderPayLedgerAdmin() {
     else if (tx.method === 'qrph_cam_ai') tdMethod.textContent = `Camera Receipt AI${tx.providerRef ? ' · ' + tx.providerRef : ''}`;
     else if (tx.method === 'qrph_cam_ocr') tdMethod.textContent = `Camera Receipt OCR${tx.providerRef ? ' · ' + tx.providerRef : ''}`;
     else if (tx.method === 'qrph_notify') tdMethod.textContent = 'Phone Auto-Verify (₱0)';
-    else if (tx.method === 'qrph_paymongo') tdMethod.textContent = 'QRPh (PayMongo)';
-    else if (tx.method === 'qrph_xendit') tdMethod.textContent = 'QRPh (Xendit)';
     else tdMethod.textContent = tx.method || 'Free';
 
     if (tx.receiptThumb && /^data:image\//i.test(tx.receiptThumb)) {

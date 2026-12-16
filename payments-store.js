@@ -20,7 +20,7 @@ const ALLOWED_PROVIDERS = new Set([
   'Other QRPh Bank'
 ]);
 
-const ALLOWED_GATEWAYS = new Set(['auto', 'notify', 'paymongo', 'xendit', 'static']);
+const ALLOWED_GATEWAYS = new Set(['auto', 'notify', 'static']);
 const ALLOWED_CAMERA_VERIFY_MODES = new Set(['both', 'ai', 'ocr']);
 const VOUCHER_CHARSET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MAX_STATIC_QR_CHARS = 2 * 1024 * 1024; // 2 MB data URL guard
