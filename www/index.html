@@ -70,6 +70,7 @@
 
   <div id="page-start" class="page active">
     <div class="start-card" id="start-classic" onclick="beginGuestSession()">
+      <div id="start-theme-decor" class="start-theme-decor" aria-hidden="true" hidden></div>
       <div class="start-gallery-frame">
         <img id="display-start-photo" class="start-photo-preview active" src="assets/images/memorytab_booth_stage.svg" data-default-src="assets/images/memorytab_booth_stage.svg" alt="Memory Tab Photobooth Studio" />
         <div class="studio-medium-stage" aria-hidden="true">
@@ -123,7 +124,10 @@
         </div>
       </div>
       <div class="start-brand-lockup">
-        <span class="start-edition-kicker">FINE ART PHOTO ARCHIVE</span>
+        <span class="start-edition-kicker" id="start-mode-kicker">FINE ART PHOTO ARCHIVE</span>
+        <div id="start-celebration-banner" class="start-celebration-banner" hidden>
+          <span id="start-celebration-pill" class="start-celebration-pill"></span>
+        </div>
         <h2 id="display-event-title">MEMORY TAB</h2>
       </div>
       <div class="cta-btn cta-pill" id="display-cta-btn">BEGIN SESSION</div>
@@ -139,8 +143,12 @@
 
     <!-- Editorial start layout (Admin > Start Screen Layout). Hidden unless body.layout-editorial -->
     <div class="start-editorial" id="start-editorial" onclick="beginGuestSession()">
+      <div id="ed-theme-decor" class="start-theme-decor is-editorial" aria-hidden="true" hidden></div>
       <div class="ed-top">
         <p class="ed-spec"><span>80MM THERMAL ARCHIVE</span><span class="ed-dot">&bull;</span><span>4-CUT STRIP</span></p>
+        <div id="ed-celebration-banner" class="start-celebration-banner" hidden>
+          <span id="ed-celebration-pill" class="start-celebration-pill"></span>
+        </div>
         <h2 class="ed-title" id="ed-title">Memory Tab</h2>
       </div>
       <div class="ed-middle">
@@ -1213,6 +1221,12 @@
           <button class="btn-secondary" style="padding: 6px; font-size: 11px; margin-top: 4px;" onclick="clearStartPhoto()">Remove Photo</button>
         </div>
         <div class="form-group">
+          <label>Welcome Theme Decorative Illustration (Optional PNG/SVG)</label>
+          <input type="file" id="cfg-start-illustration-input" accept="image/*" onchange="uploadStartIllustration(event)" />
+          <span class="hint">Replaces the built-in corner illustrations on the welcome card while keeping your chosen theme colors.</span>
+          <button type="button" class="btn-secondary" style="padding: 6px; font-size: 11px; margin-top: 4px;" onclick="clearStartIllustration()">Remove Custom Illustration</button>
+        </div>
+        <div class="form-group">
           <label>Start Screen Background - Landscape</label>
           <input type="file" id="cfg-start-bg-landscape" accept="image/*" onchange="setStartBackground('landscape', event)" />
           <span style="font-size: 11px; color: var(--text-muted);">iPad (A16) best size: <b>2360 × 1640 px</b>. Used when the iPad is held sideways.</span>
@@ -1227,6 +1241,14 @@
         <div class="form-group">
           <label>Event Name / Studio Title</label>
           <input type="text" id="cfg-event-title" value="Memory Tab" />
+        </div>
+        <div class="form-group">
+          <label>Child / Honoree Name (Optional)</label>
+          <input type="text" id="cfg-celebration-name" placeholder="e.g. Maya" oninput="onCelebrationFieldInput()" />
+        </div>
+        <div class="form-group">
+          <label>Birthday Age (Optional)</label>
+          <input type="text" id="cfg-celebration-age" placeholder="e.g. 7 or Sweet 16" oninput="onCelebrationFieldInput()" />
         </div>
         <div class="form-group">
           <label>Call-to-Action Button Text</label>
@@ -1318,6 +1340,7 @@
             <div class="theme-section-box">
               <label>Signature Preset Themes (Click to Apply Live)</label>
               <div id="theme-preset-grid" class="theme-preset-grid"></div>
+              <p class="hint" style="margin-top:8px;">Want to add a Child Name, Birthday Age, or upload a custom illustration? <button type="button" class="link-inline-btn" onclick="switchAdminTab('display')">Customize in Display Settings &rarr;</button></p>
             </div>
 
             <!-- Custom Colors -->
@@ -1437,7 +1460,11 @@
                   </div>
                   <div class="theme-live-main">
                     <div class="theme-live-card">
-                      <div class="theme-live-card-title">Event Overview</div>
+                      <div class="theme-live-card-head">
+                        <div class="theme-live-card-title">Event Overview</div>
+                        <div id="theme-live-decor" class="theme-live-decor" aria-hidden="true" hidden></div>
+                      </div>
+                      <span id="theme-live-celebration" class="theme-live-celebration" hidden></span>
                       <div class="theme-live-stats">
                         <div><b>148</b><span>Sessions</span></div>
                         <div><b>214</b><span>Prints</span></div>

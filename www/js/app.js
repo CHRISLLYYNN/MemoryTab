@@ -66,6 +66,7 @@ const CTA_FONTS = {
   '':        { label: "Style default" },
   baloo:     { label: "Bubbly (Baloo)",              css: "'Baloo 2', sans-serif",        weight: 800, upper: true,  scale: 1 },
   fredoka:   { label: "Rounded (Fredoka)",           css: "'Fredoka', sans-serif",        weight: 700, upper: true,  scale: 1 },
+  comfortaa: { label: "Soft Rounded (Comfortaa)",    css: "'Comfortaa', sans-serif",      weight: 700, upper: true,  scale: 0.94 },
   pacifico:  { label: "Retro Script (Pacifico)",     css: "'Pacifico', cursive",          weight: 400, upper: false, scale: 1.05 },
   dancing:   { label: "Flowing Script (Dancing)",    css: "'Dancing Script', cursive",    weight: 700, upper: false, scale: 1.25 },
   alexbrush: { label: "Elegant Script (Alex Brush)", css: "'Alex Brush', cursive",        weight: 400, upper: false, scale: 1.5 },
@@ -140,6 +141,7 @@ const HEAVY_CONFIG_KEYS = [
   'brandKit',
   'layoutBuilderDrafts',
   'startPhotoData',
+  'startIllustrationData',
   'startBgLandscape',
   'startBgPortrait',
   'printLogoData',
@@ -278,6 +280,9 @@ function loadConfig() {
     if (!config.layoutBuilderDrafts || typeof config.layoutBuilderDrafts !== 'object') {
       config.layoutBuilderDrafts = { autosave: null, versions: {} };
     }
+    if (typeof config.celebrationName !== 'string') config.celebrationName = '';
+    if (typeof config.celebrationAge !== 'string') config.celebrationAge = '';
+    if (typeof config.startIllustrationData !== 'string') config.startIllustrationData = '';
     if (typeof ensureThemeConfigState === 'function') ensureThemeConfigState();
     // the receipt header used to default to the studio name; move it to the new title
     if (config.receiptHeaderTitle === 'AESTHETIC STUDIO') config.receiptHeaderTitle = 'Memory Tab';
@@ -706,6 +711,9 @@ async function importSettings(event) {
     if (!config.layoutBuilderDrafts || typeof config.layoutBuilderDrafts !== 'object') {
       config.layoutBuilderDrafts = { autosave: null, versions: {} };
     }
+    if (typeof config.celebrationName !== 'string') config.celebrationName = '';
+    if (typeof config.celebrationAge !== 'string') config.celebrationAge = '';
+    if (typeof config.startIllustrationData !== 'string') config.startIllustrationData = '';
     if (typeof ensureThemeConfigState === 'function') ensureThemeConfigState();
     if (data.stats && typeof data.stats === 'object') { stats = Object.assign(defaultStats(), data.stats); saveStats(); }
     await persistHeavyConfig();
@@ -852,7 +860,7 @@ function buildAdminLayoutToggles() {
   // theme dropdown, grouped (includes Signature Studio Presets first)
   const themeSel = document.getElementById('cfg-theme-preset');
   themeSel.innerHTML = '';
-  ['Studio Presets', 'Kiosk', 'Aesthetic', 'Minimalist', 'Classic'].forEach(group => {
+  ['Studio Presets', 'Welcome & Party', 'Kiosk', 'Aesthetic', 'Minimalist', 'Classic'].forEach(group => {
     const keys = Object.keys(THEMES).filter(k => (THEMES[k].group || 'Classic') === group);
     if (!keys.length) return;
     const og = document.createElement('optgroup');
@@ -1354,6 +1362,8 @@ function buildTemplateWordsUI() {
 function syncAdminFields() {
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
   set('cfg-event-title', config.eventTitle);
+  set('cfg-celebration-name', config.celebrationName || '');
+  set('cfg-celebration-age', config.celebrationAge || '');
   set('cfg-studio-name', config.studioName || '');
   set('cfg-cta-text', config.ctaText);
   set('cfg-cta-style', config.ctaStyle || 'pill');
@@ -1514,6 +1524,10 @@ async function copyUploadScript() {
 async function saveAdminSettings() {
   config.eventTitle = document.getElementById('cfg-event-title').value;
   config.headerTitle = document.getElementById('cfg-event-title').value;
+  const celebNameEl = document.getElementById('cfg-celebration-name');
+  if (celebNameEl) config.celebrationName = celebNameEl.value.trim();
+  const celebAgeEl = document.getElementById('cfg-celebration-age');
+  if (celebAgeEl) config.celebrationAge = celebAgeEl.value.trim();
   const studioInput = document.getElementById('cfg-studio-name');
   if (studioInput) config.studioName = studioInput.value.trim();
   config.ctaText = document.getElementById('cfg-cta-text').value;
@@ -1860,6 +1874,37 @@ function clearStartPhoto() {
   if (inp) inp.value = "";
   applyAdminSettings();
   saveConfig();
+}
+
+function onCelebrationFieldInput() {
+  const nameEl = document.getElementById('cfg-celebration-name');
+  const ageEl = document.getElementById('cfg-celebration-age');
+  if (nameEl) config.celebrationName = nameEl.value.trim();
+  if (ageEl) config.celebrationAge = ageEl.value.trim();
+  if (typeof renderWelcomeThemeDecor === 'function') renderWelcomeThemeDecor();
+}
+
+async function uploadStartIllustration(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  try {
+    const isAlpha = file.type === 'image/png' || file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '');
+    config.startIllustrationData = await loadImageFile(file, 900, 900, isAlpha ? 'image/png' : 'image/jpeg', 0.88);
+    if (typeof renderWelcomeThemeDecor === 'function') renderWelcomeThemeDecor();
+    warnIfNotStored();
+    showToast('Custom illustration updated.');
+  } catch (e) {
+    showToast('Could not read that illustration image.');
+  }
+}
+
+function clearStartIllustration() {
+  config.startIllustrationData = "";
+  const inp = document.getElementById('cfg-start-illustration-input');
+  if (inp) inp.value = "";
+  if (typeof renderWelcomeThemeDecor === 'function') renderWelcomeThemeDecor();
+  saveConfig();
+  showToast('Custom illustration removed.');
 }
 
 function applyStartBackground() {

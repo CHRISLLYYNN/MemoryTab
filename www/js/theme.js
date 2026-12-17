@@ -60,6 +60,54 @@ const THEME_FONT_COMBOS = {
     serif: "'Bebas Neue', 'Montserrat', sans-serif",
     sans: "'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
     mono: "'Courier Prime', SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+  },
+  wonderland: {
+    label: 'Pastel Wonderland (Comfortaa + Space Grotesk)',
+    serif: "'Comfortaa', 'Fredoka', sans-serif",
+    sans: "'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    mono: "'Courier Prime', SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+  },
+  cartoon: {
+    label: 'Cartoon Doodle (Baloo 2 + Caveat)',
+    serif: "'Baloo 2', 'Fredoka', sans-serif",
+    sans: "'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    mono: "'Caveat', 'Courier Prime', cursive"
+  },
+  kawaii: {
+    label: 'Kawaii Party (Fredoka + Comfortaa)',
+    serif: "'Fredoka', 'Comfortaa', sans-serif",
+    sans: "'Comfortaa', 'Space Grotesk', sans-serif",
+    mono: "'Courier Prime', SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+  },
+  adventure: {
+    label: 'Little Adventure (Fredoka + Space Grotesk)',
+    serif: "'Fredoka', 'Space Grotesk', sans-serif",
+    sans: "'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    mono: "'Courier Prime', SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+  },
+  storybook: {
+    label: 'Storybook Classic (Playfair + Caveat)',
+    serif: "'Playfair Display', Georgia, serif",
+    sans: "'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    mono: "'Caveat', 'Courier Prime', cursive"
+  },
+  retro_cartoon: {
+    label: 'Retro Cartoon (Righteous + Space Grotesk)',
+    serif: "'Righteous', 'Baloo 2', sans-serif",
+    sans: "'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    mono: "'Courier Prime', SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+  },
+  fairytale: {
+    label: 'Princess & Fairytale (Cinzel + Dancing Script)',
+    serif: "'Cinzel', Georgia, serif",
+    sans: "'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    mono: "'Dancing Script', cursive"
+  },
+  unicorn: {
+    label: 'Rainbow & Unicorn (Pacifico + Fredoka)',
+    serif: "'Pacifico', 'Fredoka', cursive",
+    sans: "'Fredoka', 'Space Grotesk', sans-serif",
+    mono: "'Comfortaa', sans-serif"
   }
 };
 
@@ -209,6 +257,267 @@ const STUDIO_THEME_PRESETS = [
   }
 ];
 
+const WELCOME_PARTY_PRESETS = [
+  {
+    id: 'pastel_wonderland',
+    name: 'Pastel Wonderland',
+    desc: 'Dreamy lavender clouds, blush & soft sparkle',
+    group: 'Welcome & Party',
+    defaultMode: 'light',
+    fontCombo: 'wonderland',
+    ctaDefaults: { style: 'gradient', anim: 'pulse', font: 'comfortaa' },
+    light: {
+      bg: '#FBF5FF', surface: '#FFFFFF', subtle: '#F3E8FF', sidebar: '#EFE2FC',
+      accent: '#B85CE6', accentAlt: '#FF8FAB', text: '#3B2854', sub: '#5C437A', muted: '#7C6799',
+      border: '#E6D4FA', borderLight: '#F2E7FE', inputBg: '#FDFBFF', onAccent: '#FFFFFF',
+      bgImage: 'radial-gradient(circle at 15% 12%, #FFE5F1 0%, transparent 45%), radial-gradient(circle at 86% 18%, #E0F2FE 0%, transparent 45%), linear-gradient(155deg, #FBF5FF 0%, #FFF2F8 52%, #EEF7FF 100%)'
+    },
+    dark: {
+      bg: '#1C1427', surface: '#261C34', subtle: '#322544', sidebar: '#150F1E',
+      accent: '#DF9BFF', accentAlt: '#FF9EBB', text: '#FAF5FF', sub: '#DECFF2', muted: '#B59ED1',
+      border: '#44335C', borderLight: '#36284A', inputBg: '#20182C', onAccent: '#1C1427',
+      bgImage: 'radial-gradient(circle at 15% 15%, rgba(255,143,171,0.16) 0%, transparent 45%), linear-gradient(155deg, #1C1427 0%, #221730 55%, #171D30 100%)'
+    }
+  },
+  {
+    id: 'cartoon_doodle',
+    name: 'Cartoon Doodle',
+    desc: 'Sketchbook paper, bold ink & comic doodles',
+    group: 'Welcome & Party',
+    defaultMode: 'light',
+    fontCombo: 'cartoon',
+    ctaDefaults: { style: 'doodle', anim: 'bounce', font: 'baloo' },
+    light: {
+      bg: '#FFFDF5', surface: '#FFFFFF', subtle: '#FEF3C7', sidebar: '#FDECC8',
+      accent: '#CF2B15', accentAlt: '#2563EB', text: '#1E1B18', sub: '#453F37', muted: '#6B655D',
+      border: '#28231F', borderLight: '#E5DEC9', inputBg: '#FFFDF9', onAccent: '#FFFFFF',
+      bgImage: 'radial-gradient(#D8CFB8 1.4px, transparent 1.4px)',
+      bgSize: '22px 22px'
+    },
+    dark: {
+      bg: '#191714', surface: '#24211D', subtle: '#302B24', sidebar: '#12100E',
+      accent: '#FF6B57', accentAlt: '#60A5FA', text: '#FFFDF5', sub: '#DED6C8', muted: '#B0A696',
+      border: '#575046', borderLight: '#3D3730', inputBg: '#1F1C18', onAccent: '#191714',
+      bgImage: 'radial-gradient(rgba(255,253,245,0.12) 1.3px, transparent 1.3px)',
+      bgSize: '22px 22px'
+    }
+  },
+  {
+    id: 'kawaii_party',
+    name: 'Kawaii Party',
+    desc: 'Strawberry pink, mint cream & cheerful charms',
+    group: 'Welcome & Party',
+    defaultMode: 'light',
+    fontCombo: 'kawaii',
+    ctaDefaults: { style: 'sticker', anim: 'bounce', font: 'fredoka' },
+    light: {
+      bg: '#FFF2F7', surface: '#FFFFFF', subtle: '#FFE0EC', sidebar: '#FFD6E6',
+      accent: '#E6407E', accentAlt: '#4CC3AE', text: '#4A2033', sub: '#6E3951', muted: '#936377',
+      border: '#F7C5D8', borderLight: '#FCE1EC', inputBg: '#FFF9FB', onAccent: '#FFFFFF',
+      bgImage: 'radial-gradient(circle at 85% 12%, #D7F7EE 0%, transparent 40%), linear-gradient(155deg, #FFF2F7 0%, #FFE4F0 58%, #F2FCFA 100%)'
+    },
+    dark: {
+      bg: '#24131C', surface: '#311B27', subtle: '#402333', sidebar: '#1B0E15',
+      accent: '#FF85B3', accentAlt: '#6FE3CE', text: '#FFF5F9', sub: '#EAC8D7', muted: '#C294A8',
+      border: '#573145', borderLight: '#452636', inputBg: '#2A1721', onAccent: '#24131C',
+      bgImage: 'radial-gradient(circle at 85% 12%, rgba(111,227,206,0.14) 0%, transparent 42%), linear-gradient(155deg, #24131C 0%, #2C1622 60%, #1B2428 100%)'
+    }
+  },
+  {
+    id: 'little_adventure',
+    name: 'Little Adventure',
+    desc: 'Sky-trail sage, honey gold & explorer bunting',
+    group: 'Welcome & Party',
+    defaultMode: 'light',
+    fontCombo: 'adventure',
+    ctaDefaults: { style: 'pill', anim: 'pulse', font: 'fredoka' },
+    light: {
+      bg: '#F4F8F2', surface: '#FFFFFF', subtle: '#E4EFE2', sidebar: '#DDEBD9',
+      accent: '#2A7255', accentAlt: '#E08D35', text: '#1F3329', sub: '#3E574A', muted: '#5E7568',
+      border: '#C8DBC7', borderLight: '#E1ECE0', inputBg: '#FAFDF9', onAccent: '#FFFFFF',
+      bgImage: 'radial-gradient(circle at 12% 14%, #E3F2FD 0%, transparent 45%), linear-gradient(160deg, #F4F8F2 0%, #EDF4EC 55%, #FDF6E8 100%)'
+    },
+    dark: {
+      bg: '#121D17', surface: '#1B2A22', subtle: '#24372D', sidebar: '#0D1511',
+      accent: '#6CD4A4', accentAlt: '#F3AD5C', text: '#F0F7F2', sub: '#C4D9CB', muted: '#8CA897',
+      border: '#334D3F', borderLight: '#283D32', inputBg: '#16231C', onAccent: '#121D17',
+      bgImage: 'linear-gradient(160deg, #121D17 0%, #16241E 60%, #1E2016 100%)'
+    }
+  },
+  {
+    id: 'storybook',
+    name: 'Storybook',
+    desc: 'Illustrated cream pages, forest teal & warm ochre',
+    group: 'Welcome & Party',
+    defaultMode: 'light',
+    fontCombo: 'storybook',
+    ctaDefaults: { style: 'doodle', anim: 'glow', font: 'playfair' },
+    light: {
+      bg: '#FBF5E9', surface: '#FFFDF8', subtle: '#F1E6D2', sidebar: '#EDE0CA',
+      accent: '#35665B', accentAlt: '#C97A3E', text: '#2D241C', sub: '#524436', muted: '#756555',
+      border: '#DFCEB4', borderLight: '#EDE1CE', inputBg: '#FFFDF9', onAccent: '#FFFDF8',
+      bgImage: 'linear-gradient(160deg, #FBF5E9 0%, #F4EBD7 55%, #EFE4CE 100%)'
+    },
+    dark: {
+      bg: '#191612', surface: '#24201A', subtle: '#302A22', sidebar: '#13110E',
+      accent: '#7EC4B3', accentAlt: '#E69F67', text: '#FBF5E9', sub: '#D8CEBE', muted: '#A89B89',
+      border: '#443C31', borderLight: '#352E26', inputBg: '#1E1A16', onAccent: '#191612',
+      bgImage: 'linear-gradient(160deg, #191612 0%, #201C16 60%, #181F1D 100%)'
+    }
+  },
+  {
+    id: 'retro_cartoon',
+    name: 'Retro Cartoon',
+    desc: 'Vintage animation cream, tangerine & ink navy',
+    group: 'Welcome & Party',
+    defaultMode: 'light',
+    fontCombo: 'retro_cartoon',
+    ctaDefaults: { style: 'sticker', anim: 'pulse', font: 'righteous' },
+    light: {
+      bg: '#FDF3DB', surface: '#FFFBF0', subtle: '#F9E2B6', sidebar: '#F6DBA6',
+      accent: '#BF3718', accentAlt: '#234078', text: '#231E18', sub: '#493F33', muted: '#706251',
+      border: '#2B241D', borderLight: '#E8D5AF', inputBg: '#FFFDF6', onAccent: '#FFFBF0',
+      bgImage: 'radial-gradient(rgba(217,72,38,0.09) 1.5px, transparent 1.5px)',
+      bgSize: '18px 18px'
+    },
+    dark: {
+      bg: '#1B1712', surface: '#262018', subtle: '#332B20', sidebar: '#14110D',
+      accent: '#FF7D59', accentAlt: '#82A9FF', text: '#FDF3DB', sub: '#DDD0B4', muted: '#AE9F82',
+      border: '#5A4D3B', borderLight: '#3E3529', inputBg: '#201B14', onAccent: '#1B1712',
+      bgImage: 'radial-gradient(rgba(253,243,219,0.09) 1.4px, transparent 1.4px)',
+      bgSize: '18px 18px'
+    }
+  },
+  {
+    id: 'princess_fairytale',
+    name: 'Princess & Fairytale',
+    desc: 'Rose-petal mist, royal plum & champagne gold',
+    group: 'Welcome & Party',
+    defaultMode: 'light',
+    fontCombo: 'fairytale',
+    ctaDefaults: { style: 'gradient', anim: 'glow', font: 'dancing' },
+    light: {
+      bg: '#FDF3F7', surface: '#FFFDFD', subtle: '#F8E1EB', sidebar: '#F4D8E5',
+      accent: '#9D3B6C', accentAlt: '#C99A49', text: '#3E1F31', sub: '#623951', muted: '#855E74',
+      border: '#E9C7D8', borderLight: '#F4DDE8', inputBg: '#FFFAFC', onAccent: '#FFFFFF',
+      bgImage: 'radial-gradient(circle at 20% 10%, #FFF7DC 0%, transparent 45%), linear-gradient(155deg, #FDF3F7 0%, #FBE6EF 55%, #F8ECF7 100%)'
+    },
+    dark: {
+      bg: '#1E1219', surface: '#2A1923', subtle: '#37212E', sidebar: '#160D12',
+      accent: '#EC8FBC', accentAlt: '#E7C178', text: '#FDF3F7', sub: '#DFC4D2', muted: '#B391A4',
+      border: '#4D2F40', borderLight: '#3C2432', inputBg: '#23151D', onAccent: '#1E1219',
+      bgImage: 'radial-gradient(circle at 20% 12%, rgba(231,193,120,0.14) 0%, transparent 45%), linear-gradient(155deg, #1E1219 0%, #281622 60%, #1F1729 100%)'
+    }
+  },
+  {
+    id: 'dinosaur_party',
+    name: 'Dinosaur Party',
+    desc: 'Prehistoric fern green, terracotta & sunlit meadow',
+    group: 'Welcome & Party',
+    defaultMode: 'light',
+    fontCombo: 'cartoon',
+    ctaDefaults: { style: 'sticker', anim: 'bounce', font: 'baloo' },
+    light: {
+      bg: '#F1F6EC', surface: '#FCFDF9', subtle: '#DFECDA', sidebar: '#D5E5CE',
+      accent: '#346B40', accentAlt: '#D66B2F', text: '#1F2E22', sub: '#3E5342', muted: '#5C705F',
+      border: '#C4D8C1', borderLight: '#DCE9D9', inputBg: '#F9FCF6', onAccent: '#FFFFFF',
+      bgImage: 'radial-gradient(circle at 88% 15%, #FDE8D4 0%, transparent 42%), linear-gradient(160deg, #F1F6EC 0%, #E6F0DF 55%, #F5F2E4 100%)'
+    },
+    dark: {
+      bg: '#111A13', surface: '#1A271D', subtle: '#233427', sidebar: '#0C130E',
+      accent: '#7BD18B', accentAlt: '#F2975E', text: '#EEF5EC', sub: '#C2D5C1', muted: '#8EA690',
+      border: '#314736', borderLight: '#253729', inputBg: '#152018', onAccent: '#111A13',
+      bgImage: 'radial-gradient(circle at 85% 15%, rgba(242,151,94,0.14) 0%, transparent 42%), linear-gradient(160deg, #111A13 0%, #18251B 60%, #1D1E14 100%)'
+    }
+  },
+  {
+    id: 'space_explorer',
+    name: 'Space Explorer',
+    desc: 'Deep cosmos nebula, starlight cyan & solar gold',
+    group: 'Welcome & Party',
+    defaultMode: 'dark',
+    fontCombo: 'retro_cartoon',
+    ctaDefaults: { style: 'neon', anim: 'glow', font: 'righteous' },
+    light: {
+      bg: '#EEF3FF', surface: '#FFFFFF', subtle: '#DFE8FD', sidebar: '#D6E2FC',
+      accent: '#2845B8', accentAlt: '#D97706', text: '#141D42', sub: '#344173', muted: '#596799',
+      border: '#C3D1F5', borderLight: '#DCE4FA', inputBg: '#F7F9FF', onAccent: '#FFFFFF',
+      bgImage: 'radial-gradient(circle at 82% 14%, #FEF3C7 0%, transparent 40%), linear-gradient(160deg, #EEF3FF 0%, #E1EBFF 60%, #EFE8FF 100%)'
+    },
+    dark: {
+      bg: '#0D1326', surface: '#161E3A', subtle: '#1F2A4D', sidebar: '#090E1C',
+      accent: '#4CC9F0', accentAlt: '#FFD166', text: '#F1F5FF', sub: '#CBD6F5', muted: '#9EADD4',
+      border: '#2F3E6E', borderLight: '#243056', inputBg: '#121933', onAccent: '#0B1120',
+      bgImage: 'radial-gradient(circle at 18% 18%, rgba(124,77,255,0.26) 0%, transparent 45%), radial-gradient(circle at 84% 20%, rgba(76,201,240,0.18) 0%, transparent 42%), linear-gradient(160deg, #0D1326 0%, #111834 55%, #1A1438 100%)'
+    }
+  },
+  {
+    id: 'under_the_sea',
+    name: 'Under the Sea',
+    desc: 'Sunlit seafoam aqua, ocean teal & coral reef',
+    group: 'Welcome & Party',
+    defaultMode: 'light',
+    fontCombo: 'kawaii',
+    ctaDefaults: { style: 'gradient', anim: 'pulse', font: 'fredoka' },
+    light: {
+      bg: '#ECF9FB', surface: '#FFFFFF', subtle: '#D7F1F5', sidebar: '#CBEBF0',
+      accent: '#0F7487', accentAlt: '#E66A5A', text: '#12343D', sub: '#2F5B66', muted: '#517882',
+      border: '#BCE2EA', borderLight: '#D8EFF4', inputBg: '#F6FCFD', onAccent: '#FFFFFF',
+      bgImage: 'radial-gradient(circle at 16% 18%, #FFEAE5 0%, transparent 40%), linear-gradient(165deg, #ECF9FB 0%, #D9F2F7 55%, #E4F5EE 100%)'
+    },
+    dark: {
+      bg: '#0C1E24', surface: '#132B33', subtle: '#1A3944', sidebar: '#08161B',
+      accent: '#5ED3E6', accentAlt: '#FF8D7D', text: '#EBF9FC', sub: '#BBDCE3', muted: '#85B2BC',
+      border: '#264E5C', borderLight: '#1E3F4A', inputBg: '#10242B', onAccent: '#0C1E24',
+      bgImage: 'radial-gradient(circle at 80% 18%, rgba(255,141,125,0.14) 0%, transparent 42%), linear-gradient(165deg, #0C1E24 0%, #102A34 55%, #0F2626 100%)'
+    }
+  },
+  {
+    id: 'safari_animals',
+    name: 'Safari Animals',
+    desc: 'Savanna cream, burnt sienna & wild foliage',
+    group: 'Welcome & Party',
+    defaultMode: 'light',
+    fontCombo: 'adventure',
+    ctaDefaults: { style: 'pill', anim: 'pulse', font: 'fredoka' },
+    light: {
+      bg: '#FAF3E4', surface: '#FFFDF7', subtle: '#EFE2C8', sidebar: '#E8D9BA',
+      accent: '#7B4E23', accentAlt: '#4C7A47', text: '#2F2316', sub: '#52402C', muted: '#75614C',
+      border: '#D9C6A3', borderLight: '#EAE0CA', inputBg: '#FEFBF4', onAccent: '#FFFDF7',
+      bgImage: 'radial-gradient(circle at 84% 12%, #E5EFE0 0%, transparent 42%), linear-gradient(160deg, #FAF3E4 0%, #F2E6CE 58%, #EAEFD9 100%)'
+    },
+    dark: {
+      bg: '#1A150E', surface: '#251E14', subtle: '#32291C', sidebar: '#130F0A',
+      accent: '#DDA15E', accentAlt: '#82B87A', text: '#FAF3E4', sub: '#D9CCB5', muted: '#A8977D',
+      border: '#473A28', borderLight: '#362C1E', inputBg: '#1F1910', onAccent: '#1A150E',
+      bgImage: 'linear-gradient(160deg, #1A150E 0%, #241C12 60%, #182016 100%)'
+    }
+  },
+  {
+    id: 'rainbow_unicorn',
+    name: 'Rainbow & Unicorn',
+    desc: 'Iridescent rainbow wash, violet & star magic',
+    group: 'Welcome & Party',
+    defaultMode: 'light',
+    fontCombo: 'unicorn',
+    ctaDefaults: { style: 'gradient', anim: 'bounce', font: 'pacifico' },
+    light: {
+      bg: '#F9F4FF', surface: '#FFFFFF', subtle: '#F1E6FF', sidebar: '#EADCFB',
+      accent: '#7E3AF2', accentAlt: '#EC4899', text: '#2E1C4A', sub: '#513778', muted: '#715B91',
+      border: '#E1D0FA', borderLight: '#EFE5FD', inputBg: '#FCF9FF', onAccent: '#FFFFFF',
+      bgImage: 'linear-gradient(135deg, #FFE4F1 0%, #FFF7D6 34%, #E1FAEE 68%, #E6E8FF 100%)'
+    },
+    dark: {
+      bg: '#181226', surface: '#221A34', subtle: '#2D2245', sidebar: '#120D1D',
+      accent: '#C084FC', accentAlt: '#F472B6', text: '#FAF5FF', sub: '#D8CAEE', muted: '#A996C7',
+      border: '#3F3161', borderLight: '#31264B', inputBg: '#1C152B', onAccent: '#181226',
+      bgImage: 'radial-gradient(circle at 18% 16%, rgba(244,114,182,0.18) 0%, transparent 44%), radial-gradient(circle at 82% 20%, rgba(96,165,250,0.18) 0%, transparent 44%), linear-gradient(155deg, #181226 0%, #201733 55%, #161F33 100%)'
+    }
+  }
+];
+
+const ALL_STUDIO_PRESETS = STUDIO_THEME_PRESETS.concat(WELCOME_PARTY_PRESETS);
+
 /* ---------- Color & Contrast Math Helpers ---------- */
 
 function themeNormalizeHex(hex, fallback) {
@@ -292,7 +601,11 @@ function themeEnsureReadableText(fgHex, bgHex, minRatio) {
 
 function getStudioThemePreset(id) {
   const key = (id === 'memorytab' || !id) ? 'editorial_luxury' : id;
-  return STUDIO_THEME_PRESETS.find(p => p.id === key) || null;
+  return ALL_STUDIO_PRESETS.find(p => p.id === key) || null;
+}
+
+function isWelcomePartyPreset(id) {
+  return WELCOME_PARTY_PRESETS.some(p => p.id === id);
 }
 
 function normalizeThemeSettings(raw) {
@@ -610,6 +923,196 @@ function applyThemeTokensToRoot(resolved) {
   }
 }
 
+/* ---------- Welcome Screen Celebration Banner & Decorative Illustrations ---------- */
+
+function formatAgeBadge(rawAge) {
+  const raw = String(rawAge || '').trim();
+  if (!raw) return '';
+  if (/^\d+$/.test(raw)) {
+    const n = parseInt(raw, 10);
+    const mod100 = n % 100;
+    let suf = 'TH';
+    if (mod100 < 11 || mod100 > 13) {
+      if (n % 10 === 1) suf = 'ST';
+      else if (n % 10 === 2) suf = 'ND';
+      else if (n % 10 === 3) suf = 'RD';
+    }
+    return `${n}${suf} BIRTHDAY`;
+  }
+  return raw.toUpperCase();
+}
+
+function formatCelebrationBannerText(name, age) {
+  const cleanName = String(name || '').trim();
+  const ageLabel = formatAgeBadge(age);
+  if (cleanName && ageLabel) {
+    const possessive = /s$/i.test(cleanName) ? `${cleanName}'` : `${cleanName}'s`;
+    return `${possessive} ${ageLabel}`;
+  }
+  if (cleanName) return `Celebrating ${cleanName}`;
+  if (ageLabel) return `${ageLabel} Edition`;
+  return '';
+}
+
+function buildWelcomeThemeDecorSvg(presetId, pal) {
+  const a = pal.accent || '#B85CE6';
+  const b = pal.accentAlt || '#FF8FAB';
+  const c = pal.border || '#D8D1C5';
+  const s = pal.surface || '#FFFFFF';
+
+  const wrap = (leftSvg, rightSvg) => ({ left: leftSvg, right: rightSvg });
+
+  switch (presetId) {
+    case 'pastel_wonderland':
+      return wrap(
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M18 70c-9 0-15-6-15-14 0-7 5-13 12-14 3-11 14-18 26-18 11 0 20 6 24 15 8 1 14 7 14 15 0 9-7 16-16 16H18z" fill="${s}" stroke="${a}" stroke-width="2.4"/><path d="M92 22l4 9 9 4-9 4-4 9-4-9-9-4 9-4 4-9z" fill="${b}"/><circle cx="24" cy="20" r="5" fill="${a}" opacity=".45"/><path d="M68 88c14-12 28-10 38 4" stroke="${b}" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="4 5"/></svg>`,
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M84 36a20 20 0 1 1-22-22 15 15 0 0 0 22 22z" fill="${b}" opacity=".85" stroke="${a}" stroke-width="2"/><path d="M34 52l3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7z" fill="${a}"/><path d="M40 90c-10 0-17-6-17-14 0-7 6-13 13-14 4-10 14-16 25-16 12 0 22 8 24 19 6 1 11 6 11 12 0 7-6 13-13 13H40z" fill="${s}" stroke="${b}" stroke-width="2.4"/></svg>`
+      );
+    case 'cartoon_doodle':
+      return wrap(
+        `<svg viewBox="0 0 120 110" fill="none"><rect x="14" y="28" width="54" height="40" rx="8" transform="rotate(-8 14 28)" fill="${s}" stroke="${c}" stroke-width="3.2"/><circle cx="43" cy="46" r="11" fill="${b}" opacity=".28" stroke="${c}" stroke-width="2.8"/><rect x="26" y="20" width="18" height="8" rx="3" transform="rotate(-8 26 20)" fill="${a}" stroke="${c}" stroke-width="2.4"/><path d="M82 22l12-10-4 14 14-2-12 10 8 10-14-3-4 13-4-13-13 3 8-11-11-9 13 2z" fill="#FFD166" stroke="${c}" stroke-width="2.2"/><path d="M18 88c14-9 26 8 40-1s24 8 36 0" stroke="${a}" stroke-width="3" stroke-linecap="round"/></svg>`,
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M52 24c0-10 10-16 22-16h18c13 0 22 8 22 18s-9 18-22 18H80l-14 12 3-12c-10-2-17-10-17-20z" fill="${s}" stroke="${c}" stroke-width="3"/><path d="M77 21c2-4 8-4 10 0 2-4 8-4 10 0 2 5-3 11-10 15-7-4-12-10-10-15z" fill="${a}" stroke="${c}" stroke-width="2"/><path d="M22 68l6 14 14 6-14 6-6 14-6-14-14-6 14-6 6-14z" fill="${b}" stroke="${c}" stroke-width="2.2"/></svg>`
+      );
+    case 'kawaii_party':
+      return wrap(
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M46 16l8 16 18 3-13 12 3 18-16-8-16 8 3-18-13-12 18-3 8-16z" fill="#FFE08A" stroke="${a}" stroke-width="2.6" stroke-linejoin="round"/><circle cx="40" cy="40" r="2.2" fill="#4A2033"/><circle cx="52" cy="40" r="2.2" fill="#4A2033"/><path d="M43 45c2 2.5 4 2.5 6 0" stroke="#4A2033" stroke-width="2" stroke-linecap="round"/><path d="M84 62c4-7 14-7 18 0 4 8-4 18-18 25-14-7-22-17-18-25 4-7 14-7 18 0z" fill="${b}" stroke="${a}" stroke-width="2.2"/><circle cx="20" cy="82" r="6" fill="${a}" opacity=".35"/></svg>`,
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M72 28c-14-12-28 2-18 14 10 12 18 0 18 0s8 12 18 0c10-12-4-26-18-14z" fill="${a}" opacity=".88" stroke="${s}" stroke-width="2"/><circle cx="72" cy="34" r="6" fill="${b}" stroke="${s}" stroke-width="2"/><path d="M30 62l4 9 9 4-9 4-4 9-4-9-9-4 9-4 4-9z" fill="${b}"/><path d="M90 72l3 6 6 3-6 3-3 6-3-6-6-3 6-3 3-6z" fill="${a}"/></svg>`
+      );
+    case 'little_adventure':
+      return wrap(
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M12 36l68-20-26 52-14-16-28-16zm68-20L40 52l2 18" fill="${s}" stroke="${a}" stroke-width="2.5" stroke-linejoin="round"/><path d="M16 86c16-10 30-10 46 0s28 10 42 0" stroke="${b}" stroke-width="2.6" stroke-dasharray="6 5" stroke-linecap="round"/><path d="M92 24l4 8 8 4-8 4-4 8-4-8-8-4 8-4 4-8z" fill="${b}"/></svg>`,
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M16 20c28 10 56 12 88 2" stroke="${a}" stroke-width="2.4"/><path d="M24 23l8 18 10-14-18-4zm24 5l9 18 10-16-19-2zm24 1l10 17 9-17H72z" fill="${b}" stroke="${a}" stroke-width="1.8"/><circle cx="84" cy="76" r="18" fill="${s}" stroke="${a}" stroke-width="2.5"/><path d="M84 62l5 12 11 2-11 2-5 12-5-12-11-2 11-2 5-12z" fill="${a}"/></svg>`
+      );
+    case 'storybook':
+      return wrap(
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M18 34c16-6 30-2 42 8 12-10 26-14 42-8v44c-16-6-30-2-42 6-12-8-26-12-42-6V34z" fill="${s}" stroke="${a}" stroke-width="2.6" stroke-linejoin="round"/><path d="M60 42v42" stroke="${a}" stroke-width="2.2"/><path d="M30 48c7-2 14-1 20 3M30 58c7-2 14-1 20 3M70 51c6-4 13-5 20-3M70 61c6-4 13-5 20-3" stroke="${b}" stroke-width="2" stroke-linecap="round"/><path d="M44 18l3 6 6 3-6 3-3 6-3-6-6-3 6-3 3-6z" fill="${b}"/></svg>`,
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M82 22a16 16 0 1 0 16 24 12 12 0 0 1-16-24z" fill="${b}" opacity=".9"/><path d="M24 88c14-18 34-34 62-42" stroke="${a}" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="44" cy="64" rx="10" ry="5" transform="rotate(-35 44 64)" fill="${a}" opacity=".8"/><ellipse cx="64" cy="52" rx="10" ry="5" transform="rotate(-25 64 52)" fill="${b}" opacity=".85"/><ellipse cx="56" cy="76" rx="10" ry="5" transform="rotate(20 56 76)" fill="${a}" opacity=".65"/></svg>`
+      );
+    case 'retro_cartoon':
+      return wrap(
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M46 12l7 20 21-6-13 17 17 13-21 4 4 21-15-15-15 15 4-21-21-4 17-13-13-17 21 6 7-20z" fill="#FBBF24" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="46" cy="44" r="10" fill="${s}" stroke="${c}" stroke-width="2.2"/><path d="M86 68l5 12 12 5-12 5-5 12-5-12-12-5 12-5 5-12z" fill="${a}" stroke="${c}" stroke-width="2"/></svg>`,
+        `<svg viewBox="0 0 120 110" fill="none"><circle cx="72" cy="46" r="28" fill="${s}" stroke="${c}" stroke-width="3"/><circle cx="72" cy="46" r="7" fill="${a}" stroke="${c}" stroke-width="2"/><circle cx="72" cy="28" r="5" fill="${b}"/><circle cx="72" cy="64" r="5" fill="${b}"/><circle cx="54" cy="46" r="5" fill="${b}"/><circle cx="90" cy="46" r="5" fill="${b}"/><path d="M22 76c14-12 22 6 34-4" stroke="${a}" stroke-width="3" stroke-linecap="round"/></svg>`
+      );
+    case 'princess_fairytale':
+      return wrap(
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M22 68L14 34l24 16 14-26 14 26 24-16-8 34H22z" fill="#FDE68A" stroke="${a}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="52" cy="20" r="4" fill="${b}"/><circle cx="14" cy="30" r="3.5" fill="${a}"/><circle cx="90" cy="30" r="3.5" fill="${a}"/><path d="M24 76h56" stroke="${b}" stroke-width="3" stroke-linecap="round"/><path d="M90 66l3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7z" fill="${a}"/></svg>`,
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M34 84L84 26" stroke="${b}" stroke-width="3" stroke-linecap="round"/><path d="M84 14l5 10 11 2-8 8 2 11-10-5-10 5 2-11-8-8 11-2 5-10z" fill="#FDE68A" stroke="${a}" stroke-width="2.2"/><path d="M38 42l3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7z" fill="${a}" opacity=".85"/><circle cx="64" cy="78" r="5" fill="${b}" opacity=".6"/></svg>`
+      );
+    case 'dinosaur_party':
+      return wrap(
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M22 86V56c0-18 12-30 26-30 8 0 14 5 14 13v20c14 0 28 8 32 22v5H78v-9H62v9H46v-9H34v9H22z" fill="${a}" opacity=".9" stroke="${b}" stroke-width="2"/><circle cx="42" cy="37" r="2.6" fill="${s}"/><circle cx="52" cy="54" r="4" fill="${b}" opacity=".75"/><circle cx="66" cy="64" r="5" fill="${b}" opacity=".75"/><path d="M84 24c8 8 10 20 2 30-10-4-16-14-14-24l12-6z" fill="${b}" opacity=".8"/></svg>`,
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M62 88c0-26 14-48 36-58-4 24-12 42-36 58z" fill="${a}" opacity=".85"/><path d="M58 84c-14-18-30-26-44-24 6 16 20 24 44 24z" fill="${b}" opacity=".8"/><circle cx="44" cy="32" r="5" fill="${a}" opacity=".75"/><circle cx="34" cy="24" r="2.4" fill="${a}"/><circle cx="43" cy="20" r="2.4" fill="${a}"/><circle cx="52" cy="23" r="2.4" fill="${a}"/></svg>`
+      );
+    case 'space_explorer':
+      return wrap(
+        `<svg viewBox="0 0 120 110" fill="none"><circle cx="56" cy="52" r="22" fill="${b}" opacity=".92"/><ellipse cx="56" cy="52" rx="40" ry="11" transform="rotate(-22 56 52)" stroke="${a}" stroke-width="3.2" fill="none"/><path d="M22 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7z" fill="#FFFFFF"/><circle cx="96" cy="82" r="3" fill="${a}"/></svg>`,
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M74 16c12 10 18 28 14 48l-14 6-14-6c-4-20 2-38 14-48z" fill="${s}" stroke="${a}" stroke-width="2.6"/><circle cx="74" cy="40" r="7" fill="${a}"/><path d="M60 54l-12 14 12-2v-12zm28 0l12 14-12-2v-12z" fill="${b}"/><path d="M68 74l6 14 6-14h-12z" fill="${b}"/><path d="M26 30l3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7z" fill="${b}"/></svg>`
+      );
+    case 'under_the_sea':
+      return wrap(
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M36 86V48c0-10-12-14-14-24M36 62c12-4 18-16 14-28M36 72c-12-4-16-14-12-22" stroke="${b}" stroke-width="4.5" stroke-linecap="round"/><circle cx="74" cy="36" r="8" stroke="${a}" stroke-width="2.4" fill="${s}" opacity=".75"/><circle cx="90" cy="22" r="5" stroke="${a}" stroke-width="2.2" fill="${s}" opacity=".75"/><circle cx="88" cy="54" r="4" fill="${a}" opacity=".5"/></svg>`,
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M76 26l6 15 16 2-12 11 3 16-13-8-13 8 3-16-12-11 16-2 6-15z" fill="${b}" stroke="${a}" stroke-width="2.2" stroke-linejoin="round"/><path d="M16 84c14-10 26-10 40 0s26 10 42 0" stroke="${a}" stroke-width="2.8" stroke-linecap="round"/><circle cx="34" cy="30" r="6" stroke="${a}" stroke-width="2.2" fill="${s}"/></svg>`
+      );
+    case 'safari_animals':
+      return wrap(
+        `<svg viewBox="0 0 120 110" fill="none"><circle cx="44" cy="44" r="18" fill="#FBBF24" opacity=".88" stroke="${a}" stroke-width="2.2"/><path d="M44 14v8M44 66v8M14 44h8M66 44h8M23 23l6 6M59 59l6 6M65 23l-6 6M29 59l-6 6" stroke="${a}" stroke-width="2.4" stroke-linecap="round"/><path d="M22 90c14-10 34-10 52 0" stroke="${b}" stroke-width="3" stroke-linecap="round"/></svg>`,
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M62 88c2-24 14-44 38-54-6 22-16 40-38 54z" fill="${b}" opacity=".85"/><ellipse cx="44" cy="44" rx="8" ry="10" fill="${a}" opacity=".82"/><circle cx="32" cy="28" r="4" fill="${a}" opacity=".82"/><circle cx="44" cy="24" r="4" fill="${a}" opacity=".82"/><circle cx="56" cy="28" r="4" fill="${a}" opacity=".82"/></svg>`
+      );
+    case 'rainbow_unicorn':
+      return wrap(
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M18 72a36 36 0 0 1 72 0" stroke="#F472B6" stroke-width="7" stroke-linecap="round"/><path d="M26 72a28 28 0 0 1 56 0" stroke="#FBBF24" stroke-width="7" stroke-linecap="round"/><path d="M34 72a20 20 0 0 1 40 0" stroke="#34D399" stroke-width="7" stroke-linecap="round"/><path d="M42 72a12 12 0 0 1 24 0" stroke="#60A5FA" stroke-width="7" stroke-linecap="round"/><circle cx="20" cy="74" r="10" fill="${s}" stroke="${a}" stroke-width="2"/><circle cx="88" cy="74" r="10" fill="${s}" stroke="${a}" stroke-width="2"/></svg>`,
+        `<svg viewBox="0 0 120 110" fill="none"><path d="M78 18l12 38-24-6 12-32z" fill="#FDE68A" stroke="${a}" stroke-width="2.4" stroke-linejoin="round"/><path d="M71 36l13 5M68 45l17 6" stroke="${b}" stroke-width="2.2" stroke-linecap="round"/><path d="M34 32l4 9 9 4-9 4-4 9-4-9-9-4 9-4 4-9z" fill="${b}"/><path d="M44 74l3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7z" fill="${a}"/></svg>`
+      );
+    default:
+      return null;
+  }
+}
+
+function renderWelcomeThemeDecor(resolved) {
+  if (typeof document === 'undefined') return;
+  const r = resolved || resolveThemePalette(ensureThemeConfigState());
+  const presetId = r.settings.presetId;
+  const pal = r.palette;
+
+  // Celebration banner (Child Name & Birthday Age) on Classic & Editorial start views
+  const cfgName = typeof config !== 'undefined' ? config.celebrationName : '';
+  const cfgAge = typeof config !== 'undefined' ? config.celebrationAge : '';
+  const celebText = formatCelebrationBannerText(cfgName, cfgAge);
+
+  const classicWrap = document.getElementById('start-celebration-banner');
+  const classicPill = document.getElementById('start-celebration-pill');
+  if (classicWrap && classicPill) {
+    classicPill.textContent = celebText;
+    classicWrap.hidden = !celebText;
+  }
+  const edWrap = document.getElementById('ed-celebration-banner');
+  const edPill = document.getElementById('ed-celebration-pill');
+  if (edWrap && edPill) {
+    edPill.textContent = celebText;
+    edWrap.hidden = !celebText;
+  }
+
+  // Colored & Receipt mode readiness pill on Welcome card
+  const modePill = document.getElementById('start-mode-kicker');
+  if (modePill && typeof config !== 'undefined') {
+    const colorOn = config.enableColorPhoto !== false;
+    const rcptOn = config.enableReceiptStrip !== false;
+    if (colorOn && rcptOn) modePill.textContent = '4×6 COLOR & 80MM RECEIPT STUDIO';
+    else if (colorOn) modePill.textContent = '4×6 COLOR PHOTO STUDIO';
+    else modePill.textContent = '80MM THERMAL RECEIPT STUDIO';
+  }
+
+  // Uploaded custom illustration OR theme SVG vector art
+  const customIllust = (typeof config !== 'undefined' && config.startIllustrationData) ? config.startIllustrationData : '';
+  const svgPair = customIllust ? null : buildWelcomeThemeDecorSvg(presetId, pal);
+
+  const mountDecor = (hostEl) => {
+    if (!hostEl) return;
+    if (customIllust) {
+      hostEl.hidden = false;
+      hostEl.innerHTML = '';
+      ['left', 'right'].forEach(side => {
+        const img = document.createElement('img');
+        img.src = customIllust;
+        img.alt = '';
+        img.className = `start-theme-decor-img is-${side}`;
+        hostEl.appendChild(img);
+      });
+    } else if (svgPair) {
+      hostEl.hidden = false;
+      hostEl.innerHTML =
+        `<div class="start-theme-decor-svg is-left">${svgPair.left}</div>` +
+        `<div class="start-theme-decor-svg is-right">${svgPair.right}</div>`;
+    } else {
+      hostEl.hidden = true;
+      hostEl.innerHTML = '';
+    }
+  };
+
+  mountDecor(document.getElementById('start-theme-decor'));
+  mountDecor(document.getElementById('ed-theme-decor'));
+
+  // Mirror Welcome preview accents into the Theme Studio's Live App Preview card
+  const liveCeleb = document.getElementById('theme-live-celebration');
+  if (liveCeleb) {
+    liveCeleb.textContent = celebText || r.presetName;
+    liveCeleb.hidden = !celebText && !isWelcomePartyPreset(presetId);
+  }
+  const liveDecor = document.getElementById('theme-live-decor');
+  if (liveDecor) {
+    if (customIllust) {
+      liveDecor.hidden = false;
+      liveDecor.innerHTML = `<img src="${customIllust}" alt="" class="theme-live-decor-img" />`;
+    } else if (svgPair) {
+      liveDecor.hidden = false;
+      liveDecor.innerHTML = `<span class="theme-live-decor-svg">${svgPair.left}</span>`;
+    } else {
+      liveDecor.hidden = true;
+      liveDecor.innerHTML = '';
+    }
+  }
+}
+
 function applyThemeAndSyncUI(opts) {
   const o = opts || {};
   const settings = ensureThemeConfigState();
@@ -618,6 +1121,7 @@ function applyThemeAndSyncUI(opts) {
   }
   const resolved = resolveThemePalette(settings);
   applyThemeTokensToRoot(resolved);
+  renderWelcomeThemeDecor(resolved);
 
   // Sync legacy Display tab dropdown if present
   const legacySel = document.getElementById('cfg-theme-preset');
@@ -682,6 +1186,54 @@ function applyThemeAndSyncUI(opts) {
 let themeEditingCustomId = null;
 let themeDeleteArmedId = null;
 
+function buildPresetCardNode(preset, s, effectiveMode) {
+  const sw = effectiveMode === 'dark' ? preset.dark : preset.light;
+  const isActive = s.presetId === preset.id;
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'theme-preset-card' + (isActive ? ' active' : '');
+  btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+  btn.onclick = () => selectStudioPreset(preset.id);
+
+  const swatchRow = document.createElement('div');
+  swatchRow.className = 'theme-preset-mini';
+  swatchRow.style.background = sw.bgImage || sw.bg;
+  swatchRow.style.borderColor = sw.border;
+
+  const miniSidebar = document.createElement('span');
+  miniSidebar.className = 'theme-mini-sidebar';
+  miniSidebar.style.background = sw.sidebar;
+  miniSidebar.style.borderRightColor = sw.border;
+
+  const miniBody = document.createElement('span');
+  miniBody.className = 'theme-mini-body';
+  const miniCard = document.createElement('span');
+  miniCard.className = 'theme-mini-card';
+  miniCard.style.background = sw.surface;
+  miniCard.style.borderColor = sw.border;
+  const miniLine = document.createElement('span');
+  miniLine.className = 'theme-mini-line';
+  miniLine.style.background = sw.text;
+  const miniBtn = document.createElement('span');
+  miniBtn.className = 'theme-mini-btn';
+  miniBtn.style.background = sw.accent;
+  miniCard.append(miniLine, miniBtn);
+  miniBody.appendChild(miniCard);
+  swatchRow.append(miniSidebar, miniBody);
+
+  const info = document.createElement('div');
+  info.className = 'theme-preset-info';
+  const title = document.createElement('strong');
+  title.textContent = preset.name;
+  const sub = document.createElement('span');
+  sub.textContent = preset.desc;
+  info.append(title, sub);
+
+  btn.append(swatchRow, info);
+  return btn;
+}
+
 function renderThemePresetCards(resolved) {
   const grid = document.getElementById('theme-preset-grid');
   if (!grid) return;
@@ -689,53 +1241,18 @@ function renderThemePresetCards(resolved) {
   const effectiveMode = resolved.effectiveMode;
 
   grid.innerHTML = '';
-  STUDIO_THEME_PRESETS.forEach(preset => {
-    const sw = effectiveMode === 'dark' ? preset.dark : preset.light;
-    const isActive = s.presetId === preset.id;
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'theme-preset-card' + (isActive ? ' active' : '');
-    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-    btn.onclick = () => selectStudioPreset(preset.id);
+  const studioHdr = document.createElement('div');
+  studioHdr.className = 'theme-preset-group-label';
+  studioHdr.textContent = 'Signature Studio Themes';
+  grid.appendChild(studioHdr);
+  STUDIO_THEME_PRESETS.forEach(preset => grid.appendChild(buildPresetCardNode(preset, s, effectiveMode)));
 
-    const swatchRow = document.createElement('div');
-    swatchRow.className = 'theme-preset-mini';
-    swatchRow.style.background = sw.bg;
-    swatchRow.style.borderColor = sw.border;
-
-    const miniSidebar = document.createElement('span');
-    miniSidebar.className = 'theme-mini-sidebar';
-    miniSidebar.style.background = sw.sidebar;
-    miniSidebar.style.borderRightColor = sw.border;
-
-    const miniBody = document.createElement('span');
-    miniBody.className = 'theme-mini-body';
-    const miniCard = document.createElement('span');
-    miniCard.className = 'theme-mini-card';
-    miniCard.style.background = sw.surface;
-    miniCard.style.borderColor = sw.border;
-    const miniLine = document.createElement('span');
-    miniLine.className = 'theme-mini-line';
-    miniLine.style.background = sw.text;
-    const miniBtn = document.createElement('span');
-    miniBtn.className = 'theme-mini-btn';
-    miniBtn.style.background = sw.accent;
-    miniCard.append(miniLine, miniBtn);
-    miniBody.appendChild(miniCard);
-    swatchRow.append(miniSidebar, miniBody);
-
-    const info = document.createElement('div');
-    info.className = 'theme-preset-info';
-    const title = document.createElement('strong');
-    title.textContent = preset.name;
-    const sub = document.createElement('span');
-    sub.textContent = preset.desc;
-    info.append(title, sub);
-
-    btn.append(swatchRow, info);
-    grid.appendChild(btn);
-  });
+  const partyHdr = document.createElement('div');
+  partyHdr.className = 'theme-preset-group-label';
+  partyHdr.textContent = 'Welcome & Party Themes';
+  grid.appendChild(partyHdr);
+  WELCOME_PARTY_PRESETS.forEach(preset => grid.appendChild(buildPresetCardNode(preset, s, effectiveMode)));
 }
 
 function renderCustomThemesList(resolved) {
@@ -907,10 +1424,33 @@ function selectStudioPreset(presetId) {
   if (preset && s.colorMode !== 'system') {
     s.colorMode = preset.defaultMode || 'light';
   }
-  // Clear manual color overrides when picking a new curated preset so the preset shines faithfully
+  // Clear manual overrides when picking a curated preset so its typography, colors, and illustrations shine faithfully
+  s.fontCombo = 'preset';
   s.customAccent = '';
   s.customBg = '';
   s.customSidebar = '';
+
+  // For Welcome & Party themes, automatically match the START button styling & font
+  if (preset && preset.ctaDefaults && typeof config !== 'undefined') {
+    config.ctaStyle = preset.ctaDefaults.style || 'pill';
+    config.ctaAnim = preset.ctaDefaults.anim || 'pulse';
+    config.ctaFont = preset.ctaDefaults.font || '';
+    config.ctaColor = '';
+    const ctaStyleSel = document.getElementById('cfg-cta-style');
+    const ctaAnimSel = document.getElementById('cfg-cta-anim');
+    const ctaFontSel = document.getElementById('cfg-cta-font');
+    if (ctaStyleSel) ctaStyleSel.value = config.ctaStyle;
+    if (ctaAnimSel) ctaAnimSel.value = config.ctaAnim;
+    if (ctaFontSel) ctaFontSel.value = config.ctaFont;
+    if (typeof setCtaColor === 'function') {
+      setCtaColor('');
+    } else {
+      if (typeof adminCtaColor !== 'undefined') adminCtaColor = '';
+      if (typeof highlightCtaSwatch === 'function') highlightCtaSwatch();
+      if (typeof previewCtaStyle === 'function') previewCtaStyle();
+    }
+  }
+
   applyThemeAndSyncUI({ persist: true });
 }
 
