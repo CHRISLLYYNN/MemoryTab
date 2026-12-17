@@ -521,8 +521,9 @@
           <div id="print-limit-note" class="print-limit-note"></div>
           <div id="print-error-box" class="print-error-box" style="display: none;">
             <div id="print-error-text"></div>
-            <div class="controls" style="margin-top: 8px;">
-              <button class="btn-secondary" onclick="getDigitalCopy()">📱 <span data-i18n="print.digital">Get my digital copy</span></button>
+            <div class="controls" style="margin-top: 8px; flex-wrap: wrap;">
+              <button type="button" class="btn-secondary" id="print-share-recovery-btn" onclick="shareCurrentPrintToApp()">📤 Share to Printer App</button>
+              <button type="button" class="btn-secondary" onclick="getDigitalCopy()">📱 <span data-i18n="print.digital">Get my digital copy</span></button>
             </div>
           </div>
 
@@ -530,6 +531,7 @@
             <button id="retake-btn" class="btn-secondary" onclick="retakeAll()">🔄 <span data-i18n="print.retakeAll">Retake All</span></button>
             <button id="mirror-btn" class="btn-secondary" onclick="mirrorPhotos()">🪞 <span data-i18n="print.mirror">Mirror</span></button>
             <button id="save-device-btn" class="btn-secondary" onclick="savePhotoToDevice()">📥 <span data-i18n="print.save">Save Color</span></button>
+            <button id="share-print-btn" class="btn-secondary" onclick="shareCurrentPrintToApp()">📤 Share Print</button>
             <button id="save-gif-btn" class="btn-secondary" onclick="saveGifToDevice()">🎞️ <span data-i18n="print.saveGif">Save GIF</span></button>
           </div>
         </div>
@@ -735,15 +737,22 @@
         </div>
       </div>
 
-      <!-- CANON SELPHY (AIRPRINT) -->
+      <!-- 4x6 PHOTO PRINTER (CANON SELPHY CP1500 / EPSON L8050) -->
       <div class="admin-card" data-group="printer">
-        <h3>📷 Canon SELPHY CP1500 — 4 × 6 Photos</h3>
-        <p class="hint">Colour photos print through Apple AirPrint over Wi-Fi. There is no Bluetooth pairing and no live status to manage — just keep the SELPHY and the iPad on the same Wi-Fi network.</p>
+        <h3 id="admin-photo-printer-title">📷 4 × 6 Color Photo Printer</h3>
+        <div class="form-group">
+          <label>Active 4 × 6 Printer Model</label>
+          <div class="printer-profile-switch" role="group" aria-label="4 by 6 color photo printer model">
+            <button type="button" class="printer-profile-btn active" data-printer-profile="canon_selphy" aria-pressed="true" onclick="setPhotoPrinterProfile('canon_selphy')">Canon SELPHY CP1500</button>
+            <button type="button" class="printer-profile-btn" data-printer-profile="epson_l8050" aria-pressed="false" onclick="setPhotoPrinterProfile('epson_l8050')">Epson EcoTank L8050</button>
+          </div>
+        </div>
+        <p class="hint" id="admin-photo-printer-hint">Colour photos print through Apple AirPrint over Wi-Fi. Keep the printer and iPad on the same Wi-Fi network.</p>
         <div class="bt-status-box">
-          <div>Connection type: <b style="color: #4facfe;">AirPrint (Wi-Fi)</b></div>
+          <div>Connection: <b id="admin-photo-printer-conn" style="color: var(--accent-color);">AirPrint (Wi-Fi) · iOS Share Sheet Fallback</b></div>
           <div id="admin-selphy-status" style="color: var(--text-muted); font-size: 12px; margin-top: 4px;">The first 4 × 6 print opens the iPad print dialog.</div>
         </div>
-        <div class="form-group">
+        <div class="form-group" id="canon-margin-group">
           <label for="cfg-canon-safe-margin">Cuttable 4 × 6 fit (tear-off tab guard)</label>
           <select id="cfg-canon-safe-margin">
             <option value="3.7">Exact 4 × 6 Fit (3.7% — full width, stops right at tear-off lines)</option>
@@ -754,12 +763,22 @@
           </select>
           <p class="hint">Canon SELPHY 4 × 6 postcard paper has tear-off tabs at the top &amp; bottom ends and overscans slightly when printing. Exact 4 × 6 Fit fills the full width edge-to-edge while keeping ink cleanly inside the top and bottom cutting lines.</p>
         </div>
-        <div class="form-group">
-          <button class="btn-secondary" style="width: 100%; padding: 10px;" onclick="testAirPrint()">🖨️ Send 4 × 6 Test Print</button>
-          <button class="btn-secondary" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="forgetSelphy()">🔁 Forget Saved SELPHY</button>
-          <button class="btn-primary" style="width: 100%; margin-top: 8px;" onclick="saveAdminSettings()">💾 Save SELPHY Margin</button>
+        <div class="form-group" id="epson-margin-group" hidden>
+          <label for="cfg-epson-border-margin">Epson L8050 4 × 6 Paper Fit</label>
+          <select id="cfg-epson-border-margin">
+            <option value="0">True Borderless 4 × 6 (0% — full edge-to-edge bleed)</option>
+            <option value="1.5">AirPrint Anti-Crop Guard (1.5% — prevents slight edge trim)</option>
+            <option value="4">Framed White Border (4% — clean symmetric gallery margin)</option>
+          </select>
+          <p class="hint">Epson EcoTank L8050 prints directly onto borderless 4 × 6 (10 × 15 cm) glossy photo paper with no tear-off tabs. Use True Borderless 4 × 6 for edge-to-edge output.</p>
         </div>
-        <p class="hint" style="margin-top: 10px;">First time: print a colour photo, choose <b>Canon SELPHY CP1500</b> in the AirPrint sheet and pick <b>4 × 6 in / 10 × 15 cm</b> paper. The app remembers it for later guests. To hide colour photos from guests, turn off <b>Colour Photo (4R)</b> in the Style tab.</p>
+        <div class="form-group">
+          <button type="button" class="btn-secondary" style="width: 100%; padding: 10px;" onclick="testAirPrint()">🖨️ Send 4 × 6 Test Print</button>
+          <button type="button" class="btn-secondary" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="shareTest4RPrint()">📤 Share 4 × 6 Test to Printer App</button>
+          <button type="button" class="btn-secondary" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="forgetSelphy()">🔁 Forget Saved AirPrint Printer</button>
+          <button type="button" class="btn-primary" style="width: 100%; margin-top: 8px;" onclick="saveAdminSettings()">💾 Save 4 × 6 Printer Settings</button>
+        </div>
+        <p class="hint" id="admin-photo-printer-guide" style="margin-top: 10px;">First time: print a colour photo, choose <b>Canon SELPHY CP1500</b> in the AirPrint sheet and pick <b>4 × 6 in / 10 × 15 cm</b> paper. The app remembers it for later guests.</p>
       </div>
 
       <!-- CAMERA -->

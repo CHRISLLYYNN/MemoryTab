@@ -861,8 +861,10 @@ let config = {
   photo4rUseTheme: true,     // follow the kiosk theme colours
   photo4rAccent: "#0d0c0b",  // used when photo4rUseTheme is false
   photo4rPaper: "#fffdf6",
+  photoPrinterProfile: "canon_selphy", // canon_selphy | epson_l8050
   canonSafeMarginPct: 3.7,   // % white guard at 6-in tear-off ends so Canon SELPHY fills full 4x6 without tab overlap
   canonSafeFitV2: true,      // calibrated 3.7% tear-off fit with full 4-in edge bleed
+  epsonBorderMarginPct: 0,   // % margin for Epson L8050 (0 = true borderless 4x6 edge-to-edge)
 
   // payment & voucher gate (before photo capture)
   paymentEnabled: false,

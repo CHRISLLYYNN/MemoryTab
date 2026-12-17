@@ -6757,6 +6757,10 @@ body.capture-live .video-wrapper {
     object-position: center center !important;
   }
 
+  #print-image-target.is-borderless img {
+    object-fit: cover !important;
+  }
+
   #print-image-target.mode-thermal {
     position: static !important;
     display: block !important;
@@ -8541,6 +8545,48 @@ body[data-theme-preset="pastel_wonderland"] .start-card {
     right: 6px;
   }
 }
+
+/* 4x6 Color Printer Profile Switcher */
+.printer-profile-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 4px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+.printer-profile-btn {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--btn-radius, var(--radius-sm));
+  background: transparent;
+  color: var(--text-sub);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.printer-profile-btn:hover {
+  color: var(--text-main);
+  background: var(--bg-surface);
+}
+.printer-profile-btn.active {
+  background: var(--accent-color);
+  color: var(--on-accent);
+  border-color: var(--accent-color);
+}
+@media (max-width: 480px) {
+  .printer-profile-switch {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 
 

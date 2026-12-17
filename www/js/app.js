@@ -295,6 +295,12 @@ function loadConfig() {
       config.canonSafeMarginPct = 3.7;
     }
     config.canonSafeFitV2 = true;
+    config.photoPrinterProfile = (saved.photoPrinterProfile === 'epson_l8050') ? 'epson_l8050' : 'canon_selphy';
+    if (saved.epsonBorderMarginPct === undefined || !Number.isFinite(Number(config.epsonBorderMarginPct))) {
+      config.epsonBorderMarginPct = 0;
+    } else {
+      config.epsonBorderMarginPct = Math.max(0, Math.min(12, Number(config.epsonBorderMarginPct)));
+    }
     if (saved.qrReturnSeconds === undefined) {
       config.qrReturnSeconds = QR_AUTO_RETURN_SECONDS;
     }
@@ -714,6 +720,10 @@ async function importSettings(event) {
     if (typeof config.celebrationName !== 'string') config.celebrationName = '';
     if (typeof config.celebrationAge !== 'string') config.celebrationAge = '';
     if (typeof config.startIllustrationData !== 'string') config.startIllustrationData = '';
+    config.photoPrinterProfile = (config.photoPrinterProfile === 'epson_l8050') ? 'epson_l8050' : 'canon_selphy';
+    config.epsonBorderMarginPct = Number.isFinite(Number(config.epsonBorderMarginPct))
+      ? Math.max(0, Math.min(12, Number(config.epsonBorderMarginPct)))
+      : 0;
     if (typeof ensureThemeConfigState === 'function') ensureThemeConfigState();
     if (data.stats && typeof data.stats === 'object') { stats = Object.assign(defaultStats(), data.stats); saveStats(); }
     await persistHeavyConfig();
@@ -1415,6 +1425,9 @@ function syncAdminFields() {
   document.getElementById('cfg-4r-paper').value = config.photo4rPaper || '#fffdf6';
   const safeMarginVal = Number.isFinite(Number(config.canonSafeMarginPct)) ? Number(config.canonSafeMarginPct) : 3.7;
   set('cfg-canon-safe-margin', String(safeMarginVal));
+  const epsonMarginVal = Number.isFinite(Number(config.epsonBorderMarginPct)) ? Number(config.epsonBorderMarginPct) : 0;
+  set('cfg-epson-border-margin', String(epsonMarginVal));
+  if (typeof syncPhotoPrinterAdminUI === 'function') syncPhotoPrinterAdminUI();
   toggle4RSettings();
 
   document.getElementById('cfg-brand-enabled').checked = !!config.brandEnabled;
@@ -1629,6 +1642,12 @@ async function saveAdminSettings() {
     config.canonSafeMarginPct = Number.isFinite(parsedPct) ? Math.max(0, Math.min(12, parsedPct)) : 3.7;
     config.canonSafeFitV2 = true;
   }
+  const epsonSel = document.getElementById('cfg-epson-border-margin');
+  if (epsonSel) {
+    const parsedEpsonPct = parseFloat(epsonSel.value);
+    config.epsonBorderMarginPct = Number.isFinite(parsedEpsonPct) ? Math.max(0, Math.min(12, parsedEpsonPct)) : 0;
+  }
+  if (typeof syncPhotoPrinterAdminUI === 'function') syncPhotoPrinterAdminUI();
 
   config.brandEnabled = document.getElementById('cfg-brand-enabled').checked;
   config.brandLogoScale = Math.max(30, Math.min(300, Number(document.getElementById('cfg-brand-logo-scale').value) || 100));
@@ -1820,6 +1839,7 @@ function applyAdminSettings() {
   if (typeof applyLanguage === 'function') applyLanguage();
   updateBrandFooters();
   updateSetupStatus();
+  if (typeof syncPhotoPrinterAdminUI === 'function') syncPhotoPrinterAdminUI();
   refreshSelphyStatus();
 }
 
@@ -4468,6 +4488,8 @@ function setPrintButtonsBusy(busy) {
   retakeBtn.disabled = busy;
   document.querySelectorAll('.photo-thumb').forEach(b => { b.disabled = busy; });
   saveDeviceBtn.disabled = busy;
+  const sharePrintBtn = document.getElementById('share-print-btn');
+  if (sharePrintBtn) sharePrintBtn.disabled = busy;
   const saveGifBtn = document.getElementById('save-gif-btn');
   if (saveGifBtn) saveGifBtn.disabled = busy;
   document.getElementById('mirror-btn').disabled = busy;
@@ -5060,6 +5082,62 @@ function setPrintPageSize(photoMode) {
   return 'mode-thermal';
 }
 
+function getPhotoPrinterProfile() {
+  return (typeof config !== 'undefined' && config.photoPrinterProfile === 'epson_l8050')
+    ? 'epson_l8050'
+    : 'canon_selphy';
+}
+
+function getPhotoPrinterLabel(profile) {
+  const p = profile || getPhotoPrinterProfile();
+  return p === 'epson_l8050' ? 'Epson EcoTank L8050' : 'Canon SELPHY CP1500';
+}
+
+function getEpsonBorderMarginPct() {
+  const raw = (typeof config !== 'undefined' && config.epsonBorderMarginPct !== undefined)
+    ? Number(config.epsonBorderMarginPct)
+    : 0;
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.min(12, raw));
+}
+
+function syncPhotoPrinterAdminUI() {
+  const profile = getPhotoPrinterProfile();
+  const isEpson = profile === 'epson_l8050';
+  document.querySelectorAll('.printer-profile-btn[data-printer-profile]').forEach(btn => {
+    const active = btn.getAttribute('data-printer-profile') === profile;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  const canonGroup = document.getElementById('canon-margin-group');
+  const epsonGroup = document.getElementById('epson-margin-group');
+  if (canonGroup) canonGroup.hidden = isEpson;
+  if (epsonGroup) epsonGroup.hidden = !isEpson;
+
+  const hintEl = document.getElementById('admin-photo-printer-hint');
+  if (hintEl) {
+    hintEl.textContent = isEpson
+      ? 'Prints full-bleed borderless 4 × 6 photos to your Epson EcoTank L8050 over Wi-Fi AirPrint, with direct Share Sheet fallback to Epson Smart Panel.'
+      : 'Colour photos print through Apple AirPrint over Wi-Fi. Keep the Canon SELPHY CP1500 and the iPad on the same Wi-Fi network.';
+  }
+  const guideEl = document.getElementById('admin-photo-printer-guide');
+  if (guideEl) {
+    guideEl.innerHTML = isEpson
+      ? 'First time: tap <b>Send 4 × 6 Test Print</b>, select <b>EPSON L8050 Series</b> and choose <b>4 × 6 in / 10 × 15 cm Borderless</b>. If AirPrint trims edges or hides the printer on your network, tap <b>Share to Printer App</b> to print straight through <b>Epson Smart Panel</b>.'
+      : 'First time: print a colour photo, choose <b>Canon SELPHY CP1500</b> in the AirPrint sheet and pick <b>4 × 6 in / 10 × 15 cm</b> paper. The app remembers it for later guests.';
+  }
+}
+
+function setPhotoPrinterProfile(profile) {
+  config.photoPrinterProfile = (profile === 'epson_l8050') ? 'epson_l8050' : 'canon_selphy';
+  syncPhotoPrinterAdminUI();
+  refreshSelphyStatus();
+  saveConfig();
+  if (typeof showToast === 'function') {
+    showToast(`4 × 6 printer set to ${getPhotoPrinterLabel(config.photoPrinterProfile)}.`);
+  }
+}
+
 // Returns the configured pure-white border (%) that keeps Canon SELPHY dye inside
 // the tear-off perforations on 4x6 postcard paper.
 function getCanonSafeMarginPct() {
@@ -5068,6 +5146,30 @@ function getCanonSafeMarginPct() {
     : 3.7;
   if (!Number.isFinite(raw)) return 3.7;
   return Math.max(0, Math.min(12, raw));
+}
+
+// Formats a 4R canvas symmetrically for Epson L8050 borderless 4x6 (0% = edge-to-edge full bleed).
+function makeEpsonBorderlessCanvas(sourceCanvas) {
+  if (!sourceCanvas) return sourceCanvas;
+  const pct = getEpsonBorderMarginPct();
+  if (pct <= 0) return sourceCanvas;
+  const w = sourceCanvas.width || 1200;
+  const h = sourceCanvas.height || 1800;
+  const scale = Math.max(0.5, 1 - (pct * 2) / 100);
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  const dw = w * scale;
+  const dh = h * scale;
+  const dx = (w - dw) * 0.5;
+  const dy = (h - dh) * 0.5;
+  ctx.drawImage(sourceCanvas, 0, 0, w, h, dx, dy, dw, dh);
+  return out;
 }
 
 // Fits a 4R / 2x6x2 print canvas cleanly inside Canon SELPHY's cuttable 4x6 area:
@@ -5117,11 +5219,100 @@ function makeCanonSafePrintCanvas(sourceCanvas) {
   return out;
 }
 
+function format4RPrintCanvas(sourceCanvas) {
+  if (!sourceCanvas) return sourceCanvas;
+  return getPhotoPrinterProfile() === 'epson_l8050'
+    ? makeEpsonBorderlessCanvas(sourceCanvas)
+    : makeCanonSafePrintCanvas(sourceCanvas);
+}
+
+function dataUrlToBlob(dataUrl) {
+  const parts = String(dataUrl || '').split(',');
+  const header = parts[0] || '';
+  const mimeMatch = header.match(/data:([^;]+)/);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+  const raw = atob(parts[1] || '');
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+function canvasToPngBlob(canvas) {
+  return new Promise((resolve) => {
+    if (canvas && typeof canvas.toBlob === 'function') {
+      canvas.toBlob((blob) => {
+        if (blob) { resolve(blob); return; }
+        resolve(dataUrlToBlob(canvas.toDataURL('image/png')));
+      }, 'image/png');
+      return;
+    }
+    resolve(dataUrlToBlob(canvas.toDataURL('image/png')));
+  });
+}
+
+async function sharePrintCanvasToApp(canvas, opts) {
+  if (!canvas) return { ok: false, reason: 'missing' };
+  const o = opts || {};
+  const profile = getPhotoPrinterProfile();
+  const formatted = o.photoMode ? format4RPrintCanvas(canvas) : canvas;
+  const filename = o.filename || `memorytab-${profile === 'epson_l8050' ? 'l8050-4x6' : 'print'}-${Date.now()}.png`;
+  const title = o.title || `${config.eventTitle || 'Memory Tab'} · 4 × 6 Print`;
+  const setFeedback = typeof o.onStatus === 'function' ? o.onStatus : null;
+
+  try {
+    const blob = await canvasToPngBlob(formatted);
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File === 'function') {
+      const file = new File([blob], filename, { type: 'image/png' });
+      const canShareFiles = !navigator.canShare || navigator.canShare({ files: [file] });
+      if (canShareFiles) {
+        if (setFeedback) setFeedback('Opening iOS Share Sheet — choose Epson Smart Panel or Print…', 'var(--text-muted)');
+        await navigator.share({ files: [file], title });
+        if (setFeedback) setFeedback('Print file shared to your selected printer app.', '#2ed573');
+        if (typeof showToast === 'function') showToast('Shared 4 × 6 file to printer app.');
+        return { ok: true, method: 'web-share' };
+      }
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      if (setFeedback) setFeedback('Share sheet closed.', 'var(--text-muted)');
+      return { ok: false, reason: 'cancelled' };
+    }
+  }
+
+  // Fallback when Web Share for files is not available in this WebView/browser: save straight to Photos / Downloads.
+  const dataUrl = formatted.toDataURL('image/png');
+  if (window.booth && typeof window.booth.saveImage === 'function') {
+    try {
+      await window.booth.saveImage(dataUrl, filename);
+      const msg = 'Saved borderless 4 × 6 PNG to Photos — open Epson Smart Panel to print.';
+      if (setFeedback) setFeedback(msg, '#2ed573');
+      if (typeof showToast === 'function') showToast(msg);
+      return { ok: true, method: 'native-save' };
+    } catch (_) {}
+  }
+  downloadDataUrl(dataUrl, filename);
+  const msg = 'Downloaded borderless 4 × 6 PNG — open it in your printer app (e.g. Epson Smart Panel) to print.';
+  if (setFeedback) setFeedback(msg, 'var(--text-muted)');
+  if (typeof showToast === 'function') showToast(msg);
+  return { ok: true, method: 'download' };
+}
+
+function shareCurrentPrintToApp() {
+  const canvasBooth = document.getElementById('booth-strip-canvas');
+  if (!canvasBooth) return Promise.resolve({ ok: false });
+  const photoMode = isPhoto4RMode();
+  return sharePrintCanvasToApp(canvasBooth, {
+    photoMode,
+    title: `${config.eventTitle || 'Memory Tab'} · ${photoMode ? '4 × 6 Photo' : 'Receipt Strip'}`
+  });
+}
+
 function browserPrint(canvasBooth, photoMode) {
-  const printCanvas = photoMode ? makeCanonSafePrintCanvas(canvasBooth) : canvasBooth;
+  const printCanvas = photoMode ? format4RPrintCanvas(canvasBooth) : canvasBooth;
   const imgData = printCanvas.toDataURL('image/png');
   const printContainer = document.getElementById('print-image-target');
   const modeClass = setPrintPageSize(!!photoMode);
+  const isBorderless = !!(photoMode && getPhotoPrinterProfile() === 'epson_l8050' && getEpsonBorderMarginPct() <= 0);
 
   // Native app (iOS/Android): print 4R photos via the bridge (AirPrint/Android print).
   // IMPORTANT: thermal receipts must NOT go through AirPrint/image bridge - Vozy/ESC-POS
@@ -5133,7 +5324,7 @@ function browserPrint(canvasBooth, photoMode) {
   }
 
   if (!printContainer) { window.print(); return Promise.resolve(); }
-  printContainer.className = modeClass;
+  printContainer.className = modeClass + (isBorderless ? ' is-borderless' : '');
   printContainer.innerHTML = '';
   const printImg = document.createElement('img');
   printImg.alt = '';
@@ -5154,38 +5345,37 @@ function browserPrint(canvasBooth, photoMode) {
   });
 }
 
-/* ---------- Canon SELPHY (4 × 6 AirPrint) admin helpers ---------- */
+/* ---------- 4 × 6 AirPrint & Epson L8050 admin helpers ---------- */
 
 // Tells the host whether AirPrint is available in this build.
 function refreshSelphyStatus() {
   const el = document.getElementById('admin-selphy-status');
   if (!el) return;
   const native = !!(window.booth && typeof window.booth.print === 'function');
+  const label = getPhotoPrinterLabel();
   el.style.color = 'var(--text-muted)';
   el.innerText = native
-    ? 'AirPrint ready. The first 4 × 6 print opens the iPad print dialog.'
-    : 'AirPrint runs in the built iPad app. This browser preview uses the normal print dialog.';
+    ? `${label} · AirPrint ready (or use Share to Printer App fallback).`
+    : `${label} · Browser print dialog in preview; iPadOS uses AirPrint + Share Sheet.`;
 }
 
-// Builds a colour test sheet and sends it through the same 4 × 6 path guests use.
-async function testAirPrint() {
-  const status = document.getElementById('admin-selphy-status');
-  const setStatus = (text, color) => { if (status) { status.style.color = color; status.innerText = text; } };
-
+function build4RTestSheetCanvas() {
+  const profile = getPhotoPrinterProfile();
+  const isEpson = profile === 'epson_l8050';
   const c = document.createElement('canvas');
   c.width = 1200; c.height = 1800;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#fffdf6';
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.strokeStyle = '#0d0c0b';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(12, 12, c.width - 24, c.height - 24);
+  ctx.lineWidth = isEpson ? 8 : 4;
+  ctx.strokeRect(isEpson ? 4 : 12, isEpson ? 4 : 12, c.width - (isEpson ? 8 : 24), c.height - (isEpson ? 8 : 24));
   ctx.textAlign = 'center';
   ctx.fillStyle = '#0d0c0b';
   ctx.font = "700 62px 'Space Grotesk', sans-serif";
   ctx.fillText((config.eventTitle || 'Memory Tab').slice(0, 24), 600, 300);
   ctx.font = "400 38px 'Space Grotesk', sans-serif";
-  ctx.fillText('Canon SELPHY · 4 × 6 AirPrint test', 600, 372);
+  ctx.fillText(isEpson ? 'Epson EcoTank L8050 · Borderless 4 × 6 test' : 'Canon SELPHY · 4 × 6 AirPrint test', 600, 372);
   const bars = ['#e8341c', '#ffc400', '#2ed573', '#2f93bd', '#7f62d9', '#f0589f'];
   bars.forEach((col, i) => { ctx.fillStyle = col; ctx.fillRect(120 + i * 160, 500, 160, 240); });
   const grad = ctx.createLinearGradient(120, 820, 1080, 820);
@@ -5194,19 +5384,40 @@ async function testAirPrint() {
   ctx.fillRect(120, 820, 960, 120);
   ctx.fillStyle = '#0d0c0b';
   ctx.font = "400 34px 'Space Grotesk', sans-serif";
-  ctx.fillText('If the black border sits inside the perforations, alignment is ready.', 600, 1080);
+  ctx.fillText(
+    isEpson
+      ? 'Borderless check: outer black frame should reach all 4 paper edges.'
+      : 'If the black border sits inside the perforations, alignment is ready.',
+    600,
+    1080
+  );
   ctx.fillStyle = '#6b665a';
   ctx.font = "400 28px 'Space Grotesk', sans-serif";
-  ctx.fillText('Choose 4 × 6 in / 10 × 15 cm paper in the print dialog.', 600, 1140);
+  ctx.fillText(
+    isEpson
+      ? 'Choose 4 × 6 in / 10 × 15 cm Borderless (or open in Epson Smart Panel).'
+      : 'Choose 4 × 6 in / 10 × 15 cm paper in the print dialog.',
+    600,
+    1140
+  );
   ctx.fillText(new Date().toLocaleString(), 600, 1200);
+  return c;
+}
+
+// Builds a colour test sheet and sends it through the same 4 × 6 path guests use.
+async function testAirPrint() {
+  const status = document.getElementById('admin-selphy-status');
+  const setStatus = (text, color) => { if (status) { status.style.color = color; status.innerText = text; } };
+  const label = getPhotoPrinterLabel();
+  const c = build4RTestSheetCanvas();
 
   if (window.booth && typeof window.booth.print === 'function') {
-    const safeCanvas = makeCanonSafePrintCanvas(c);
-    const dataUrl = safeCanvas.toDataURL('image/png');
-    setStatus('Sending the test to the SELPHY…', 'var(--text-muted)');
+    const formatted = format4RPrintCanvas(c);
+    const dataUrl = formatted.toDataURL('image/png');
+    setStatus(`Sending the 4 × 6 test to ${label}…`, 'var(--text-muted)');
     try {
       await window.booth.print(dataUrl, 101.6, 152.4);
-      setStatus('Test sent. The SELPHY should start printing.', '#2ed573');
+      setStatus(`Test sent. Check ${label} for output.`, '#2ed573');
     } catch (e) {
       setStatus('The test did not print: ' + (e && e.message ? e.message : e), '#ff4757');
     }
@@ -5222,17 +5433,29 @@ async function testAirPrint() {
   }
 }
 
-// Clears the remembered SELPHY so the next job asks which printer to use.
+function shareTest4RPrint() {
+  const status = document.getElementById('admin-selphy-status');
+  const setStatus = (text, color) => { if (status) { status.style.color = color; status.innerText = text; } };
+  const c = build4RTestSheetCanvas();
+  return sharePrintCanvasToApp(c, {
+    photoMode: true,
+    filename: `memorytab-test-${getPhotoPrinterProfile()}-${Date.now()}.png`,
+    title: `${getPhotoPrinterLabel()} · 4 × 6 Test`,
+    onStatus: setStatus
+  });
+}
+
+// Clears the remembered AirPrint printer so the next job asks which printer to use.
 async function forgetSelphy() {
   const status = document.getElementById('admin-selphy-status');
   const setStatus = (text, color) => { if (status) { status.style.color = color; status.innerText = text; } };
   if (!window.booth || typeof window.booth.forgetPrinter !== 'function') {
-    setStatus('Saved SELPHY printers can only be cleared inside the built iPad app.', 'var(--text-muted)');
+    setStatus('Saved AirPrint printers can only be cleared inside the built iPad app.', 'var(--text-muted)');
     return;
   }
   try {
     await window.booth.forgetPrinter();
-    setStatus('Saved SELPHY cleared. The next print will ask you to pick it again.', '#2ed573');
+    setStatus('Saved printer cleared. The next 4 × 6 print will ask you to pick a printer again.', '#2ed573');
   } catch (e) {
     setStatus('Could not clear the saved printer.', '#ff4757');
   }
@@ -5367,13 +5590,15 @@ async function printStripInner() {
         await sleep(900);
       } else {
         const isNativeAirPrint = !!(photoMode && window.booth && typeof window.booth.print === 'function');
+        const activePrinterLabel = getPhotoPrinterLabel();
+        const isEpsonProfile = getPhotoPrinterProfile() === 'epson_l8050';
         const subtext = photoMode
-          ? 'Sending your 4 × 6 photo to Canon SELPHY - please wait...'
+          ? `Sending your 4 × 6 photo to ${activePrinterLabel} - please wait...`
           : 'Sending your receipt to the printer - please wait...';
         showPrintVisualModal(canvasBooth, i + 1, qty, {
           subtext,
           doneText: photoMode
-            ? 'Print complete! Grab your 4 × 6 photo from the Canon SELPHY.'
+            ? `Print complete! Grab your 4 × 6 photo from the ${activePrinterLabel}.`
             : 'Print sent! Grab your print when it comes out.'
         });
         updatePrintVisualProgress(4, i + 1, qty, `Preparing ${label}...`, { subtext });
@@ -5402,24 +5627,33 @@ async function printStripInner() {
         clearInterval(ticker);
 
         if (isNativeAirPrint) {
-          // Phase 2: Canon SELPHY CP1500 print animation (~30s total including silent spool).
+          // Phase 2: Profile-calibrated print animation (~25s Epson L8050 / ~30s Canon SELPHY).
           const spoolElapsed = Date.now() - spoolStartedAt;
-          const CANON_PRINT_MS = Math.max(25000, 30000 - Math.min(spoolElapsed, 5000));
+          const targetTotalMs = isEpsonProfile ? 25000 : 30000;
+          const minRemainingMs = isEpsonProfile ? 20000 : 25000;
+          const PHOTO_PRINT_MS = Math.max(minRemainingMs, targetTotalMs - Math.min(spoolElapsed, 5000));
           const startPct = Math.max(4, Math.min(spoolCap, fake));
           const startAt = Date.now();
           while (true) {
             const elapsed = Date.now() - startAt;
-            const t = Math.min(1, elapsed / CANON_PRINT_MS);
+            const t = Math.min(1, elapsed / PHOTO_PRINT_MS);
             const pct = startPct + t * (99 - startPct);
-            const secsLeft = Math.max(1, Math.ceil((CANON_PRINT_MS - elapsed) / 1000));
+            const secsLeft = Math.max(1, Math.ceil((PHOTO_PRINT_MS - elapsed) / 1000));
             let stageMsg = `Printing ${label} - ${Math.round(pct)}%`;
-            if (pct < 34) stageMsg = `Printing yellow layer (${label}) - ${Math.round(pct)}%`;
-            else if (pct < 56) stageMsg = `Printing magenta layer (${label}) - ${Math.round(pct)}%`;
-            else if (pct < 78) stageMsg = `Printing cyan layer (${label}) - ${Math.round(pct)}%`;
-            else if (pct < 95) stageMsg = `Applying protective gloss (${label}) - ${Math.round(pct)}%`;
-            else stageMsg = `Finishing ${label} - ${Math.round(pct)}%`;
+            if (isEpsonProfile) {
+              if (pct < 30) stageMsg = `Preparing borderless 4 × 6 (${label}) - ${Math.round(pct)}%`;
+              else if (pct < 75) stageMsg = `Printing 6-color ink pass (${label}) - ${Math.round(pct)}%`;
+              else if (pct < 95) stageMsg = `Finishing borderless print (${label}) - ${Math.round(pct)}%`;
+              else stageMsg = `Ejecting photo (${label}) - ${Math.round(pct)}%`;
+            } else {
+              if (pct < 34) stageMsg = `Printing yellow layer (${label}) - ${Math.round(pct)}%`;
+              else if (pct < 56) stageMsg = `Printing magenta layer (${label}) - ${Math.round(pct)}%`;
+              else if (pct < 78) stageMsg = `Printing cyan layer (${label}) - ${Math.round(pct)}%`;
+              else if (pct < 95) stageMsg = `Applying protective gloss (${label}) - ${Math.round(pct)}%`;
+              else stageMsg = `Finishing ${label} - ${Math.round(pct)}%`;
+            }
 
-            const liveSub = `Canon SELPHY is printing (~${secsLeft}s remaining) - please wait...`;
+            const liveSub = `${activePrinterLabel} is printing (~${secsLeft}s remaining) - please wait...`;
             statusEl.innerText = stageMsg;
             updatePrintVisualProgress(pct, i + 1, qty, stageMsg, { subtext: liveSub });
             if (t >= 1) break;
@@ -5430,7 +5664,7 @@ async function printStripInner() {
             i + 1,
             qty,
             qty > 1 && i + 1 < qty ? `Copy ${i + 1} complete! Starting next copy...` : 'Print complete! 100%',
-            { subtext: 'Grab your 4 × 6 photo from the Canon SELPHY.' }
+            { subtext: `Grab your 4 × 6 photo from the ${activePrinterLabel}.` }
           );
           await sleep(800);
         } else {
@@ -5457,11 +5691,12 @@ async function printStripInner() {
     statusEl.innerText = '';
     const partial = printed > 0 ? `Only ${printed} of ${qty} ${printed === 1 ? 'copy' : 'copies'} printed. ` : '';
     const isCancel = !!(failure.error && /cancel/i.test(failure.error.message || ''));
+    const shareHint = photoMode ? ' Use "Share to Printer App" for Epson Smart Panel or grab your digital copy below.' : ' Your digital copy is ready below.';
     setPrintNotice(isCancel
-      ? `${partial}Printing was cancelled. Tap Print again whenever you are ready, or grab your digital copy below.`
+      ? `${partial}Printing was cancelled. Tap Print again whenever you are ready.${shareHint}`
       : (failure.reason === 'disconnected'
-        ? `${partial}The printer isn't responding right now. Please ask the host for a hand - it may need to be switched on or moved closer. Your digital copy is ready below.`
-        : `${partial}The printer didn't accept the print. Please ask the host to check the paper roll and cover. Your digital copy is ready below.`));
+        ? `${partial}The printer isn't responding right now. Please ask the host for a hand - it may need to be switched on or moved closer.${shareHint}`
+        : `${partial}The printer didn't accept the print over AirPrint.${shareHint}`));
     setPrintButtonsBusy(false);
     printBtn.innerText = '🔄 Try printing again';
     updatePrintLimitUI();
