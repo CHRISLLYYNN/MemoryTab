@@ -809,7 +809,21 @@ let config = {
   receiptHeaderTitle: "Memory Tab",
   receiptHeaderSub: "RECEIPT MEMORY #001",
   receiptFooterText: "Thank you for visiting! Keep this memory forever.",
-  themePreset: "memorytab",
+  themePreset: "editorial_luxury",
+  themeSettings: {
+    presetId: "editorial_luxury",
+    colorMode: "light",
+    customAccent: "",
+    customBg: "",
+    customSidebar: "",
+    fontCombo: "preset",
+    buttonStyle: "solid",
+    radiusStyle: "subtle",
+    iconStyle: "default",
+    density: "comfortable",
+    motion: "smooth"
+  },
+  customThemes: [],
   startPhotoData: "",
   startBgLandscape: "",
   startBgPortrait: "",
@@ -975,8 +989,18 @@ let config = {
 };
 
 const THEMES = {
-  /* ---- Kiosk ---- */
-  memorytab:    { label: "Memory Tab (Editorial Korean Luxury)", group: "Kiosk", bg: "#F5F2EB", card: "#FFFFFF", panel: "#EAE5DA", accent: "#28231F", alt: "#33312E", text: "#28231F", muted: "#8C8275", border: "#D8D1C5", inputBg: "#FDFCFA", inputText: "#28231F", onAccent: "#F5F2EB", glow: "rgba(40,35,31,0.08)", bgImage: "" },
+  /* ---- Signature Studio Presets ---- */
+  editorial_luxury: { label: "Editorial Luxury (Warm Ivory & Charcoal)", group: "Studio Presets", bg: "#F5F2EB", card: "#FFFFFF", panel: "#EAE5DA", accent: "#28231F", alt: "#C2A676", text: "#28231F", muted: "#8C8275", border: "#D8D1C5", inputBg: "#FDFCFA", inputText: "#28231F", onAccent: "#F5F2EB", glow: "rgba(40,35,31,0.10)" },
+  seoul_minimal:    { label: "Seoul Minimal (Clean White & Warm Gray)", group: "Studio Presets", bg: "#FAFAFA", card: "#FFFFFF", panel: "#F1F0EC", accent: "#262523", alt: "#7A766E", text: "#1C1B19", muted: "#86827B", border: "#E2E0DA", inputBg: "#FFFFFF", inputText: "#1C1B19", onAccent: "#FAFAFA", glow: "rgba(38,37,35,0.08)" },
+  midnight_studio:  { label: "Midnight Studio (Dark Charcoal & Silver)", group: "Studio Presets", bg: "#121214", card: "#1B1B1E", panel: "#232328", accent: "#D4D4DC", alt: "#7C7D8A", text: "#F2F2F5", muted: "#8E8E99", border: "#2E2E36", inputBg: "#161619", inputText: "#F2F2F5", onAccent: "#121214", glow: "rgba(212,212,220,0.16)" },
+  soft_studio:      { label: "Soft Studio (Muted Blush, Cream & Lavender)", group: "Studio Presets", bg: "#F8F2F3", card: "#FFFCFC", panel: "#EDE4EE", accent: "#6B5577", alt: "#C48F9B", text: "#342936", muted: "#917E94", border: "#E2D5E3", inputBg: "#FFFDFE", inputText: "#342936", onAccent: "#FFFDFD", glow: "rgba(107,85,119,0.14)" },
+  swiss_modern:     { label: "Swiss Modern (Structured Grid & Bold Type)", group: "Studio Presets", bg: "#F3F3F1", card: "#FFFFFF", panel: "#E6E6E2", accent: "#0A0A0A", alt: "#D62828", text: "#0A0A0A", muted: "#6E6E6E", border: "#BFC0BA", inputBg: "#FFFFFF", inputText: "#0A0A0A", onAccent: "#FFFFFF", glow: "rgba(10,10,10,0.12)" },
+  analog_archive:   { label: "Analog Archive (Warm Brown & Vintage Cream)", group: "Studio Presets", bg: "#F4ECE0", card: "#FCF8F0", panel: "#E6D7C1", accent: "#6E472B", alt: "#B8864D", text: "#3A291C", muted: "#8F755F", border: "#D7C4AA", inputBg: "#FDFBF6", inputText: "#3A291C", onAccent: "#FCF8F0", glow: "rgba(110,71,43,0.14)" },
+  monochrome:       { label: "Monochrome (Black, White & Grayscale)", group: "Studio Presets", bg: "#F2F2F2", card: "#FFFFFF", panel: "#E5E5E5", accent: "#111111", alt: "#555555", text: "#111111", muted: "#737373", border: "#CCCCCC", inputBg: "#FFFFFF", inputText: "#111111", onAccent: "#FFFFFF", glow: "rgba(17,17,17,0.10)" },
+  botanical:        { label: "Botanical (Sage Green, Olive & Cream)", group: "Studio Presets", bg: "#F3F1E8", card: "#FCFBF7", panel: "#E1E7DB", accent: "#3B523F", alt: "#7A946E", text: "#243126", muted: "#778878", border: "#CDD6C7", inputBg: "#FAF9F4", inputText: "#243126", onAccent: "#FCFBF7", glow: "rgba(59,82,63,0.14)" },
+
+  /* ---- Kiosk (Legacy Compatible) ---- */
+  memorytab:    { label: "Memory Tab Classic (Warm Ivory)", group: "Kiosk", bg: "#F5F2EB", card: "#FFFFFF", panel: "#EAE5DA", accent: "#28231F", alt: "#33312E", text: "#28231F", muted: "#8C8275", border: "#D8D1C5", inputBg: "#FDFCFA", inputText: "#28231F", onAccent: "#F5F2EB", glow: "rgba(40,35,31,0.08)", bgImage: "" },
   doodle:       { label: "Doodle Kiosk (Light + Red)", group: "Kiosk", bg: "#f3f6ff", card: "#ffffff", panel: "#eef1ff", accent: "#e8341c", alt: "#ff7a59", text: "#1d1b3a", muted: "#6b6f99", border: "#d8def5", inputBg: "#f5f7ff", inputText: "#1d1b3a", onAccent: "#ffffff", glow: "rgba(232,52,28,0.16)" },
 
   /* ---- Aesthetic ---- */

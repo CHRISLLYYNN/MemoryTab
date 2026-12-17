@@ -693,6 +693,7 @@
       <button class="admin-tab" data-tab="guestbook" onclick="switchAdminTab('guestbook')">🎙️ Guestbook</button>
       <button class="admin-tab" data-tab="vault" onclick="switchAdminTab('vault')">📸 Saved Photos</button>
       <button class="admin-tab" data-tab="display" onclick="switchAdminTab('display')">🎨 Display</button>
+      <button class="admin-tab" data-tab="theme" onclick="switchAdminTab('theme')">🎨 Theme</button>
       <button class="admin-tab" data-tab="stats" onclick="switchAdminTab('stats')">📊 Stats</button>
       <button class="admin-tab" data-tab="setup" onclick="switchAdminTab('setup')">🚀 Setup</button>
     </nav>
@@ -1256,7 +1257,8 @@
         </div>
         <div class="form-group">
           <label>Background Theme Preset</label>
-          <select id="cfg-theme-preset" onchange="previewCtaStyle()"></select>
+          <select id="cfg-theme-preset" onchange="onQuickThemePresetChange(this.value)"></select>
+          <button type="button" class="btn-secondary" style="margin-top: 6px;" onclick="switchAdminTab('theme')">🎨 Open Full Theme Studio (Modes, Colors &amp; Custom Themes)</button>
         </div>
         <div class="form-group">
           <label>Guest language</label>
@@ -1282,6 +1284,181 @@
           <p class="hint">Settings are opened by holding the header text for 2 seconds. Change this from “admin”.</p>
         </div>
         <button class="btn-primary" style="width: 100%; margin-top: 5px;" onclick="saveAdminSettings()">💾 Save & Apply Theme</button>
+      </div>
+
+      <!-- APP-WIDE THEME STUDIO -->
+      <div class="admin-card theme-studio-wide" data-group="theme" id="theme-studio-panel">
+        <div class="theme-studio-head">
+          <div>
+            <h3>🎨 App-Wide Theme Studio</h3>
+            <p class="hint" style="margin: 2px 0 0;">Customize appearance across Dashboard, Navigation, Admin Settings, Layout Studio, Brand Kit, Galleries, Forms, Tables, and Modals without affecting booth logic or prints.</p>
+          </div>
+          <div class="theme-studio-head-actions">
+            <span id="theme-active-summary" class="theme-active-pill">Editorial Luxury · Light</span>
+            <button type="button" class="btn-secondary" onclick="resetThemeToDefault()">↺ Reset to Default</button>
+          </div>
+        </div>
+
+        <div class="theme-studio-split">
+          <div class="theme-controls-col">
+            <!-- Color Mode -->
+            <div class="theme-section-box">
+              <div class="theme-section-head">
+                <label>Color Mode</label>
+                <span id="theme-contrast-badge" class="theme-contrast-badge is-pass">WCAG Contrast OK</span>
+              </div>
+              <div class="theme-seg-row" role="group" aria-label="Color mode">
+                <button type="button" class="theme-seg-btn" data-theme-opt="colorMode" data-theme-val="light" onclick="setThemeOption('colorMode','light')">☀️ Light</button>
+                <button type="button" class="theme-seg-btn" data-theme-opt="colorMode" data-theme-val="dark" onclick="setThemeOption('colorMode','dark')">🌙 Dark</button>
+                <button type="button" class="theme-seg-btn" data-theme-opt="colorMode" data-theme-val="system" onclick="setThemeOption('colorMode','system')">💻 System</button>
+              </div>
+            </div>
+
+            <!-- 8 Curated Preset Themes -->
+            <div class="theme-section-box">
+              <label>Signature Preset Themes (Click to Apply Live)</label>
+              <div id="theme-preset-grid" class="theme-preset-grid"></div>
+            </div>
+
+            <!-- Custom Colors -->
+            <div class="theme-section-box">
+              <label>Custom Colors (Auto-Contrast Protected)</label>
+              <div class="theme-colors-grid">
+                <div class="theme-color-item">
+                  <span class="theme-color-lbl">Accent Color</span>
+                  <div class="theme-color-ctrl">
+                    <input type="color" id="theme-custom-accent" value="#28231F" oninput="setThemeCustomColor('customAccent', this.value)" />
+                    <span id="theme-custom-accent-hex" class="theme-hex-readout">Auto</span>
+                    <button type="button" class="layout-order-btn" onclick="clearThemeCustomColor('customAccent')">Auto</button>
+                  </div>
+                </div>
+                <div class="theme-color-item">
+                  <span class="theme-color-lbl">Background</span>
+                  <div class="theme-color-ctrl">
+                    <input type="color" id="theme-custom-bg" value="#F5F2EB" oninput="setThemeCustomColor('customBg', this.value)" />
+                    <span id="theme-custom-bg-hex" class="theme-hex-readout">Auto</span>
+                    <button type="button" class="layout-order-btn" onclick="clearThemeCustomColor('customBg')">Auto</button>
+                  </div>
+                </div>
+                <div class="theme-color-item">
+                  <span class="theme-color-lbl">Sidebar / Panels</span>
+                  <div class="theme-color-ctrl">
+                    <input type="color" id="theme-custom-sidebar" value="#EAE5DA" oninput="setThemeCustomColor('customSidebar', this.value)" />
+                    <span id="theme-custom-sidebar-hex" class="theme-hex-readout">Auto</span>
+                    <button type="button" class="layout-order-btn" onclick="clearThemeCustomColor('customSidebar')">Auto</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Typography & Surface Styling -->
+            <div class="theme-section-box">
+              <div class="form-group">
+                <label for="theme-font-combo">Typography &amp; Font Combination</label>
+                <select id="theme-font-combo" onchange="setThemeOption('fontCombo', this.value)"></select>
+              </div>
+
+              <div class="theme-options-2col">
+                <div class="form-group">
+                  <label>Button Style</label>
+                  <div class="theme-seg-row" role="group" aria-label="Button style">
+                    <button type="button" class="theme-seg-btn" data-theme-opt="buttonStyle" data-theme-val="solid" onclick="setThemeOption('buttonStyle','solid')">Solid</button>
+                    <button type="button" class="theme-seg-btn" data-theme-opt="buttonStyle" data-theme-val="soft" onclick="setThemeOption('buttonStyle','soft')">Soft</button>
+                    <button type="button" class="theme-seg-btn" data-theme-opt="buttonStyle" data-theme-val="outline" onclick="setThemeOption('buttonStyle','outline')">Outline</button>
+                    <button type="button" class="theme-seg-btn" data-theme-opt="buttonStyle" data-theme-val="elevated" onclick="setThemeOption('buttonStyle','elevated')">Elevated</button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>Border Radius</label>
+                  <div class="theme-seg-row" role="group" aria-label="Border radius">
+                    <button type="button" class="theme-seg-btn" data-theme-opt="radiusStyle" data-theme-val="sharp" onclick="setThemeOption('radiusStyle','sharp')">Sharp</button>
+                    <button type="button" class="theme-seg-btn" data-theme-opt="radiusStyle" data-theme-val="subtle" onclick="setThemeOption('radiusStyle','subtle')">Subtle</button>
+                    <button type="button" class="theme-seg-btn" data-theme-opt="radiusStyle" data-theme-val="rounded" onclick="setThemeOption('radiusStyle','rounded')">Rounded</button>
+                    <button type="button" class="theme-seg-btn" data-theme-opt="radiusStyle" data-theme-val="pill" onclick="setThemeOption('radiusStyle','pill')">Pill</button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>Icon Style</label>
+                  <div class="theme-seg-row" role="group" aria-label="Icon style">
+                    <button type="button" class="theme-seg-btn" data-theme-opt="iconStyle" data-theme-val="default" onclick="setThemeOption('iconStyle','default')">Default</button>
+                    <button type="button" class="theme-seg-btn" data-theme-opt="iconStyle" data-theme-val="minimal" onclick="setThemeOption('iconStyle','minimal')">Minimal</button>
+                    <button type="button" class="theme-seg-btn" data-theme-opt="iconStyle" data-theme-val="framed" onclick="setThemeOption('iconStyle','framed')">Framed</button>
+                    <button type="button" class="theme-seg-btn" data-theme-opt="iconStyle" data-theme-val="bold" onclick="setThemeOption('iconStyle','bold')">Bold</button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>Spacing Density</label>
+                  <div class="theme-seg-row" role="group" aria-label="Spacing density">
+                    <button type="button" class="theme-seg-btn" data-theme-opt="density" data-theme-val="comfortable" onclick="setThemeOption('density','comfortable')">Comfortable</button>
+                    <button type="button" class="theme-seg-btn" data-theme-opt="density" data-theme-val="compact" onclick="setThemeOption('density','compact')">Compact</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label>Animation Preferences</label>
+                <div class="theme-seg-row" role="group" aria-label="Animation preference">
+                  <button type="button" class="theme-seg-btn" data-theme-opt="motion" data-theme-val="smooth" onclick="setThemeOption('motion','smooth')">Smooth</button>
+                  <button type="button" class="theme-seg-btn" data-theme-opt="motion" data-theme-val="reduced" onclick="setThemeOption('motion','reduced')">Reduced</button>
+                  <button type="button" class="theme-seg-btn" data-theme-opt="motion" data-theme-val="none" onclick="setThemeOption('motion','none')">None</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Saved Custom Themes -->
+            <div class="theme-section-box">
+              <label>Saved Custom Themes</label>
+              <div class="theme-save-row">
+                <input type="text" id="theme-custom-name-input" placeholder="Name your custom theme (e.g. Autumn Wedding)..." maxlength="40" />
+                <button type="button" class="btn-primary" onclick="saveCurrentAsCustomTheme()">Save Custom Theme</button>
+              </div>
+              <div id="theme-custom-list" class="theme-custom-list"></div>
+            </div>
+          </div>
+
+          <!-- Live Theme Preview Stage -->
+          <aside class="theme-preview-col">
+            <div class="theme-preview-sticky">
+              <div class="theme-preview-header">
+                <span class="studio-align-label">Live App Preview</span>
+                <span class="hint" style="margin:0;">Reflects current theme tokens</span>
+              </div>
+              <div class="theme-live-stage" aria-label="Live theme preview">
+                <div class="theme-live-topbar">
+                  <span class="theme-live-brand">MEMORY TAB</span>
+                  <span class="theme-live-pill"><span class="theme-live-dot"></span> READY</span>
+                </div>
+                <div class="theme-live-shell">
+                  <div class="theme-live-sidebar">
+                    <div class="theme-live-nav active"><span class="nav-glyph">▤</span> Dashboard</div>
+                    <div class="theme-live-nav"><span class="nav-glyph">✦</span> Studio</div>
+                    <div class="theme-live-nav"><span class="nav-glyph">◈</span> Brand Kit</div>
+                    <div class="theme-live-nav"><span class="nav-glyph">⚙</span> Settings</div>
+                  </div>
+                  <div class="theme-live-main">
+                    <div class="theme-live-card">
+                      <div class="theme-live-card-title">Event Overview</div>
+                      <div class="theme-live-stats">
+                        <div><b>148</b><span>Sessions</span></div>
+                        <div><b>214</b><span>Prints</span></div>
+                      </div>
+                      <input type="text" class="theme-live-input" value="Maria &amp; Jon · 4×6 Editorial" readonly tabindex="-1" />
+                      <div class="theme-live-table">
+                        <div class="theme-live-tr head"><span>Layout</span><span>Prints</span></div>
+                        <div class="theme-live-tr"><span>D · Classic Single</span><span>92</span></div>
+                        <div class="theme-live-tr"><span>Receipt Classic</span><span>56</span></div>
+                      </div>
+                      <div class="theme-live-btns">
+                        <button type="button" class="btn-primary theme-preview-btn" tabindex="-1"><span class="nav-glyph">★</span> Primary Action</button>
+                        <button type="button" class="btn-secondary theme-preview-btn" tabindex="-1"><span class="nav-glyph">✎</span> Secondary</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
       </div>
 
       <!-- CUSTOM ARTWORK & BACKGROUND STUDIO FOR 4R LAYOUTS -->
@@ -2385,6 +2562,7 @@
 
   <!-- Modular Scripts -->
   <script src="js/config.js"></script>
+  <script src="js/theme.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/templates.js"></script>
@@ -2392,7 +2570,7 @@
   <script src="js/layout-builder.js"></script>
   <script src="js/layout-import.js"></script>
   <script>
-    if ((typeof builderOpenHistoryModal !== 'function' || typeof builderStartImportReadyMade !== 'function') && 'caches' in window && navigator.onLine !== false) {
+    if ((typeof builderOpenHistoryModal !== 'function' || typeof builderStartImportReadyMade !== 'function' || typeof applyThemeAndSyncUI !== 'function') && 'caches' in window && navigator.onLine !== false) {
       caches.keys().then(function (keys) {
         return Promise.all(keys.map(function (k) { return caches.delete(k); }));
       }).then(function () {
@@ -2402,8 +2580,8 @@
           });
         }
       }).finally(function () {
-        if (!sessionStorage.getItem('mt_sw_recovered_v4')) {
-          sessionStorage.setItem('mt_sw_recovered_v4', '1');
+        if (!sessionStorage.getItem('mt_sw_recovered_v5')) {
+          sessionStorage.setItem('mt_sw_recovered_v5', '1');
           location.reload();
         }
       });

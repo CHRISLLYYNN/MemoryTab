@@ -278,6 +278,7 @@ function loadConfig() {
     if (!config.layoutBuilderDrafts || typeof config.layoutBuilderDrafts !== 'object') {
       config.layoutBuilderDrafts = { autosave: null, versions: {} };
     }
+    if (typeof ensureThemeConfigState === 'function') ensureThemeConfigState();
     // the receipt header used to default to the studio name; move it to the new title
     if (config.receiptHeaderTitle === 'AESTHETIC STUDIO') config.receiptHeaderTitle = 'Memory Tab';
     // older installs had a working link but no on/off flag
@@ -705,6 +706,7 @@ async function importSettings(event) {
     if (!config.layoutBuilderDrafts || typeof config.layoutBuilderDrafts !== 'object') {
       config.layoutBuilderDrafts = { autosave: null, versions: {} };
     }
+    if (typeof ensureThemeConfigState === 'function') ensureThemeConfigState();
     if (data.stats && typeof data.stats === 'object') { stats = Object.assign(defaultStats(), data.stats); saveStats(); }
     await persistHeavyConfig();
     saveConfig();
@@ -778,8 +780,29 @@ function setCtaColor(hex) {
   previewCtaStyle();
 }
 
+function onQuickThemePresetChange(presetId) {
+  if (typeof selectStudioPreset === 'function') {
+    selectStudioPreset(presetId);
+  } else {
+    config.themePreset = presetId;
+  }
+  previewCtaStyle();
+}
+
 // Live preview of the start button inside the admin panel (uses the theme chosen in the dropdown)
 function previewCtaStyle() {
+  const presetEl = document.getElementById('cfg-theme-preset');
+  const chosenId = (presetEl && presetEl.value) || config.themePreset || 'editorial_luxury';
+  let themeObj = THEMES[chosenId] || THEMES.editorial_luxury || THEMES.memorytab || THEMES.doodle;
+  if (typeof resolveThemePalette === 'function' && typeof ensureThemeConfigState === 'function') {
+    const resolved = resolveThemePalette(Object.assign({}, ensureThemeConfigState(), { presetId: chosenId }));
+    themeObj = {
+      accent: resolved.palette.accent,
+      alt: resolved.palette.accentAlt,
+      text: resolved.palette.text,
+      onAccent: resolved.palette.onAccent
+    };
+  }
   styleCtaElement(
     document.getElementById('cta-preview'),
     document.getElementById('cfg-cta-text').value || ' ',
@@ -788,7 +811,7 @@ function previewCtaStyle() {
       anim: document.getElementById('cfg-cta-anim').value,
       font: document.getElementById('cfg-cta-font').value,
       color: adminCtaColor,
-      theme: THEMES[document.getElementById('cfg-theme-preset').value] || THEMES.memorytab || THEMES.doodle
+      theme: themeObj
     }
   );
 }
@@ -826,13 +849,15 @@ function buildAdminLayoutToggles() {
   addSwatch('', 'Theme color', 'A');
   CTA_COLORS.forEach(([hex, label]) => addSwatch(hex, label, ''));
 
-  // theme dropdown, grouped
+  // theme dropdown, grouped (includes Signature Studio Presets first)
   const themeSel = document.getElementById('cfg-theme-preset');
   themeSel.innerHTML = '';
-  ['Kiosk', 'Aesthetic', 'Minimalist', 'Classic'].forEach(group => {
+  ['Studio Presets', 'Kiosk', 'Aesthetic', 'Minimalist', 'Classic'].forEach(group => {
+    const keys = Object.keys(THEMES).filter(k => (THEMES[k].group || 'Classic') === group);
+    if (!keys.length) return;
     const og = document.createElement('optgroup');
     og.label = group;
-    Object.keys(THEMES).filter(k => (THEMES[k].group || 'Classic') === group).forEach(k => {
+    keys.forEach(k => {
       const opt = document.createElement('option');
       opt.value = k;
       opt.textContent = THEMES[k].label || k;
@@ -840,6 +865,7 @@ function buildAdminLayoutToggles() {
     });
     themeSel.appendChild(og);
   });
+  if (typeof renderThemeStudio === 'function') renderThemeStudio();
 
   renderLayoutReceiptOrderList();
   renderLayout4ROrderList();
@@ -1345,7 +1371,10 @@ function syncAdminFields() {
   set('cfg-gallery-url', config.galleryUrl || '');
   set('cfg-digital-mode', (config.digitalCopyEnabled === false || !config.galleryUrl) ? 'off' : 'link');
   toggleDigitalSettings();
-  set('cfg-theme-preset', THEMES[config.themePreset] ? config.themePreset : 'memorytab');
+  const themeState = typeof ensureThemeConfigState === 'function' ? ensureThemeConfigState() : null;
+  const activePresetId = (themeState && themeState.presetId) || config.themePreset || 'editorial_luxury';
+  set('cfg-theme-preset', THEMES[activePresetId] ? activePresetId : 'editorial_luxury');
+  if (typeof renderThemeStudio === 'function') renderThemeStudio();
   set('cfg-ui-language', config.uiLanguage === 'fil' ? 'fil' : 'en');
   set('cfg-idle-reset', config.idleResetSeconds ?? 40);
   set('cfg-qr-return-seconds', config.qrReturnSeconds ?? QR_AUTO_RETURN_SECONDS);
@@ -1507,7 +1536,20 @@ async function saveAdminSettings() {
   }
   if (digitalMode) digitalMode.value = config.digitalCopyEnabled ? 'link' : 'off';
   toggleDigitalSettings();
-  config.themePreset = document.getElementById('cfg-theme-preset').value;
+  const chosenPreset = document.getElementById('cfg-theme-preset').value;
+  config.themePreset = chosenPreset;
+  if (typeof ensureThemeConfigState === 'function') {
+    const ts = ensureThemeConfigState();
+    const normId = chosenPreset === 'memorytab' ? 'editorial_luxury' : chosenPreset;
+    if (ts.presetId !== normId) {
+      ts.presetId = normId;
+      const sp = typeof getStudioThemePreset === 'function' ? getStudioThemePreset(normId) : null;
+      if (sp && ts.colorMode !== 'system') ts.colorMode = sp.defaultMode || 'light';
+      ts.customAccent = '';
+      ts.customBg = '';
+      ts.customSidebar = '';
+    }
+  }
   const uiLang = document.getElementById('cfg-ui-language');
   if (uiLang) config.uiLanguage = uiLang.value === 'fil' ? 'fil' : 'en';
   const idleEl = document.getElementById('cfg-idle-reset');
@@ -1689,34 +1731,52 @@ function applyAdminSettings() {
   config.photo4rStyle = adminDefault4RStyle;
   selected4RStyle = adminDefault4RStyle;
 
-  const t = THEMES[config.themePreset] || THEMES.memorytab || THEMES.doodle;
-  const root = document.documentElement;
-  root.style.setProperty('--bg-color', t.bg);
-  root.style.setProperty('--card-bg', t.card);
-  root.style.setProperty('--panel-bg', t.panel);
-  root.style.setProperty('--accent-color', t.accent);
-  root.style.setProperty('--accent-alt', t.alt);
-  root.style.setProperty('--text-main', t.text);
-  root.style.setProperty('--text-muted', t.muted);
-  root.style.setProperty('--border-color', t.border);
-  root.style.setProperty('--input-bg', t.inputBg);
-  root.style.setProperty('--input-text', t.inputText);
-  root.style.setProperty('--on-accent', t.onAccent || '#000');
-  root.style.setProperty('--border-glow', t.glow || 'rgba(0, 242, 254, 0.25)');
-  document.body.classList.toggle('doodle-bg', config.themePreset === 'doodle');
-  document.body.classList.toggle('themed-bg', !!t.bgImage);
-  document.body.style.backgroundImage = t.bgImage || '';
-  document.body.style.backgroundSize = t.bgSize || '';
-  document.body.style.backgroundRepeat = t.bgSize ? 'repeat' : '';
-  document.body.style.backgroundAttachment = t.bgSize ? 'scroll' : '';
+  let activeCtaTheme = THEMES[config.themePreset] || THEMES.editorial_luxury || THEMES.memorytab || THEMES.doodle;
+  if (typeof applyThemeAndSyncUI === 'function') {
+    const resolvedTheme = applyThemeAndSyncUI({ persist: false, refreshBoothOutputs: false, skipStudioSync: false });
+    if (resolvedTheme && resolvedTheme.palette) {
+      activeCtaTheme = {
+        bg: resolvedTheme.palette.bg,
+        card: resolvedTheme.palette.surface,
+        panel: resolvedTheme.palette.subtle,
+        accent: resolvedTheme.palette.accent,
+        alt: resolvedTheme.palette.accentAlt,
+        text: resolvedTheme.palette.text,
+        muted: resolvedTheme.palette.muted,
+        border: resolvedTheme.palette.border,
+        onAccent: resolvedTheme.palette.onAccent
+      };
+    }
+  } else {
+    const t = activeCtaTheme;
+    const root = document.documentElement;
+    root.style.setProperty('--bg-color', t.bg);
+    root.style.setProperty('--card-bg', t.card);
+    root.style.setProperty('--panel-bg', t.panel);
+    root.style.setProperty('--accent-color', t.accent);
+    root.style.setProperty('--accent-alt', t.alt);
+    root.style.setProperty('--text-main', t.text);
+    root.style.setProperty('--text-muted', t.muted);
+    root.style.setProperty('--border-color', t.border);
+    root.style.setProperty('--input-bg', t.inputBg);
+    root.style.setProperty('--input-text', t.inputText);
+    root.style.setProperty('--on-accent', t.onAccent || '#000');
+    root.style.setProperty('--border-glow', t.glow || 'rgba(0, 242, 254, 0.25)');
+    document.body.classList.toggle('doodle-bg', config.themePreset === 'doodle');
+    document.body.classList.toggle('themed-bg', !!t.bgImage);
+    document.body.style.backgroundImage = t.bgImage || '';
+    document.body.style.backgroundSize = t.bgSize || '';
+    document.body.style.backgroundRepeat = t.bgSize ? 'repeat' : '';
+    document.body.style.backgroundAttachment = t.bgSize ? 'scroll' : '';
+  }
 
   styleCtaElement(document.getElementById('display-cta-btn'), config.ctaText, {
-    style: config.ctaStyle, anim: config.ctaAnim, font: config.ctaFont, color: config.ctaColor, theme: t
+    style: config.ctaStyle, anim: config.ctaAnim, font: config.ctaFont, color: config.ctaColor, theme: activeCtaTheme
   });
 
   if (document.getElementById('ed-cta-btn')) {
     styleCtaElement(document.getElementById('ed-cta-btn'), config.ctaText, {
-      style: config.ctaStyle, anim: config.ctaAnim, font: config.ctaFont, color: config.ctaColor, theme: t
+      style: config.ctaStyle, anim: config.ctaAnim, font: config.ctaFont, color: config.ctaColor, theme: activeCtaTheme
     });
   }
 
@@ -3007,6 +3067,8 @@ function switchAdminTab(name, skipDirtyGuard) {
     requestAnimationFrame(() => renderPhotoVaultAdmin());
   } else if (name === 'display' && typeof refreshPwaStatusUi === 'function') {
     requestAnimationFrame(() => refreshPwaStatusUi());
+  } else if (name === 'theme' && typeof renderThemeStudio === 'function') {
+    requestAnimationFrame(() => renderThemeStudio());
   }
 }
 
