@@ -68,7 +68,8 @@
 
   <!-- PAGE 0: CUSTOMER START SCREEN -->
 
-  <div id="page-start" class="page active">
+  <div id="page-start" class="page active" data-welcome-scene="editorial-luxury">
+    <div id="start-scene-stage" class="start-scene-stage" aria-hidden="true"></div>
     <div class="start-card" id="start-classic" onclick="beginGuestSession()">
       <div id="start-theme-decor" class="start-theme-decor" aria-hidden="true" hidden></div>
       <div class="start-gallery-frame">
@@ -1679,18 +1680,45 @@
           </div>
         </div>
 
+        <!-- Dynamic Photo Variations Bar -->
+        <div class="studio-variation-bar" id="builder-variation-bar">
+          <div class="studio-variation-head">
+            <div>
+              <span class="studio-variation-label">Photo Arrangement</span>
+              <span id="builder-variation-note" class="studio-variation-note">Preset · 3 Photos</span>
+            </div>
+            <div class="studio-inline-row">
+              <label for="builder-variation-style" class="studio-variation-sub">Style</label>
+              <select id="builder-variation-style" class="studio-mini-select" onchange="builderSelectVariation(null, this.value)">
+                <option value="classic">Clean Editorial</option>
+                <option value="arch">Soft &amp; Arch</option>
+                <option value="tilt">Playful Tilt</option>
+              </select>
+            </div>
+          </div>
+          <div class="studio-variation-btns" id="builder-variation-btns" role="group" aria-label="Number of photos">
+            <button type="button" class="builder-mini-btn studio-variation-btn" data-count="1" onclick="builderSelectVariation(1)">1 Photo</button>
+            <button type="button" class="builder-mini-btn studio-variation-btn" data-count="2" onclick="builderSelectVariation(2)">2 Photos</button>
+            <button type="button" class="builder-mini-btn studio-variation-btn" data-count="3" onclick="builderSelectVariation(3)">3 Photos</button>
+            <button type="button" class="builder-mini-btn studio-variation-btn" data-count="4" onclick="builderSelectVariation(4)">4 Photos</button>
+            <button type="button" class="builder-mini-btn studio-variation-btn" data-count="6" onclick="builderSelectVariation(6)">6 Photos</button>
+            <button type="button" class="builder-mini-btn studio-variation-btn" data-count="9" onclick="builderSelectVariation(9)">9 Photos</button>
+          </div>
+        </div>
+
         <!-- Primary Studio Toolbar -->
         <div class="builder-toolbar studio-toolbar">
           <div class="studio-tool-group" aria-label="Insert elements">
             <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddSlot()">+ Photo Slot</button>
             <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddText()">+ Text</button>
-            <button type="button" class="btn-secondary studio-btn-sm" id="builder-shape-toggle" onclick="builderToggleTray('shape')">+ Shape</button>
-            <label class="btn-secondary studio-btn-sm builder-upload-btn" title="Upload image element">
-              + Image
-              <input type="file" id="builder-image-upload" accept="image/*" hidden onchange="builderUploadImageElement(event)" />
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-el-lib-toggle" onclick="builderToggleTray('all')">Element Library</button>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-shape-toggle" onclick="builderToggleTray('shapes')">+ Shape</button>
+            <label class="btn-secondary studio-btn-sm builder-upload-btn" title="Upload PNG, JPG, or vector SVG image element">
+              + Image / SVG
+              <input type="file" id="builder-image-upload" accept="image/*,.svg" hidden onchange="builderUploadSvgOrPng(event)" />
             </label>
-            <button type="button" class="btn-secondary studio-btn-sm" id="builder-frame-toggle" onclick="builderToggleTray('frame')">+ Frame</button>
-            <button type="button" class="btn-secondary studio-btn-sm" id="builder-sticker-toggle" onclick="builderToggleTray('sticker')">+ Stickers</button>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-frame-toggle" onclick="builderToggleTray('frames')">+ Frame</button>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-sticker-toggle" onclick="builderToggleTray('stickers')">+ Stickers</button>
             <label class="btn-secondary studio-btn-sm builder-upload-btn" title="Upload custom TTF, OTF, or WOFF2 font">
               + Font
               <input type="file" id="builder-font-upload" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff2" hidden onchange="builderUploadFont(event)" />
@@ -1752,43 +1780,22 @@
           </div>
         </div>
 
-        <!-- Expandable Insert Trays -->
-        <div id="builder-shape-tray" class="builder-sticker-tray studio-subtray" hidden>
-          <div class="builder-sticker-tray-head">
-            <span>Add Geometric or Editorial Shape</span>
-            <div class="studio-chip-actions">
-              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddShape('rect')">Rectangle</button>
-              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddShape('pill')">Rounded Pill</button>
-              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddShape('circle')">Circle / Oval</button>
-              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddShape('arch')">Editorial Arch</button>
-              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddShape('line')">Hairline Rule</button>
+        <!-- Unified Searchable Element Library -->
+        <div id="builder-element-library" class="studio-el-library" hidden>
+          <div class="studio-el-lib-head">
+            <div class="studio-el-search-wrap">
+              <input type="search" id="builder-el-search" class="studio-el-search" placeholder="Search shapes, lines, arrows, ribbons, stamps, frames, patterns, stickers…" oninput="builderSetElementSearch(this.value)" />
+            </div>
+            <div class="studio-inline-row">
+              <label class="btn-secondary studio-btn-sm builder-upload-btn" title="Upload transparent PNG or clean SVG graphic">
+                + Upload PNG / SVG
+                <input type="file" id="builder-svg-upload" accept="image/png,image/svg+xml,image/jpeg,image/webp,.svg" hidden onchange="builderUploadSvgOrPng(event)" />
+              </label>
+              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderCloseElementLibrary()">Close</button>
             </div>
           </div>
-        </div>
-
-        <div id="builder-frame-tray" class="builder-sticker-tray studio-subtray" hidden>
-          <div class="builder-sticker-tray-head">
-            <span>Add Standalone Decorative Frame Overlay</span>
-            <div class="studio-chip-actions">
-              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddFrame('double-hairline')">Double Hairline</button>
-              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddFrame('corner-brackets')">Corner Brackets</button>
-              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddFrame('editorial-mat')">Gallery Mat</button>
-              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddFrame('film-border')">35mm Film</button>
-              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddFrame('stamp-edge')">Postage Stamp</button>
-              <button type="button" class="btn-secondary studio-btn-sm" onclick="builderAddFrame('botanical-border')">Botanical Vine</button>
-            </div>
-          </div>
-        </div>
-
-        <div id="builder-sticker-tray" class="builder-sticker-tray" hidden>
-          <div class="builder-sticker-tray-head">
-            <span>Tap a sticker or upload PNG artwork</span>
-            <label class="btn-secondary studio-btn-sm builder-upload-btn">
-              Upload PNG Sticker
-              <input type="file" id="builder-sticker-upload" accept="image/*" hidden onchange="builderUploadSticker(event)" />
-            </label>
-          </div>
-          <div id="builder-sticker-grid" class="builder-sticker-grid"></div>
+          <div id="builder-el-cats" class="studio-el-cats" role="tablist" aria-label="Element categories"></div>
+          <div id="builder-element-grid" class="studio-el-grid"></div>
         </div>
 
         <!-- Main Studio Workspace -->
@@ -2461,6 +2468,18 @@
         <button type="button" class="btn-secondary" onclick="builderResolveUnsaved('cancel')">Stay</button>
         <button type="button" class="btn-secondary" onclick="builderResolveUnsaved('discard')">Discard</button>
         <button type="button" class="btn-primary" onclick="builderResolveUnsaved('save')">Save &amp; Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Layout Studio Variation Overwrite Confirmation Modal -->
+  <div id="builder-variation-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="builder-variation-title" onclick="if(event.target===this)builderResolveVariationSwitch(false)">
+    <div class="modal-card">
+      <h3 id="builder-variation-title">Replace Custom Photo Slots?</h3>
+      <p id="builder-variation-message">You have customized the photo slots in this layout. Switching arrangements will replace the photo slots while keeping your background, branding, text, and decorations.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" onclick="builderResolveVariationSwitch(false)">Keep My Slots</button>
+        <button type="button" class="btn-primary" onclick="builderResolveVariationSwitch(true)">Switch Variation</button>
       </div>
     </div>
   </div>

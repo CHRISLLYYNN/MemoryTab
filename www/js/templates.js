@@ -2790,6 +2790,7 @@ function allReceiptLayoutsMap() {
     : [];
   custom.forEach((layout, idx) => {
     if (!layout || !layout.id) return;
+    if (typeof normalizeCustomLayout === 'function') normalizeCustomLayout(layout);
     map[layout.id] = {
       name: layout.name || ('Custom Receipt ' + (idx + 1)),
       code: layout.code || ('R' + (idx + 1)),

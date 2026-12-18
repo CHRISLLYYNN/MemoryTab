@@ -1028,11 +1028,319 @@ function buildWelcomeThemeDecorSvg(presetId, pal) {
   }
 }
 
+const WELCOME_SCENE_MAP = {
+  // Editorial Luxury
+  editorial_luxury: 'editorial-luxury',
+  seoul_minimal: 'editorial-luxury',
+  botanical: 'editorial-luxury',
+  memorytab: 'editorial-luxury',
+  minimalWhite: 'editorial-luxury',
+  minimalSand: 'editorial-luxury',
+  minimalSage: 'editorial-luxury',
+
+  // Children's Birthday
+  pastel_wonderland: 'childrens-birthday',
+  cartoon_doodle: 'childrens-birthday',
+  kawaii_party: 'childrens-birthday',
+  little_adventure: 'childrens-birthday',
+  storybook: 'childrens-birthday',
+  retro_cartoon: 'childrens-birthday',
+  princess_fairytale: 'childrens-birthday',
+  dinosaur_party: 'childrens-birthday',
+  space_explorer: 'childrens-birthday',
+  under_the_sea: 'childrens-birthday',
+  safari_animals: 'childrens-birthday',
+  rainbow_unicorn: 'childrens-birthday',
+  doodle: 'childrens-birthday',
+
+  // Retro Film
+  analog_archive: 'retro-film',
+  vintage: 'retro-film',
+  retro: 'retro-film',
+
+  // Y2K
+  cyber: 'y2k',
+  moonlight: 'y2k',
+  midnight: 'y2k',
+  cottonCandy: 'y2k',
+  lavender: 'y2k',
+
+  // Wedding
+  rose: 'wedding',
+  sakura: 'wedding',
+  soft_studio: 'wedding',
+  peach: 'wedding',
+
+  // Scrapbook
+  matcha: 'scrapbook',
+  ocean: 'scrapbook',
+  summerEnergy: 'scrapbook',
+
+  // Modern Studio
+  midnight_studio: 'modern-studio',
+  swiss_modern: 'modern-studio',
+  monochrome: 'modern-studio',
+  minimal: 'modern-studio',
+  minimalBlack: 'modern-studio'
+};
+
+function resolveWelcomeSceneType(presetId) {
+  const key = String(presetId || 'editorial_luxury').trim();
+  if (Object.prototype.hasOwnProperty.call(WELCOME_SCENE_MAP, key)) {
+    return WELCOME_SCENE_MAP[key];
+  }
+  if (isWelcomePartyPreset(key)) return 'childrens-birthday';
+  return 'editorial-luxury';
+}
+
+function escapeHtmlAttr(val) {
+  return String(val || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildWelcomeSceneLayers(sceneType, presetId, pal, customIllust) {
+  const a = pal.accent || '#28231F';
+  const b = pal.accentAlt || '#C2A676';
+  const s = pal.surface || '#FFFFFF';
+  const t = pal.text || '#28231F';
+  const brd = pal.border || '#D8D1C5';
+
+  const customImgsHtml = customIllust
+    ? `<img src="${escapeHtmlAttr(customIllust)}" alt="" class="start-theme-decor-img is-left is-animated-buddy" />` +
+      `<img src="${escapeHtmlAttr(customIllust)}" alt="" class="start-theme-decor-img is-right is-animated-buddy" />`
+    : '';
+
+  if (sceneType === 'childrens-birthday') {
+    const svgPair = customIllust ? null : buildWelcomeThemeDecorSvg(presetId, pal);
+    const balloonColors = [a, b, '#FFD166', '#6FE3CE'];
+    const balloonsHtml = [
+      { cls: 'b1', color: balloonColors[0] },
+      { cls: 'b2', color: balloonColors[1] },
+      { cls: 'b3', color: balloonColors[2] },
+      { cls: 'b4', color: balloonColors[3] }
+    ].map(item =>
+      `<svg class="ws-bday-balloon ${item.cls}" viewBox="0 0 64 112" fill="none">` +
+        `<ellipse cx="32" cy="30" rx="22" ry="26" fill="${item.color}" opacity="0.88"/>` +
+        `<ellipse cx="24" cy="21" rx="5.5" ry="9" transform="rotate(-18 24 21)" fill="#FFFFFF" opacity="0.45"/>` +
+        `<path d="M29 55l6 0-3 5z" fill="${item.color}"/>` +
+        `<path d="M32 60c-5 12 6 20-2 32-4 6-2 12 2 16" stroke="${b}" stroke-width="1.8" stroke-linecap="round" opacity="0.7"/>` +
+      `</svg>`
+    ).join('');
+
+    const starsHtml = ['s1', 's2', 's3', 's4', 's5'].map((cls, idx) =>
+      `<svg class="ws-bday-star ${cls}" viewBox="0 0 28 28" fill="none">` +
+        `<path d="M14 2l2.8 8.2L25 13l-8.2 2.8L14 24l-2.8-8.2L3 13l8.2-2.8L14 2z" fill="${idx % 2 === 0 ? b : '#FFD166'}"/>` +
+      `</svg>`
+    ).join('');
+
+    const confettiHtml = [1, 2, 3, 4, 5, 6, 7, 8].map(i =>
+      `<span class="ws-bday-confetti c${i}"></span>`
+    ).join('');
+
+    const cardContent = customIllust
+      ? customImgsHtml
+      : (svgPair
+        ? `<div class="start-theme-decor-svg is-left is-animated-buddy">${svgPair.left}</div>` +
+          `<div class="start-theme-decor-svg is-right is-animated-buddy">${svgPair.right}</div>`
+        : '');
+
+    return {
+      backdropHtml:
+        `<div class="ws-layer ws-layer-birthday">` +
+          balloonsHtml + starsHtml + confettiHtml +
+        `</div>`,
+      cardOverlayHtml:
+        cardContent +
+        `<span class="ws-card-sparkle sp-tl"></span><span class="ws-card-sparkle sp-br"></span>`
+    };
+  }
+
+  if (sceneType === 'retro-film') {
+    return {
+      backdropHtml:
+        `<div class="ws-layer ws-layer-retro-film">` +
+          `<div class="ws-film-rail is-left"><div class="ws-film-track"></div></div>` +
+          `<div class="ws-film-rail is-right"><div class="ws-film-track"></div></div>` +
+          `<div class="ws-film-grain"></div>` +
+          `<div class="ws-film-vignette"></div>` +
+        `</div>`,
+      cardOverlayHtml:
+        (customIllust ? customImgsHtml : '') +
+        `<div class="ws-retro-shutter-badge" aria-hidden="true">` +
+          `<svg viewBox="0 0 64 64" fill="none">` +
+            `<circle cx="32" cy="32" r="26" stroke="${a}" stroke-width="2" opacity="0.68"/>` +
+            `<circle cx="32" cy="32" r="19" stroke="${b}" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.72"/>` +
+            `<g class="ws-shutter-blades">` +
+              `<path d="M32 13L42 29H24L32 13z" fill="${a}" opacity="0.22"/>` +
+              `<path d="M51 32L35 42V24L51 32z" fill="${a}" opacity="0.22"/>` +
+              `<path d="M32 51L22 35H40L32 51z" fill="${a}" opacity="0.22"/>` +
+              `<path d="M13 32L29 22V40L13 32z" fill="${a}" opacity="0.22"/>` +
+            `</g>` +
+            `<circle cx="32" cy="32" r="6" stroke="${a}" stroke-width="2"/>` +
+          `</svg>` +
+        `</div>` +
+        `<div class="ws-retro-timecode">35MM &middot; EXP 24A</div>` +
+        `<div class="ws-film-shutter-blink"></div>`
+    };
+  }
+
+  if (sceneType === 'y2k') {
+    const stars = ['y1', 'y2', 'y3', 'y4'].map((cls, idx) =>
+      `<svg class="ws-y2k-star ${cls}" viewBox="0 0 36 36" fill="none">` +
+        `<path d="M18 1C19.5 13 23 16.5 35 18C23 19.5 19.5 23 18 35C16.5 23 13 19.5 1 18C13 16.5 16.5 13 18 1Z" fill="${idx % 2 === 0 ? a : b}" opacity="0.88"/>` +
+      `</svg>`
+    ).join('');
+
+    return {
+      backdropHtml:
+        `<div class="ws-layer ws-layer-y2k">` +
+          `<div class="ws-y2k-holo-orb o1"></div>` +
+          `<div class="ws-y2k-holo-orb o2"></div>` +
+          `<div class="ws-y2k-gloss-beam"></div>` +
+          stars +
+        `</div>`,
+      cardOverlayHtml:
+        (customIllust ? customImgsHtml : '') +
+        `<div class="ws-y2k-card-sheen"></div>` +
+        `<svg class="ws-y2k-orbit is-tl" viewBox="0 0 90 90" fill="none">` +
+          `<ellipse cx="45" cy="45" rx="34" ry="12" transform="rotate(-24 45 45)" stroke="${a}" stroke-width="1.8" opacity="0.72"/>` +
+          `<path d="M68 18l3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7z" fill="${b}"/>` +
+        `</svg>` +
+        `<svg class="ws-y2k-orbit is-br" viewBox="0 0 90 90" fill="none">` +
+          `<ellipse cx="45" cy="45" rx="30" ry="10" transform="rotate(20 45 45)" stroke="${b}" stroke-width="1.8" opacity="0.72"/>` +
+          `<circle cx="24" cy="64" r="4" fill="${a}" opacity="0.8"/>` +
+        `</svg>`
+    };
+  }
+
+  if (sceneType === 'wedding') {
+    const petals = [1, 2, 3, 4, 5, 6, 7].map(i =>
+      `<svg class="ws-wed-petal p${i}" viewBox="0 0 32 38" fill="none">` +
+        `<path d="M16 3C24 8 28 18 22 29C18 35 10 34 7 26C3 16 8 8 16 3Z" fill="${i % 2 === 0 ? b : s}" stroke="${a}" stroke-opacity="0.28" stroke-width="1.1"/>` +
+      `</svg>`
+    ).join('');
+    const bokeh = [1, 2, 3, 4].map(i => `<span class="ws-wed-bokeh k${i}"></span>`).join('');
+
+    return {
+      backdropHtml:
+        `<div class="ws-layer ws-layer-wedding">` +
+          bokeh + petals +
+        `</div>`,
+      cardOverlayHtml:
+        (customIllust ? customImgsHtml : '') +
+        `<svg class="ws-wed-flourish is-tl" viewBox="0 0 110 90" fill="none">` +
+          `<path d="M14 70C14 34 38 16 82 16" stroke="${b}" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>` +
+          `<path d="M26 52C32 38 46 28 66 26" stroke="${a}" stroke-width="1.1" stroke-dasharray="3 4" opacity="0.55"/>` +
+          `<ellipse cx="34" cy="36" rx="7" ry="3.5" transform="rotate(-38 34 36)" fill="${b}" opacity="0.55"/>` +
+          `<ellipse cx="52" cy="22" rx="6" ry="3" transform="rotate(-14 52 22)" fill="${a}" opacity="0.45"/>` +
+        `</svg>` +
+        `<svg class="ws-wed-flourish is-br" viewBox="0 0 110 90" fill="none">` +
+          `<path d="M96 20C96 56 72 74 28 74" stroke="${b}" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>` +
+          `<ellipse cx="76" cy="54" rx="7" ry="3.5" transform="rotate(142 76 54)" fill="${b}" opacity="0.55"/>` +
+          `<ellipse cx="58" cy="68" rx="6" ry="3" transform="rotate(166 58 68)" fill="${a}" opacity="0.45"/>` +
+        `</svg>`
+    };
+  }
+
+  if (sceneType === 'scrapbook') {
+    const polaroids = [
+      { cls: 'sp1', label: 'SMILE!' },
+      { cls: 'sp2', label: 'SNAP' },
+      { cls: 'sp3', label: 'MEMORY' }
+    ].map(item =>
+      `<div class="ws-scrap-polaroid ${item.cls}">` +
+        `<span class="ws-scrap-tape"></span>` +
+        `<span class="ws-scrap-photo"></span>` +
+        `<span class="ws-scrap-cap">${item.label}</span>` +
+      `</div>`
+    ).join('');
+
+    const doodles =
+      `<svg class="ws-scrap-doodle sd1" viewBox="0 0 56 48" fill="none">` +
+        `<rect x="6" y="12" width="44" height="30" rx="6" fill="${s}" stroke="${t}" stroke-width="2.2"/>` +
+        `<circle cx="28" cy="27" r="8" stroke="${a}" stroke-width="2.2"/>` +
+        `<rect x="18" y="6" width="14" height="6" rx="2" fill="${b}" stroke="${t}" stroke-width="1.8"/>` +
+      `</svg>` +
+      `<svg class="ws-scrap-doodle sd2" viewBox="0 0 48 48" fill="none">` +
+        `<path d="M24 38C12 30 8 22 10 15C12 10 19 10 24 16C29 10 36 10 38 15C40 22 36 30 24 38Z" fill="${b}" opacity="0.82" stroke="${t}" stroke-width="2"/>` +
+      `</svg>` +
+      `<svg class="ws-scrap-doodle sd3" viewBox="0 0 64 42" fill="none">` +
+        `<path d="M6 28C18 12 32 34 48 16" stroke="${a}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 4"/>` +
+        `<path d="M44 10l9 5-4 9" stroke="${a}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `</svg>`;
+
+    return {
+      backdropHtml:
+        `<div class="ws-layer ws-layer-scrapbook">` +
+          polaroids + doodles +
+        `</div>`,
+      cardOverlayHtml:
+        (customIllust ? customImgsHtml : '') +
+        `<span class="ws-card-washi is-tl"></span>` +
+        `<span class="ws-card-washi is-br"></span>` +
+        `<svg class="ws-scrap-sticker is-tr" viewBox="0 0 48 48" fill="none">` +
+          `<circle cx="24" cy="24" r="19" fill="${s}" stroke="${brd}" stroke-width="2"/>` +
+          `<path d="M24 11l3 8 8 3-8 3-3 8-3-8-8-3 8-3 3-8z" fill="${b}"/>` +
+        `</svg>`
+    };
+  }
+
+  if (sceneType === 'modern-studio') {
+    return {
+      backdropHtml:
+        `<div class="ws-layer ws-layer-modern-studio">` +
+          `<div class="ws-mod-spotlight"></div>` +
+          `<div class="ws-mod-rim-glow"></div>` +
+          `<div class="ws-mod-mono-wash"></div>` +
+        `</div>`,
+      cardOverlayHtml:
+        (customIllust ? customImgsHtml : '') +
+        `<span class="ws-af-bracket tl"></span>` +
+        `<span class="ws-af-bracket tr"></span>` +
+        `<span class="ws-af-bracket bl"></span>` +
+        `<span class="ws-af-bracket br"></span>` +
+        `<span class="ws-af-center" aria-hidden="true">AF-C</span>`
+    };
+  }
+
+  // Default: Editorial Luxury ('editorial-luxury')
+  return {
+    backdropHtml:
+      `<div class="ws-layer ws-layer-editorial-luxury">` +
+        `<div class="ws-edlux-line-h"></div>` +
+        `<div class="ws-edlux-line-v"></div>` +
+        `<div class="ws-edlux-flash-ambient"></div>` +
+      `</div>`,
+    cardOverlayHtml:
+      (customIllust ? customImgsHtml : '') +
+      `<div class="ws-edlux-card-sheen"></div>` +
+      `<span class="ws-edlux-hairline is-top"></span>` +
+      `<span class="ws-edlux-hairline is-bottom"></span>` +
+      `<svg class="ws-edlux-corner is-tl" viewBox="0 0 44 44" fill="none">` +
+        `<path d="M2 28V2h26" stroke="${b}" stroke-width="1.35" opacity="0.72"/>` +
+      `</svg>` +
+      `<svg class="ws-edlux-corner is-br" viewBox="0 0 44 44" fill="none">` +
+        `<path d="M42 16v26H16" stroke="${b}" stroke-width="1.35" opacity="0.72"/>` +
+      `</svg>`
+  };
+}
+
 function renderWelcomeThemeDecor(resolved) {
   if (typeof document === 'undefined') return;
   const r = resolved || resolveThemePalette(ensureThemeConfigState());
   const presetId = r.settings.presetId;
   const pal = r.palette;
+  const sceneType = resolveWelcomeSceneType(presetId);
+
+  const root = document.documentElement;
+  const body = document.body;
+  const pageStart = document.getElementById('page-start');
+  if (root) root.setAttribute('data-welcome-scene', sceneType);
+  if (body) body.setAttribute('data-welcome-scene', sceneType);
+  if (pageStart) pageStart.setAttribute('data-welcome-scene', sceneType);
 
   // Celebration banner (Child Name & Birthday Age) on Classic & Editorial start views
   const cfgName = typeof config !== 'undefined' ? config.celebrationName : '';
@@ -1062,27 +1370,22 @@ function renderWelcomeThemeDecor(resolved) {
     else modePill.textContent = '80MM THERMAL RECEIPT STUDIO';
   }
 
-  // Uploaded custom illustration OR theme SVG vector art
   const customIllust = (typeof config !== 'undefined' && config.startIllustrationData) ? config.startIllustrationData : '';
   const svgPair = customIllust ? null : buildWelcomeThemeDecorSvg(presetId, pal);
+  const sceneLayers = buildWelcomeSceneLayers(sceneType, presetId, pal, customIllust);
+
+  const sceneStage = document.getElementById('start-scene-stage');
+  if (sceneStage) {
+    sceneStage.setAttribute('data-scene', sceneType);
+    sceneStage.innerHTML = sceneLayers.backdropHtml;
+  }
 
   const mountDecor = (hostEl) => {
     if (!hostEl) return;
-    if (customIllust) {
+    hostEl.setAttribute('data-scene', sceneType);
+    if (sceneLayers.cardOverlayHtml) {
       hostEl.hidden = false;
-      hostEl.innerHTML = '';
-      ['left', 'right'].forEach(side => {
-        const img = document.createElement('img');
-        img.src = customIllust;
-        img.alt = '';
-        img.className = `start-theme-decor-img is-${side}`;
-        hostEl.appendChild(img);
-      });
-    } else if (svgPair) {
-      hostEl.hidden = false;
-      hostEl.innerHTML =
-        `<div class="start-theme-decor-svg is-left">${svgPair.left}</div>` +
-        `<div class="start-theme-decor-svg is-right">${svgPair.right}</div>`;
+      hostEl.innerHTML = sceneLayers.cardOverlayHtml;
     } else {
       hostEl.hidden = true;
       hostEl.innerHTML = '';
@@ -1102,7 +1405,7 @@ function renderWelcomeThemeDecor(resolved) {
   if (liveDecor) {
     if (customIllust) {
       liveDecor.hidden = false;
-      liveDecor.innerHTML = `<img src="${customIllust}" alt="" class="theme-live-decor-img" />`;
+      liveDecor.innerHTML = `<img src="${escapeHtmlAttr(customIllust)}" alt="" class="theme-live-decor-img" />`;
     } else if (svgPair) {
       liveDecor.hidden = false;
       liveDecor.innerHTML = `<span class="theme-live-decor-svg">${svgPair.left}</span>`;

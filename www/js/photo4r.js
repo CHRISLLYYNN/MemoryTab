@@ -5212,11 +5212,47 @@ const BUILDER_FONTS = [
 
 const loadedCustomFontKeys = new Set();
 
+function extractPrimaryFontName(fontFamily) {
+  const raw = String(fontFamily || '').split(',')[0] || '';
+  return raw.replace(/['"]/g, '').trim();
+}
+
+function isCustomFontFamilyAvailable(familyName) {
+  if (!familyName) return false;
+  const inCfg = typeof config !== 'undefined' && Array.isArray(config.customFonts4R)
+    && config.customFonts4R.some(f => f && f.family === familyName);
+  if (inCfg) return true;
+  try {
+    if (typeof document !== 'undefined' && document.fonts) {
+      for (const ff of document.fonts) {
+        if (ff && ff.family && ff.family.replace(/['"]/g, '') === familyName && ff.status === 'loaded') {
+          return true;
+        }
+      }
+    }
+  } catch (err) {}
+  return false;
+}
+
+function resolveCustomTextFont(item) {
+  const rawFamily = (item && item.fontFamily) || "'Playfair Display', serif";
+  const primary = extractPrimaryFontName(rawFamily);
+  const fallback = (item && item.fontFallback) || (rawFamily.includes('serif') && !rawFamily.includes('sans-serif') ? "'Playfair Display', Georgia, serif" : "'Space Grotesk', sans-serif");
+  if (primary && primary.startsWith('MTCustom_') && !isCustomFontFamilyAvailable(primary)) {
+    return fallback;
+  }
+  if (!rawFamily.includes(',')) {
+    return `${rawFamily}, ${fallback}`;
+  }
+  return rawFamily;
+}
+
 function getAllBuilderFonts() {
   const custom = (typeof config !== 'undefined' && Array.isArray(config.customFonts4R))
     ? config.customFonts4R.map(f => ({
         label: f.label || f.family || 'Custom Font',
-        value: `'${String(f.family || f.label || 'CustomFont').replace(/'/g, '')}', sans-serif`,
+        value: `'${String(f.family || f.label || 'CustomFont').replace(/'/g, '')}', 'Space Grotesk', sans-serif`,
+        family: String(f.family || '').replace(/'/g, ''),
         isCustom: true,
         id: f.id
       }))
@@ -5245,36 +5281,98 @@ async function loadCustomUploadedFonts() {
 }
 
 const BUILDER_STICKERS = [
-  // Vector shapes (tintable with any color)
-  { key: 'heart',    kind: 'vector', label: 'Heart',    defaultColor: '#ff4f8b' },
-  { key: 'star',     kind: 'vector', label: 'Star',     defaultColor: '#ffc400' },
-  { key: 'sparkle',  kind: 'vector', label: 'Sparkle',  defaultColor: '#ffd166' },
-  { key: 'crown',    kind: 'vector', label: 'Crown',    defaultColor: '#f59e0b' },
-  { key: 'bow',      kind: 'vector', label: 'Ribbon',   defaultColor: '#f0589f' },
-  { key: 'flower',   kind: 'vector', label: 'Flower',   defaultColor: '#fb7185' },
-  { key: 'tape',     kind: 'vector', label: 'Tape',     defaultColor: '#e9dcc2' },
-  { key: 'camera',   kind: 'vector', label: 'Camera',   defaultColor: '#111111' },
-  { key: 'burst',    kind: 'vector', label: 'Burst',    defaultColor: '#e8341c' },
-  { key: 'stamp',    kind: 'vector', label: 'Stamp',    defaultColor: '#2f80ed' },
-  { key: 'barcode',  kind: 'vector', label: 'Barcode',  defaultColor: '#111111' },
-  { key: 'frame',    kind: 'vector', label: 'Doodle Frame', defaultColor: '#111111' },
+  // Vector shapes & ribbons/stamps/icons (tintable with any color)
+  { key: 'heart',         kind: 'vector', category: 'icons',   label: 'Heart',        defaultColor: '#ff4f8b', tags: 'love valentine romantic' },
+  { key: 'star',          kind: 'vector', category: 'icons',   label: 'Star',         defaultColor: '#ffc400', tags: 'spark rating favorite' },
+  { key: 'sparkle',       kind: 'vector', category: 'icons',   label: 'Sparkle',      defaultColor: '#ffd166', tags: 'twinkle shine magic editorial' },
+  { key: 'crown',         kind: 'vector', category: 'icons',   label: 'Crown',        defaultColor: '#f59e0b', tags: 'birthday princess king' },
+  { key: 'bow',           kind: 'vector', category: 'ribbons', label: 'Ribbon Bow',   defaultColor: '#f0589f', tags: 'coquette bow tie gift' },
+  { key: 'flower',        kind: 'vector', category: 'icons',   label: 'Daisy Flower', defaultColor: '#fb7185', tags: 'floral spring botanical' },
+  { key: 'tape',          kind: 'vector', category: 'ribbons', label: 'Washi Tape',   defaultColor: '#e9dcc2', tags: 'scrapbook paper tape mask' },
+  { key: 'banner-ribbon', kind: 'vector', category: 'ribbons', label: 'Banner Ribbon',defaultColor: '#28231F', tags: 'banner title ribbon label' },
+  { key: 'camera',        kind: 'vector', category: 'icons',   label: 'Camera',       defaultColor: '#111111', tags: 'photo booth shutter' },
+  { key: 'film-strip',    kind: 'vector', category: 'icons',   label: 'Film Strip',   defaultColor: '#28231F', tags: '35mm analog cinema' },
+  { key: 'burst',         kind: 'vector', category: 'ribbons', label: 'Starburst',    defaultColor: '#e8341c', tags: 'badge seal promo pop' },
+  { key: 'stamp',         kind: 'vector', category: 'ribbons', label: 'Round Stamp',  defaultColor: '#2f80ed', tags: 'memories seal passport' },
+  { key: 'postage',       kind: 'vector', category: 'ribbons', label: 'Postmark',     defaultColor: '#28231F', tags: 'postcard airmail stamp' },
+  { key: 'wax-seal',      kind: 'vector', category: 'ribbons', label: 'Wax Seal',     defaultColor: '#8B3A3A', tags: 'wedding envelope crest' },
+  { key: 'approved',      kind: 'vector', category: 'ribbons', label: 'Approved Stamp',defaultColor: '#C24D3A', tags: 'badge certified archive' },
+  { key: 'barcode',       kind: 'vector', category: 'ribbons', label: 'Barcode',      defaultColor: '#111111', tags: 'receipt code mart ticket' },
+  { key: 'frame',         kind: 'vector', category: 'icons',   label: 'Doodle Frame', defaultColor: '#111111', tags: 'outline box sketch' },
+  { key: 'butterfly',     kind: 'vector', category: 'icons',   label: 'Butterfly',    defaultColor: '#A855F7', tags: 'wing nature y2k' },
+  { key: 'moon',          kind: 'vector', category: 'icons',   label: 'Crescent Moon',defaultColor: '#C2A676', tags: 'night space celestial' },
+  { key: 'sunburst',      kind: 'vector', category: 'icons',   label: 'Sunburst',     defaultColor: '#D97706', tags: 'rays editorial summer' },
+  { key: 'leaves',        kind: 'vector', category: 'icons',   label: 'Botanical Sprig',defaultColor: '#3B523F', tags: 'leaf branch minimalist' },
+  { key: 'disco',         kind: 'vector', category: 'icons',   label: 'Disco Mirror', defaultColor: '#64748B', tags: 'party mirrorball dance' },
   // Emoji stickers
-  { key: 'em-spark', kind: 'emoji', emoji: '✨', label: 'Sparkles' },
-  { key: 'em-heart', kind: 'emoji', emoji: '💖', label: 'Heart' },
-  { key: 'em-kiss',  kind: 'emoji', emoji: '💋', label: 'Kiss' },
-  { key: 'em-cam',   kind: 'emoji', emoji: '📸', label: 'Camera' },
-  { key: 'em-film',  kind: 'emoji', emoji: '🎞️', label: 'Film' },
-  { key: 'em-party', kind: 'emoji', emoji: '🥳', label: 'Party' },
-  { key: 'em-conf',  kind: 'emoji', emoji: '🎉', label: 'Confetti' },
-  { key: 'em-cool',  kind: 'emoji', emoji: '🕶️', label: 'Shades' },
-  { key: 'em-cherry',kind: 'emoji', emoji: '🍒', label: 'Cherry' },
-  { key: 'em-butter',kind: 'emoji', emoji: '🦋', label: 'Butterfly' },
-  { key: 'em-daisy', kind: 'emoji', emoji: '🌸', label: 'Blossom' },
-  { key: 'em-fire',  kind: 'emoji', emoji: '🔥', label: 'Fire' },
-  { key: 'em-crown', kind: 'emoji', emoji: '👑', label: 'Crown' },
-  { key: 'em-ribbon',kind: 'emoji', emoji: '🎀', label: 'Bow' },
-  { key: 'em-disco', kind: 'emoji', emoji: '🪩', label: 'Disco' },
-  { key: 'em-clover',kind: 'emoji', emoji: '🍀', label: 'Lucky' }
+  { key: 'em-spark', kind: 'emoji', category: 'stickers', emoji: '✨', label: 'Sparkles', tags: 'emoji twinkle' },
+  { key: 'em-heart', kind: 'emoji', category: 'stickers', emoji: '💖', label: 'Heart',    tags: 'emoji love' },
+  { key: 'em-kiss',  kind: 'emoji', category: 'stickers', emoji: '💋', label: 'Kiss',     tags: 'emoji lips' },
+  { key: 'em-cam',   kind: 'emoji', category: 'stickers', emoji: '📸', label: 'Camera',   tags: 'emoji photo' },
+  { key: 'em-film',  kind: 'emoji', category: 'stickers', emoji: '🎞️', label: 'Film',     tags: 'emoji analog' },
+  { key: 'em-party', kind: 'emoji', category: 'stickers', emoji: '🥳', label: 'Party',    tags: 'emoji birthday' },
+  { key: 'em-conf',  kind: 'emoji', category: 'stickers', emoji: '🎉', label: 'Confetti', tags: 'emoji celebration' },
+  { key: 'em-cool',  kind: 'emoji', category: 'stickers', emoji: '🕶️', label: 'Shades',   tags: 'emoji cool' },
+  { key: 'em-cherry',kind: 'emoji', category: 'stickers', emoji: '🍒', label: 'Cherry',   tags: 'emoji fruit' },
+  { key: 'em-butter',kind: 'emoji', category: 'stickers', emoji: '🦋', label: 'Butterfly',tags: 'emoji nature' },
+  { key: 'em-daisy', kind: 'emoji', category: 'stickers', emoji: '🌸', label: 'Blossom',  tags: 'emoji sakura flower' },
+  { key: 'em-fire',  kind: 'emoji', category: 'stickers', emoji: '🔥', label: 'Fire',     tags: 'emoji hot' },
+  { key: 'em-crown', kind: 'emoji', category: 'stickers', emoji: '👑', label: 'Crown',    tags: 'emoji royal' },
+  { key: 'em-ribbon',kind: 'emoji', category: 'stickers', emoji: '🎀', label: 'Bow',      tags: 'emoji ribbon' },
+  { key: 'em-disco', kind: 'emoji', category: 'stickers', emoji: '🪩', label: 'Disco',    tags: 'emoji party' },
+  { key: 'em-clover',kind: 'emoji', category: 'stickers', emoji: '🍀', label: 'Lucky',    tags: 'emoji leaf' }
+];
+
+const ELEMENT_LIBRARY_ITEMS = [
+  // Shapes
+  { id: 'shp-rect',     itemType: 'shape', key: 'rect',     category: 'shapes', label: 'Rectangle',     tags: 'box card square container' },
+  { id: 'shp-pill',     itemType: 'shape', key: 'pill',     category: 'shapes', label: 'Rounded Pill',  tags: 'capsule tag button badge' },
+  { id: 'shp-circle',   itemType: 'shape', key: 'circle',   category: 'shapes', label: 'Circle / Oval', tags: 'dot round ellipse' },
+  { id: 'shp-arch',     itemType: 'shape', key: 'arch',     category: 'shapes', label: 'Editorial Arch',tags: 'window dome doorway minimal' },
+  { id: 'shp-diamond',  itemType: 'shape', key: 'diamond',  category: 'shapes', label: 'Diamond',       tags: 'rhombus gem facet' },
+  { id: 'shp-hexagon',  itemType: 'shape', key: 'hexagon',  category: 'shapes', label: 'Hexagon',       tags: 'polygon six sides' },
+  { id: 'shp-star',     itemType: 'shape', key: 'star',     category: 'shapes', label: 'Star Shape',    tags: '5-point polygon' },
+  { id: 'shp-heart',    itemType: 'shape', key: 'heart',    category: 'shapes', label: 'Heart Shape',   tags: 'love silhouette fill stroke' },
+  { id: 'shp-scallop',  itemType: 'shape', key: 'scallop',  category: 'shapes', label: 'Scallop Badge', tags: 'wave seal crest label' },
+  // Lines & Arrows
+  { id: 'lin-solid',    itemType: 'shape', key: 'line',         category: 'lines', label: 'Hairline Rule',   tags: 'line divider separator' },
+  { id: 'lin-dashed',   itemType: 'shape', key: 'dashed-line',  category: 'lines', label: 'Dashed Rule',     tags: 'tear cut coupon line' },
+  { id: 'lin-double',   itemType: 'shape', key: 'double-line',  category: 'lines', label: 'Double Rule',     tags: 'editorial header line' },
+  { id: 'lin-divider',  itemType: 'shape', key: 'divider',      category: 'lines', label: 'Diamond Divider', tags: 'ornament centerpiece rule' },
+  { id: 'lin-arrow',    itemType: 'shape', key: 'arrow-right',  category: 'lines', label: 'Arrow',           tags: 'pointer direction straight' },
+  { id: 'lin-darrow',   itemType: 'shape', key: 'arrow-double', category: 'lines', label: 'Double Arrow',    tags: 'two-way width pointer' },
+  { id: 'lin-carrow',   itemType: 'shape', key: 'curved-arrow', category: 'lines', label: 'Curved Arrow',    tags: 'doodle annotation bend' },
+  { id: 'lin-swash',    itemType: 'shape', key: 'swash',        category: 'lines', label: 'Curve Flourish',  tags: 'wave underline swash' },
+  // Ribbons, Stamps, Icons, Stickers from BUILDER_STICKERS
+  ...BUILDER_STICKERS.map(st => ({
+    id: 'stk-' + st.key,
+    itemType: 'sticker',
+    key: st.key,
+    kind: st.kind,
+    emoji: st.emoji || '',
+    defaultColor: st.defaultColor || '#28231F',
+    category: st.category || 'stickers',
+    label: st.label,
+    tags: st.tags || ''
+  })),
+  // Frames & Borders
+  { id: 'frm-double',   itemType: 'frame', key: 'double-hairline',  category: 'frames', label: 'Double Hairline', tags: 'border thin minimal' },
+  { id: 'frm-brackets', itemType: 'frame', key: 'corner-brackets',  category: 'frames', label: 'Corner Brackets', tags: 'viewfinder crop frame' },
+  { id: 'frm-mat',      itemType: 'frame', key: 'editorial-mat',    category: 'frames', label: 'Gallery Mat',     tags: 'museum border passepartout' },
+  { id: 'frm-film',     itemType: 'frame', key: 'film-border',      category: 'frames', label: '35mm Film Border',tags: 'sprockets analog cinema' },
+  { id: 'frm-stamp',    itemType: 'frame', key: 'stamp-edge',       category: 'frames', label: 'Postage Stamp',   tags: 'perforated ticket edge' },
+  { id: 'frm-botanical',itemType: 'frame', key: 'botanical-border', category: 'frames', label: 'Botanical Vine',  tags: 'leaf corner wedding' },
+  { id: 'frm-tick',     itemType: 'frame', key: 'tick-border',      category: 'frames', label: 'Ruler Ticks',     tags: 'swiss precision border' },
+  { id: 'frm-polaroid', itemType: 'frame', key: 'polaroid',         category: 'frames', label: 'Polaroid Frame',  tags: 'classic instant card' },
+  // Patterns
+  { id: 'pat-polka',    itemType: 'pattern', key: 'polka',            category: 'patterns', label: 'Polka Dots',       tags: 'dots texture background' },
+  { id: 'pat-checker',  itemType: 'pattern', key: 'checker',          category: 'patterns', label: 'Checkerboard',     tags: 'chess check retro' },
+  { id: 'pat-stripes',  itemType: 'pattern', key: 'diagonal-stripes', category: 'patterns', label: 'Diagonal Stripes', tags: 'lines minimal accent' },
+  { id: 'pat-confetti', itemType: 'pattern', key: 'confetti',         category: 'patterns', label: 'Confetti Scatter', tags: 'party celebration dots' },
+  { id: 'pat-sparkle',  itemType: 'pattern', key: 'sparkle-field',    category: 'patterns', label: 'Starlight Field',  tags: 'stars twinkle sparkles' },
+  { id: 'pat-terrazzo', itemType: 'pattern', key: 'terrazzo',         category: 'patterns', label: 'Terrazzo Flecks',  tags: 'stone organic chips' },
+  { id: 'pat-gingham',  itemType: 'pattern', key: 'gingham',          category: 'patterns', label: 'Soft Gingham',     tags: 'woven picnic grid' },
+  { id: 'pat-cross',    itemType: 'pattern', key: 'crosshatch',       category: 'patterns', label: 'Crosshatch Grid',  tags: 'architectural mesh lines' }
 ];
 
 const customStickerImageCache = {};
@@ -5327,7 +5425,6 @@ function getCustomAssetImage(key) {
   if (!key) return null;
   if (customLayoutAssetCache[key]) return customLayoutAssetCache[key];
   if (customStickerImageCache[key]) return customStickerImageCache[key];
-  // Lazy-register if present in config
   const src = (typeof config !== 'undefined' && config.customLayoutAssets && config.customLayoutAssets[key])
     || (typeof config !== 'undefined' && config.customStickerImages4R && config.customStickerImages4R[key]);
   if (src) {
@@ -5496,6 +5593,25 @@ function drawVectorSticker(c, key, w, h, color) {
     c.moveTo(cx, cy); c.quadraticCurveTo(w * 0.66, h * 0.72, w * 0.78, h * 0.90);
     c.stroke();
     c.beginPath(); c.arc(cx, cy, r * 0.18, 0, Math.PI * 2); c.fill();
+  } else if (key === 'banner-ribbon') {
+    const bh = h * 0.46, by = (h - bh) / 2;
+    c.fillRect(w * 0.16, by, w * 0.68, bh);
+    c.beginPath();
+    c.moveTo(w * 0.04, by + bh * 0.28);
+    c.lineTo(w * 0.18, by + bh * 0.28);
+    c.lineTo(w * 0.18, by + bh * 1.16);
+    c.lineTo(w * 0.04, by + bh * 1.16);
+    c.lineTo(w * 0.11, by + bh * 0.72);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(w * 0.96, by + bh * 0.28);
+    c.lineTo(w * 0.82, by + bh * 0.28);
+    c.lineTo(w * 0.82, by + bh * 1.16);
+    c.lineTo(w * 0.96, by + bh * 1.16);
+    c.lineTo(w * 0.89, by + bh * 0.72);
+    c.closePath();
+    c.fill();
   } else if (key === 'flower') {
     for (let i = 0; i < 6; i++) {
       const ang = (i * Math.PI) / 3;
@@ -5506,11 +5622,11 @@ function drawVectorSticker(c, key, w, h, color) {
     c.fillStyle = '#fff5b8';
     c.beginPath(); c.arc(cx, cy, r * 0.28, 0, Math.PI * 2); c.fill();
   } else if (key === 'tape') {
-    c.globalAlpha *= 0.78;
-    c.fillRect(w * 0.06, h * 0.20, w * 0.88, h * 0.60);
+    c.globalAlpha *= 0.82;
+    c.fillRect(w * 0.06, h * 0.22, w * 0.88, h * 0.56);
     c.fillStyle = 'rgba(255,255,255,0.35)';
     for (let x = w * 0.12; x < w * 0.88; x += w * 0.14) {
-      c.fillRect(x, h * 0.24, w * 0.04, h * 0.52);
+      c.fillRect(x, h * 0.25, w * 0.04, h * 0.50);
     }
   } else if (key === 'camera') {
     const rw = w * 0.84, rh = h * 0.60, rx = w * 0.08, ry = h * 0.26;
@@ -5522,6 +5638,15 @@ function drawVectorSticker(c, key, w, h, color) {
     c.beginPath(); c.arc(cx, ry + rh * 0.52, r * 0.32, 0, Math.PI * 2); c.fill();
     c.fillStyle = col;
     c.beginPath(); c.arc(cx, ry + rh * 0.52, r * 0.18, 0, Math.PI * 2); c.fill();
+  } else if (key === 'film-strip') {
+    c.fillRect(w * 0.10, h * 0.18, w * 0.80, h * 0.64);
+    c.fillStyle = '#ffffff';
+    for (let px = w * 0.16; px < w * 0.86; px += w * 0.14) {
+      c.fillRect(px, h * 0.23, w * 0.07, h * 0.09);
+      c.fillRect(px, h * 0.68, w * 0.07, h * 0.09);
+    }
+    c.fillRect(w * 0.18, h * 0.37, w * 0.28, h * 0.26);
+    c.fillRect(w * 0.54, h * 0.37, w * 0.28, h * 0.26);
   } else if (key === 'burst') {
     c.beginPath();
     const pts = 24;
@@ -5540,8 +5665,42 @@ function drawVectorSticker(c, key, w, h, color) {
     c.beginPath(); c.arc(cx, cy, r * 0.66, 0, Math.PI * 2); c.stroke();
     c.setLineDash([]);
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = `800 ${Math.max(14, Math.round(r * 0.32))}px 'Space Grotesk', sans-serif`;
+    c.font = `800 ${Math.max(11, Math.round(r * 0.29))}px 'Space Grotesk', sans-serif`;
     c.fillText('MEMORIES', cx, cy);
+  } else if (key === 'postage') {
+    c.lineWidth = Math.max(2, r * 0.07);
+    c.beginPath(); c.arc(w * 0.34, cy, r * 0.54, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.arc(w * 0.34, cy, r * 0.36, 0, Math.PI * 2); c.stroke();
+    for (let y = h * 0.28; y <= h * 0.72; y += h * 0.14) {
+      c.beginPath();
+      c.moveTo(w * 0.52, y);
+      c.quadraticCurveTo(w * 0.68, y - h * 0.07, w * 0.94, y);
+      c.stroke();
+    }
+  } else if (key === 'wax-seal') {
+    c.beginPath();
+    for (let i = 0; i < 20; i++) {
+      const ang = (i * Math.PI * 2) / 20;
+      const rad = r * (0.86 + (i % 2 === 0 ? 0.08 : -0.04));
+      const px = cx + Math.cos(ang) * rad, py = cy + Math.sin(ang) * rad;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath();
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.45)';
+    c.lineWidth = Math.max(2, r * 0.07);
+    c.beginPath(); c.arc(cx, cy, r * 0.62, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.8)';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `italic 700 ${Math.max(14, Math.round(r * 0.56))}px 'Playfair Display', serif`;
+    c.fillText('M', cx, cy + r * 0.04);
+  } else if (key === 'approved') {
+    c.lineWidth = Math.max(3, r * 0.09);
+    const rw = w * 0.88, rh = h * 0.44;
+    c.strokeRect((w - rw) / 2, (h - rh) / 2, rw, rh);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `800 ${Math.max(10, Math.round(r * 0.28))}px 'Space Grotesk', sans-serif`;
+    c.fillText('APPROVED', cx, cy);
   } else if (key === 'barcode') {
     const bars = [3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 4, 2, 1, 3, 2, 1, 2, 3];
     const total = bars.reduce((a, b) => a + b, 0) + bars.length;
@@ -5555,6 +5714,55 @@ function drawVectorSticker(c, key, w, h, color) {
     c.lineWidth = Math.max(4, Math.min(w, h) * 0.04);
     const pad = c.lineWidth;
     c.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
+  } else if (key === 'butterfly') {
+    c.beginPath();
+    c.ellipse(w * 0.31, h * 0.38, w * 0.24, h * 0.22, -0.45, 0, Math.PI * 2);
+    c.ellipse(w * 0.69, h * 0.38, w * 0.24, h * 0.22, 0.45, 0, Math.PI * 2);
+    c.ellipse(w * 0.34, h * 0.66, w * 0.18, h * 0.16, 0.4, 0, Math.PI * 2);
+    c.ellipse(w * 0.66, h * 0.66, w * 0.18, h * 0.16, -0.4, 0, Math.PI * 2);
+    c.fill();
+    c.fillRect(cx - w * 0.035, h * 0.26, w * 0.07, h * 0.50);
+  } else if (key === 'moon') {
+    c.beginPath();
+    c.arc(cx, cy, r * 0.80, 0.45 * Math.PI, 1.85 * Math.PI);
+    c.arc(cx + r * 0.34, cy - r * 0.18, r * 0.62, 1.75 * Math.PI, 0.55 * Math.PI, true);
+    c.closePath();
+    c.fill();
+  } else if (key === 'sunburst') {
+    c.beginPath(); c.arc(cx, cy, r * 0.42, 0, Math.PI * 2); c.fill();
+    c.lineWidth = Math.max(2, r * 0.09);
+    c.lineCap = 'round';
+    for (let i = 0; i < 12; i++) {
+      const ang = (i * Math.PI * 2) / 12;
+      c.beginPath();
+      c.moveTo(cx + Math.cos(ang) * r * 0.56, cy + Math.sin(ang) * r * 0.56);
+      c.lineTo(cx + Math.cos(ang) * r * 0.90, cy + Math.sin(ang) * r * 0.90);
+      c.stroke();
+    }
+  } else if (key === 'leaves') {
+    c.lineWidth = Math.max(2, r * 0.08);
+    c.beginPath();
+    c.moveTo(w * 0.20, h * 0.86);
+    c.quadraticCurveTo(w * 0.42, h * 0.50, w * 0.82, h * 0.14);
+    c.stroke();
+    [[0.34, 0.66, -0.7], [0.54, 0.48, -0.6], [0.46, 0.66, 0.8], [0.66, 0.44, 0.7], [0.76, 0.22, -0.3]].forEach(([lx, ly, rot]) => {
+      c.beginPath();
+      c.ellipse(w * lx, h * ly, r * 0.24, r * 0.11, rot, 0, Math.PI * 2);
+      c.fill();
+    });
+  } else if (key === 'disco') {
+    c.beginPath(); c.arc(cx, cy, r * 0.84, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = Math.max(1.5, r * 0.05);
+    c.beginPath();
+    for (let y = -r * 0.55; y <= r * 0.55; y += r * 0.36) {
+      const hw = Math.sqrt(Math.max(0, (r * 0.82) ** 2 - y * y));
+      c.moveTo(cx - hw, cy + y); c.lineTo(cx + hw, cy + y);
+    }
+    c.moveTo(cx, cy - r * 0.82); c.lineTo(cx, cy + r * 0.82);
+    c.moveTo(cx - r * 0.42, cy - r * 0.70); c.quadraticCurveTo(cx - r * 0.22, cy, cx - r * 0.42, cy + r * 0.70);
+    c.moveTo(cx + r * 0.42, cy - r * 0.70); c.quadraticCurveTo(cx + r * 0.22, cy, cx + r * 0.42, cy + r * 0.70);
+    c.stroke();
   }
   c.restore();
 }
@@ -5599,6 +5807,14 @@ function drawCustomStickerItem(c, item) {
   c.restore();
 }
 
+function drawPolygonPath(c, pts) {
+  c.beginPath();
+  pts.forEach(([px, py], idx) => {
+    if (idx === 0) c.moveTo(px, py); else c.lineTo(px, py);
+  });
+  c.closePath();
+}
+
 function drawCustomShapeItem(c, item) {
   if (item.hidden) return;
   const w = Math.max(8, Number(item.w) || 200);
@@ -5618,16 +5834,82 @@ function drawCustomShapeItem(c, item) {
   c.translate(cx, cy);
   if (rot) c.rotate(rot);
 
-  if (kind === 'line') {
-    c.strokeStyle = stroke || fill || '#28231F';
-    c.lineWidth = Math.max(2, sw || Math.min(h, 12));
+  const applyDash = (widthPx) => {
+    if (item.strokeStyle === 'dashed') c.setLineDash([widthPx * 3, widthPx * 2]);
+    else if (item.strokeStyle === 'dotted') c.setLineDash([widthPx, widthPx * 2]);
+    else c.setLineDash([]);
+  };
+
+  if (kind === 'line' || kind === 'dashed-line' || kind === 'double-line' || kind === 'divider'
+    || kind === 'arrow-right' || kind === 'arrow-double' || kind === 'curved-arrow' || kind === 'swash') {
+    const col = stroke || fill || '#28231F';
+    const lw = Math.max(2, sw || Math.min(h, 8));
+    c.strokeStyle = col;
+    c.fillStyle = col;
+    c.lineWidth = lw;
     c.lineCap = 'round';
-    if (item.strokeStyle === 'dashed') c.setLineDash([c.lineWidth * 3, c.lineWidth * 2]);
-    else if (item.strokeStyle === 'dotted') c.setLineDash([c.lineWidth, c.lineWidth * 2]);
-    c.beginPath();
-    c.moveTo(-w / 2, 0);
-    c.lineTo(w / 2, 0);
-    c.stroke();
+    c.lineJoin = 'round';
+    if (kind === 'dashed-line') c.setLineDash([lw * 3, lw * 2]);
+    else applyDash(lw);
+
+    if (kind === 'double-line') {
+      const gap = Math.max(4, lw * 1.4);
+      c.beginPath();
+      c.moveTo(-w / 2, -gap / 2); c.lineTo(w / 2, -gap / 2);
+      c.moveTo(-w / 2, gap / 2); c.lineTo(w / 2, gap / 2);
+      c.stroke();
+    } else if (kind === 'divider') {
+      const ds = Math.min(h * 0.44, lw * 2.4, 14);
+      c.beginPath();
+      c.moveTo(-w / 2, 0); c.lineTo(-ds * 1.8, 0);
+      c.moveTo(ds * 1.8, 0); c.lineTo(w / 2, 0);
+      c.stroke();
+      c.setLineDash([]);
+      drawPolygonPath(c, [[0, -ds], [ds, 0], [0, ds], [-ds, 0]]);
+      c.fill();
+    } else if (kind === 'arrow-right' || kind === 'arrow-double') {
+      const head = Math.min(w * 0.25, Math.max(12, lw * 3.5));
+      const startX = kind === 'arrow-double' ? -w / 2 + head * 0.6 : -w / 2;
+      c.beginPath();
+      c.moveTo(startX, 0);
+      c.lineTo(w / 2 - head * 0.6, 0);
+      c.stroke();
+      c.setLineDash([]);
+      c.beginPath();
+      c.moveTo(w / 2 - head, -head * 0.65);
+      c.lineTo(w / 2, 0);
+      c.lineTo(w / 2 - head, head * 0.65);
+      c.stroke();
+      if (kind === 'arrow-double') {
+        c.beginPath();
+        c.moveTo(-w / 2 + head, -head * 0.65);
+        c.lineTo(-w / 2, 0);
+        c.lineTo(-w / 2 + head, head * 0.65);
+        c.stroke();
+      }
+    } else if (kind === 'curved-arrow') {
+      const head = Math.min(w * 0.22, Math.max(12, lw * 3.2));
+      c.beginPath();
+      c.moveTo(-w / 2 + lw, h * 0.28);
+      c.quadraticCurveTo(0, -h * 0.45, w / 2 - lw * 2, h * 0.08);
+      c.stroke();
+      c.setLineDash([]);
+      c.beginPath();
+      c.moveTo(w / 2 - head, -head * 0.35);
+      c.lineTo(w / 2 - lw, h * 0.12);
+      c.lineTo(w / 2 - head * 0.9, h * 0.38);
+      c.stroke();
+    } else if (kind === 'swash') {
+      c.beginPath();
+      c.moveTo(-w / 2, 0);
+      c.bezierCurveTo(-w * 0.18, -h * 0.45, w * 0.18, h * 0.45, w / 2, 0);
+      c.stroke();
+    } else {
+      c.beginPath();
+      c.moveTo(-w / 2, 0);
+      c.lineTo(w / 2, 0);
+      c.stroke();
+    }
     c.restore();
     return;
   }
@@ -5646,6 +5928,40 @@ function drawCustomShapeItem(c, item) {
     const r = Math.min(w, h) / 2;
     if (c.roundRect) c.roundRect(-w / 2, -h / 2, w, h, r);
     else c.rect(-w / 2, -h / 2, w, h);
+  } else if (kind === 'diamond') {
+    drawPolygonPath(c, [[0, -h / 2], [w / 2, 0], [0, h / 2], [-w / 2, 0]]);
+  } else if (kind === 'hexagon') {
+    const rx = w / 2, ry = h / 2;
+    const pts = [];
+    for (let i = 0; i < 6; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 3;
+      pts.push([Math.cos(ang) * rx, Math.sin(ang) * ry]);
+    }
+    drawPolygonPath(c, pts);
+  } else if (kind === 'star') {
+    const rx = w / 2, ry = h / 2;
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+      const mul = i % 2 === 0 ? 1 : 0.42;
+      pts.push([Math.cos(ang) * rx * mul, Math.sin(ang) * ry * mul]);
+    }
+    drawPolygonPath(c, pts);
+  } else if (kind === 'heart') {
+    c.moveTo(0, h * 0.42);
+    c.bezierCurveTo(-w * 0.56, h * 0.08, -w * 0.52, -h * 0.44, 0, -h * 0.22);
+    c.bezierCurveTo(w * 0.52, -h * 0.44, w * 0.56, h * 0.08, 0, h * 0.42);
+    c.closePath();
+  } else if (kind === 'scallop') {
+    const rx = w / 2, ry = h / 2;
+    const pts = 32;
+    for (let i = 0; i < pts; i++) {
+      const ang = (i * Math.PI * 2) / pts;
+      const wave = i % 2 === 0 ? 1 : 0.87;
+      const px = Math.cos(ang) * rx * wave, py = Math.sin(ang) * ry * wave;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath();
   } else {
     if (rad && c.roundRect) c.roundRect(-w / 2, -h / 2, w, h, Math.min(rad, w / 2, h / 2));
     else c.rect(-w / 2, -h / 2, w, h);
@@ -5661,9 +5977,133 @@ function drawCustomShapeItem(c, item) {
   if (stroke && sw > 0) {
     c.strokeStyle = stroke;
     c.lineWidth = sw;
-    if (item.strokeStyle === 'dashed') c.setLineDash([sw * 3, sw * 2]);
-    else if (item.strokeStyle === 'dotted') c.setLineDash([sw, sw * 2]);
+    applyDash(sw);
     c.stroke();
+  }
+  c.restore();
+}
+
+function drawCustomPatternItem(c, item) {
+  if (item.hidden) return;
+  const w = Math.max(24, Number(item.w) || 320);
+  const h = Math.max(24, Number(item.h) || 320);
+  const cx = (Number(item.x) || 0) + w / 2;
+  const cy = (Number(item.y) || 0) + h / 2;
+  const rot = (Number(item.rotation) || 0) * Math.PI / 180;
+  const alpha = item.opacity !== undefined ? Math.max(0.02, Math.min(1, Number(item.opacity))) : 0.85;
+  const style = item.patternStyle || 'polka';
+  const col = item.color || '#28231F';
+  const sec = item.secondaryColor || '#C2A676';
+  const cell = Math.max(14, Math.min(160, Number(item.patternScale) || 44));
+  const rad = Math.max(0, Number(item.radius) || 0);
+
+  c.save();
+  c.globalAlpha *= alpha;
+  c.translate(cx, cy);
+  if (rot) c.rotate(rot);
+
+  c.beginPath();
+  if (rad > 0 && c.roundRect) c.roundRect(-w / 2, -h / 2, w, h, Math.min(rad, w / 2, h / 2));
+  else c.rect(-w / 2, -h / 2, w, h);
+  c.clip();
+
+  if (item.bgColor) {
+    c.fillStyle = item.bgColor;
+    c.fillRect(-w / 2, -h / 2, w, h);
+  }
+
+  const x0 = -w / 2, y0 = -h / 2;
+  if (style === 'polka') {
+    c.fillStyle = col;
+    const r = Math.max(2.5, cell * 0.16);
+    let row = 0;
+    for (let py = y0 + cell * 0.5; py < y0 + h + cell; py += cell * 0.85, row++) {
+      const off = (row % 2) * (cell * 0.5);
+      for (let px = x0 - cell + off; px < x0 + w + cell; px += cell) {
+        c.beginPath(); c.arc(px, py, r, 0, Math.PI * 2); c.fill();
+      }
+    }
+  } else if (style === 'checker') {
+    let row = 0;
+    for (let py = y0; py < y0 + h; py += cell, row++) {
+      let colIdx = 0;
+      for (let px = x0; px < x0 + w; px += cell, colIdx++) {
+        c.fillStyle = (row + colIdx) % 2 === 0 ? col : sec;
+        c.fillRect(px, py, cell + 0.5, cell + 0.5);
+      }
+    }
+  } else if (style === 'diagonal-stripes') {
+    c.strokeStyle = col;
+    c.lineWidth = Math.max(3, cell * 0.28);
+    const span = w + h;
+    for (let d = -span; d < span; d += cell) {
+      c.beginPath();
+      c.moveTo(x0 + d, y0 - 10);
+      c.lineTo(x0 + d - h, y0 + h + 10);
+      c.stroke();
+    }
+  } else if (style === 'gingham') {
+    c.fillStyle = col;
+    c.globalAlpha *= 0.25;
+    for (let px = x0; px < x0 + w; px += cell * 2) c.fillRect(px, y0, cell, h);
+    for (let py = y0; py < y0 + h; py += cell * 2) c.fillRect(x0, py, w, cell);
+  } else if (style === 'crosshatch') {
+    c.strokeStyle = col;
+    c.lineWidth = Math.max(1, cell * 0.04);
+    for (let px = x0; px <= x0 + w; px += cell) {
+      c.beginPath(); c.moveTo(px, y0); c.lineTo(px, y0 + h); c.stroke();
+    }
+    for (let py = y0; py <= y0 + h; py += cell) {
+      c.beginPath(); c.moveTo(x0, py); c.lineTo(x0 + w, py); c.stroke();
+    }
+  } else if (style === 'confetti') {
+    const palette = [col, sec, '#E0658F', '#4CC3AE'];
+    const count = Math.max(18, Math.min(260, Math.round((w * h) / (cell * cell * 0.8))));
+    for (let i = 0; i < count; i++) {
+      const px = x0 + prand(i * 29 + 7) * w;
+      const py = y0 + prand(i * 53 + 13) * h;
+      const ang = prand(i * 17) * Math.PI;
+      c.save();
+      c.translate(px, py);
+      c.rotate(ang);
+      c.fillStyle = palette[i % palette.length];
+      if (i % 3 === 0) {
+        c.beginPath(); c.arc(0, 0, Math.max(2, cell * 0.1), 0, Math.PI * 2); c.fill();
+      } else {
+        c.fillRect(-cell * 0.14, -cell * 0.05, cell * 0.28, cell * 0.10);
+      }
+      c.restore();
+    }
+  } else if (style === 'sparkle-field') {
+    const count = Math.max(12, Math.min(180, Math.round((w * h) / (cell * cell * 1.1))));
+    for (let i = 0; i < count; i++) {
+      const px = x0 + prand(i * 31 + 3) * w;
+      const py = y0 + prand(i * 61 + 19) * h;
+      const sr = Math.max(4, cell * (0.14 + prand(i * 11) * 0.16));
+      c.fillStyle = i % 2 === 0 ? col : sec;
+      c.beginPath();
+      c.moveTo(px, py - sr);
+      c.quadraticCurveTo(px, py, px + sr, py);
+      c.quadraticCurveTo(px, py, px, py + sr);
+      c.quadraticCurveTo(px, py, px - sr, py);
+      c.quadraticCurveTo(px, py, px, py - sr);
+      c.fill();
+    }
+  } else if (style === 'terrazzo') {
+    const palette = [col, sec, '#C8B8A4', '#7A766E'];
+    const count = Math.max(16, Math.min(200, Math.round((w * h) / (cell * cell * 0.9))));
+    for (let i = 0; i < count; i++) {
+      const px = x0 + prand(i * 41 + 5) * w;
+      const py = y0 + prand(i * 73 + 9) * h;
+      const sz = Math.max(5, cell * (0.18 + prand(i * 19) * 0.22));
+      c.save();
+      c.translate(px, py);
+      c.rotate(prand(i * 23) * Math.PI * 2);
+      c.fillStyle = palette[i % palette.length];
+      drawPolygonPath(c, [[-sz * 0.5, -sz * 0.3], [sz * 0.4, -sz * 0.45], [sz * 0.5, sz * 0.35], [-sz * 0.2, sz * 0.5]]);
+      c.fill();
+      c.restore();
+    }
   }
   c.restore();
 }
@@ -5793,6 +6233,35 @@ function drawDecorativeFrameBox(c, w, h, style, color, secondary, sw, rad) {
     const sc = Math.max(0.25, Math.min(w, h) / 700);
     drawBotanicalVine(c, -w / 2 + 12 * sc, -h / 2 + 120 * sc, sc * 0.65, 0.45, col, sec);
     drawBotanicalVine(c, w / 2 - 12 * sc, h / 2 - 12 * sc, sc * 0.65, -2.65, col, sec);
+  } else if (style === 'tick-border') {
+    c.lineWidth = Math.max(1.5, lw * 0.65);
+    c.strokeRect(-w / 2, -h / 2, w, h);
+    const step = Math.max(18, Math.min(w, h) * 0.06);
+    const tick = Math.max(6, lw * 2);
+    c.strokeStyle = sec;
+    c.beginPath();
+    for (let x = -w / 2 + step; x < w / 2 - step * 0.5; x += step) {
+      c.moveTo(x, -h / 2); c.lineTo(x, -h / 2 + tick);
+      c.moveTo(x, h / 2); c.lineTo(x, h / 2 - tick);
+    }
+    for (let y = -h / 2 + step; y < h / 2 - step * 0.5; y += step) {
+      c.moveTo(-w / 2, y); c.lineTo(-w / 2 + tick, y);
+      c.moveTo(w / 2, y); c.lineTo(w / 2 - tick, y);
+    }
+    c.stroke();
+  } else if (style === 'minimal-card') {
+    const pad = Math.max(6, lw * 2);
+    c.lineWidth = lw;
+    c.beginPath();
+    if (c.roundRect) c.roundRect(-w / 2, -h / 2, w, h, Math.max(6, r));
+    else c.rect(-w / 2, -h / 2, w, h);
+    c.stroke();
+    c.strokeStyle = sec;
+    c.lineWidth = Math.max(1, lw * 0.5);
+    c.beginPath();
+    c.moveTo(-w / 2 + pad, h / 2 - pad * 2.5);
+    c.lineTo(w / 2 - pad, h / 2 - pad * 2.5);
+    c.stroke();
   } else if (style === 'polaroid') {
     const side = Math.max(10, Math.min(w, h) * 0.04);
     const bot = Math.max(28, Math.min(w, h) * 0.14);
@@ -5859,7 +6328,7 @@ function drawImageWithCropAndFit(ctx, img, x, y, w, h, fitMode, cropZoom, cropX,
     return;
   }
 
-  // Cover (Fill) mode with independent pan & zoom crop
+  // Cover (Fill) mode with independent non-destructive pan & zoom crop
   const targetAspect = w / h;
   const imgAspect = iw / ih;
   let baseSW = iw, baseSH = ih;
@@ -5879,11 +6348,15 @@ function drawImageWithCropAndFit(ctx, img, x, y, w, h, fitMode, cropZoom, cropX,
 
 function buildSlotCanvasFilterString(item) {
   const parts = [];
-  const bright = item.brightness !== undefined ? Number(item.brightness) : 100;
-  const contrast = item.contrast !== undefined ? Number(item.contrast) : 100;
+  const bright = item && item.brightness !== undefined ? Number(item.brightness) : 100;
+  const contrast = item && item.contrast !== undefined ? Number(item.contrast) : 100;
+  const sat = item && item.saturation !== undefined ? Number(item.saturation) : 100;
+  const gray = item && item.grayscale !== undefined ? Number(item.grayscale) : 0;
   if (bright !== 100) parts.push(`brightness(${bright}%)`);
   if (contrast !== 100) parts.push(`contrast(${contrast}%)`);
-  const f = item.slotFilter || 'none';
+  if (sat !== 100) parts.push(`saturate(${sat}%)`);
+  if (gray > 0) parts.push(`grayscale(${gray}%)`);
+  const f = (item && item.slotFilter) || 'none';
   if (f === 'warm') parts.push('sepia(24%) saturate(118%)');
   else if (f === 'cool') parts.push('hue-rotate(12deg) saturate(92%) brightness(102%)');
   else if (f === 'mono') parts.push('grayscale(100%) contrast(108%)');
@@ -5898,7 +6371,6 @@ function drawFilteredSlotImage(c, img, x, y, w, h, item) {
     drawImageWithCropAndFit(c, img, x, y, w, h, item.fitMode || 'cover', item.cropZoom, item.cropX, item.cropY);
     return;
   }
-  // Check native ctx.filter support (Safari/WKWebView may ignore ctx.filter on older versions)
   const supportsFilter = typeof c.filter === 'string';
   if (supportsFilter) {
     c.save();
@@ -5917,6 +6389,8 @@ function drawFilteredSlotImage(c, img, x, y, w, h, item) {
   const d = idata.data;
   const bMult = (item.brightness !== undefined ? Number(item.brightness) : 100) / 100;
   const cMult = (item.contrast !== undefined ? Number(item.contrast) : 100) / 100;
+  const sMult = (item.saturation !== undefined ? Number(item.saturation) : 100) / 100;
+  const gMix = Math.max(0, Math.min(1, (item.grayscale !== undefined ? Number(item.grayscale) : 0) / 100));
   const flt = item.slotFilter || 'none';
   for (let i = 0; i < d.length; i += 4) {
     let r = d[i], g = d[i + 1], b = d[i + 2];
@@ -5932,6 +6406,18 @@ function drawFilteredSlotImage(c, img, x, y, w, h, item) {
       const sg = r * 0.349 + g * 0.686 + b * 0.168;
       const sb = r * 0.272 + g * 0.534 + b * 0.131;
       r = r * 0.55 + sr * 0.45; g = g * 0.55 + sg * 0.45; b = b * 0.55 + sb * 0.45;
+    }
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    if (sMult !== 1) {
+      r = lum + (r - lum) * sMult;
+      g = lum + (g - lum) * sMult;
+      b = lum + (b - lum) * sMult;
+    }
+    if (gMix > 0) {
+      const lm = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = r * (1 - gMix) + lm * gMix;
+      g = g * (1 - gMix) + lm * gMix;
+      b = b * (1 - gMix) + lm * gMix;
     }
     r = ((r * bMult - 128) * cMult) + 128;
     g = ((g * bMult - 128) * cMult) + 128;
@@ -5950,6 +6436,42 @@ function resolveCustomLayoutText(raw, e) {
     .replace(/\{eventName\}/gi, textObj.title || 'MEMORY TAB')
     .replace(/\{date\}/gi, textObj.sub || '')
     .replace(/\{note\}/gi, textObj.note || '');
+}
+
+function drawTextLineWithSpacing(c, line, x, y, align, spacing, maxWidth, hasStroke) {
+  const chars = Array.from(String(line || ''));
+  if (!chars.length) return;
+  if (!spacing) {
+    if (hasStroke) c.strokeText(line, x, y, maxWidth);
+    else c.fillText(line, x, y, maxWidth);
+    return;
+  }
+  const widths = chars.map(ch => c.measureText(ch).width);
+  const rawTotal = widths.reduce((a, b) => a + b, 0) + spacing * Math.max(0, chars.length - 1);
+  const scale = maxWidth && rawTotal > maxWidth ? (maxWidth / rawTotal) : 1;
+  let cursor = x;
+  if (align === 'center') cursor = x - (rawTotal * scale) / 2;
+  else if (align === 'right') cursor = x - rawTotal * scale;
+
+  c.save();
+  c.textAlign = 'left';
+  if (scale < 1) {
+    c.translate(cursor, y);
+    c.scale(scale, 1);
+    let lx = 0;
+    for (let i = 0; i < chars.length; i++) {
+      if (hasStroke) c.strokeText(chars[i], lx, 0);
+      else c.fillText(chars[i], lx, 0);
+      lx += widths[i] + spacing;
+    }
+  } else {
+    for (let i = 0; i < chars.length; i++) {
+      if (hasStroke) c.strokeText(chars[i], cursor, y);
+      else c.fillText(chars[i], cursor, y);
+      cursor += widths[i] + spacing;
+    }
+  }
+  c.restore();
 }
 
 function drawCustomTextItem(c, item, e) {
@@ -5975,34 +6497,25 @@ function drawCustomTextItem(c, item, e) {
     c.fillStyle = item.bgColor;
     const rad = Math.max(0, Number(item.bgRadius) || 0);
     c.beginPath();
-    if (rad && c.roundRect) c.roundRect(-w / 2, -h / 2, w, h, rad);
+    if (rad && c.roundRect) c.roundRect(-w / 2, -h / 2, w, h, Math.min(rad, w / 2, h / 2));
     else c.rect(-w / 2, -h / 2, w, h);
     c.fill();
     c.restore();
   }
 
-  const fontSize = Math.max(12, Number(item.fontSize) || 48);
+  const fontSize = Math.max(10, Number(item.fontSize) || 48);
   const weight = item.fontWeight || '700';
   const stylePrefix = item.italic ? 'italic ' : '';
-  const family = item.fontFamily || "'Playfair Display', serif";
+  const family = resolveCustomTextFont(item);
   c.font = `${stylePrefix}${weight} ${fontSize}px ${family}`;
   c.fillStyle = item.color || '#111111';
   c.textBaseline = 'middle';
 
   const align = item.align || 'center';
-  const pad = Math.max(6, Number(item.bgPadding) || 16);
+  const pad = Math.max(4, Number(item.bgPadding) ?? 14);
   const spacing = Number(item.letterSpacing) || 0;
-  if ('letterSpacing' in c) c.letterSpacing = spacing ? spacing + 'px' : '0px';
-
-  const lines = txt.split(/\r?\n/);
-  const lineHeight = fontSize * 1.18;
-  const startY = -((lines.length - 1) * lineHeight) / 2;
-  let tx = 0;
-  if (align === 'left') { c.textAlign = 'left'; tx = -w / 2 + pad; }
-  else if (align === 'right') { c.textAlign = 'right'; tx = w / 2 - pad; }
-  else { c.textAlign = 'center'; tx = 0; }
-
-  const maxTextW = Math.max(20, w - pad * 2);
+  const lhRatio = Math.max(0.75, Math.min(2.6, Number(item.lineHeight) || 1.18));
+  const textMode = item.textMode || 'horizontal';
 
   if (item.shadowBlur > 0 || item.shadowOffsetX || item.shadowOffsetY) {
     c.shadowColor = item.shadowColor || 'rgba(0,0,0,0.35)';
@@ -6012,20 +6525,88 @@ function drawCustomTextItem(c, item, e) {
   }
 
   const outlineW = Math.max(0, Number(item.strokeWidth) || 0);
-  if (outlineW > 0 && item.strokeColor) {
+  const hasStroke = outlineW > 0 && !!item.strokeColor;
+  if (hasStroke) {
     c.lineJoin = 'round';
     c.lineWidth = outlineW * 2;
     c.strokeStyle = item.strokeColor;
+  }
+
+  const lines = txt.split(/\r?\n/);
+
+  if (textMode === 'vertical') {
+    const stepY = fontSize * lhRatio + spacing * 0.6;
+    const colGap = fontSize * 1.25;
+    const totalColsW = (lines.length - 1) * colGap;
+    let startColX = -totalColsW / 2;
+    if (align === 'left') startColX = -w / 2 + pad + fontSize * 0.5;
+    else if (align === 'right') startColX = w / 2 - pad - fontSize * 0.5 - totalColsW;
+    c.textAlign = 'center';
+
+    lines.forEach((line, cIdx) => {
+      const colChars = Array.from(line || '');
+      const colTotalH = Math.max(0, (colChars.length - 1) * stepY);
+      const startY = -colTotalH / 2;
+      const colX = startColX + cIdx * colGap;
+      colChars.forEach((ch, rIdx) => {
+        const py = startY + rIdx * stepY;
+        if (hasStroke) c.strokeText(ch, colX, py);
+        c.fillText(ch, colX, py);
+      });
+    });
+  } else if (textMode === 'curved') {
+    const fullLine = lines.join(' ');
+    const chars = Array.from(fullLine || '');
+    const radius = Math.max(80, Math.min(1200, Number(item.curveRadius) || Math.round(w * 0.55)));
+    const curveDown = item.curveDirection === 'down';
+    const widths = chars.map(ch => c.measureText(ch).width + spacing);
+    const arcLen = Math.max(1, widths.reduce((a, b) => a + b, 0) - spacing);
+    const totalAngle = Math.min(Math.PI * 1.65, arcLen / radius);
+    const scaleAng = arcLen / radius > totalAngle ? (totalAngle / (arcLen / radius)) : 1;
+    const cyCenter = curveDown ? -radius + (h * 0.14) : radius - (h * 0.14);
+
+    c.textAlign = 'center';
+    let acc = 0;
+    for (let i = 0; i < chars.length; i++) {
+      const adv = widths[i];
+      const midArc = acc + Math.max(2, c.measureText(chars[i]).width) * 0.5;
+      const norm = arcLen > 0 ? (midArc / arcLen) - 0.5 : 0;
+      const theta = norm * totalAngle;
+      c.save();
+      if (curveDown) {
+        c.translate(0, cyCenter);
+        c.rotate(-theta);
+        c.translate(0, radius);
+      } else {
+        c.translate(0, cyCenter);
+        c.rotate(theta);
+        c.translate(0, -radius);
+      }
+      if (scaleAng < 1) c.scale(scaleAng, 1);
+      if (hasStroke) c.strokeText(chars[i], 0, 0);
+      c.fillText(chars[i], 0, 0);
+      c.restore();
+      acc += adv;
+    }
+  } else {
+    const lineHeight = fontSize * lhRatio;
+    const startY = -((lines.length - 1) * lineHeight) / 2;
+    let tx = 0;
+    if (align === 'left') { c.textAlign = 'left'; tx = -w / 2 + pad; }
+    else if (align === 'right') { c.textAlign = 'right'; tx = w / 2 - pad; }
+    else { c.textAlign = 'center'; tx = 0; }
+    const maxTextW = Math.max(20, w - pad * 2);
+
+    if (hasStroke) {
+      lines.forEach((line, idx) => {
+        drawTextLineWithSpacing(c, line, tx, startY + idx * lineHeight, align, spacing, maxTextW, true);
+      });
+    }
     lines.forEach((line, idx) => {
-      c.strokeText(line, tx, startY + idx * lineHeight, maxTextW);
+      drawTextLineWithSpacing(c, line, tx, startY + idx * lineHeight, align, spacing, maxTextW, false);
     });
   }
 
-  lines.forEach((line, idx) => {
-    c.fillText(line, tx, startY + idx * lineHeight, maxTextW);
-  });
-
-  if ('letterSpacing' in c) c.letterSpacing = '0px';
   c.restore();
 }
 
@@ -6034,7 +6615,12 @@ function drawSlotMaskPath(c, w, h, item, expandPx) {
   const mw = Math.max(8, w + ex * 2);
   const mh = Math.max(8, h + ex * 2);
   const shape = String((item && item.maskShape) || 'rect').toLowerCase();
-  const rad = Math.max(0, Number(item && item.radius) || 0) + (ex > 0 ? ex * 0.4 : 0);
+  let rad = Math.max(0, Number(item && item.radius) || 0);
+  if (shape === 'rounded' && rad <= 0) {
+    rad = Math.round(Math.min(mw, mh) * 0.16);
+  } else if (ex > 0 && rad > 0) {
+    rad += ex * 0.4;
+  }
 
   c.beginPath();
   if (shape === 'circle' || shape === 'oval') {
@@ -6045,6 +6631,44 @@ function drawSlotMaskPath(c, w, h, item, expandPx) {
     c.lineTo(-mw / 2, -mh / 2 + r);
     c.ellipse(0, -mh / 2 + r, mw / 2, r, 0, Math.PI, 0, false);
     c.lineTo(mw / 2, mh / 2);
+    c.closePath();
+  } else if (shape === 'heart') {
+    c.moveTo(0, mh * 0.44);
+    c.bezierCurveTo(-mw * 0.56, mh * 0.08, -mw * 0.54, -mh * 0.45, 0, -mh * 0.22);
+    c.bezierCurveTo(mw * 0.54, -mh * 0.45, mw * 0.56, mh * 0.08, 0, mh * 0.44);
+    c.closePath();
+  } else if (shape === 'star') {
+    const rx = mw / 2, ry = mh / 2;
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+      const mul = i % 2 === 0 ? 1 : 0.45;
+      const px = Math.cos(ang) * rx * mul, py = Math.sin(ang) * ry * mul;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath();
+  } else if (shape === 'hexagon') {
+    const rx = mw / 2, ry = mh / 2;
+    for (let i = 0; i < 6; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 3;
+      const px = Math.cos(ang) * rx, py = Math.sin(ang) * ry;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath();
+  } else if (shape === 'diamond') {
+    c.moveTo(0, -mh / 2);
+    c.lineTo(mw / 2, 0);
+    c.lineTo(0, mh / 2);
+    c.lineTo(-mw / 2, 0);
+    c.closePath();
+  } else if (shape === 'scallop') {
+    const rx = mw / 2, ry = mh / 2;
+    const pts = 32;
+    for (let i = 0; i < pts; i++) {
+      const ang = (i * Math.PI * 2) / pts;
+      const wave = i % 2 === 0 ? 1 : 0.89;
+      const px = Math.cos(ang) * rx * wave, py = Math.sin(ang) * ry * wave;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
     c.closePath();
   } else if (shape === 'custom' && item && Array.isArray(item.customMaskPath) && item.customMaskPath.length >= 3) {
     item.customMaskPath.forEach((pt, idx) => {
@@ -6148,12 +6772,84 @@ function drawCustomSlotItem(e, item) {
 function customLayoutPoseCount(layout) {
   let maxPose = 1;
   ((layout && layout.items) || []).forEach(it => {
-    if (it.type === 'slot') {
+    if (it && it.type === 'slot') {
       const p = parseInt(it.pose, 10) || 1;
       if (p > maxPose) maxPose = p;
     }
   });
   return maxPose;
+}
+
+function normalizeLayoutItem(item) {
+  if (!item || typeof item !== 'object') return item;
+  if (item.opacity === undefined) item.opacity = 1;
+  if (item.rotation === undefined) item.rotation = 0;
+  if (item.type === 'slot') {
+    item.pose = Math.max(1, parseInt(item.pose, 10) || 1);
+    if (!item.maskShape) item.maskShape = 'rect';
+    if (!item.fitMode) item.fitMode = 'cover';
+    if (item.cropZoom === undefined) item.cropZoom = 1;
+    if (item.cropX === undefined) item.cropX = 0;
+    if (item.cropY === undefined) item.cropY = 0;
+    if (!item.slotFilter) item.slotFilter = 'none';
+    if (item.brightness === undefined) item.brightness = 100;
+    if (item.contrast === undefined) item.contrast = 100;
+    if (item.saturation === undefined) item.saturation = 100;
+    if (item.grayscale === undefined) item.grayscale = 0;
+    if (!item.frameStyle) item.frameStyle = 'none';
+    if (item.radius === undefined) item.radius = 0;
+    if (item.borderWidth === undefined) item.borderWidth = 0;
+    if (!item.borderColor) item.borderColor = '#ffffff';
+  } else if (item.type === 'text') {
+    if (!item.textMode) item.textMode = 'horizontal';
+    if (item.lineHeight === undefined) item.lineHeight = 1.18;
+    if (item.letterSpacing === undefined) item.letterSpacing = 0;
+    if (!item.align) item.align = 'center';
+    if (item.curveRadius === undefined) item.curveRadius = 220;
+    if (!item.curveDirection) item.curveDirection = 'up';
+    if (item.strokeWidth === undefined) item.strokeWidth = 0;
+    if (!item.strokeColor) item.strokeColor = '#FFFFFF';
+    if (item.shadowBlur === undefined) item.shadowBlur = 0;
+    if (item.shadowOffsetX === undefined) item.shadowOffsetX = 0;
+    if (item.shadowOffsetY === undefined) item.shadowOffsetY = 0;
+    if (!item.shadowColor) item.shadowColor = 'rgba(0,0,0,0.3)';
+    if (item.bgRadius === undefined) item.bgRadius = 16;
+    if (item.bgPadding === undefined) item.bgPadding = 14;
+    if (item.bgOpacity === undefined) item.bgOpacity = 1;
+  } else if (item.type === 'pattern') {
+    if (!item.patternStyle) item.patternStyle = 'polka';
+    if (item.patternScale === undefined) item.patternScale = 44;
+    if (!item.color) item.color = '#28231F';
+    if (!item.secondaryColor) item.secondaryColor = '#C2A676';
+  }
+  return item;
+}
+
+function normalizeCustomLayout(layout) {
+  if (!layout || typeof layout !== 'object') return layout;
+  if (!layout.bgType) layout.bgType = 'solid';
+  if (!layout.bgColor) layout.bgColor = layout.size === 'receipt' ? '#ffffff' : '#fffdf6';
+  if (!layout.bgColor2) layout.bgColor2 = '#EAE5DA';
+  if (layout.bgGradientAngle === undefined) layout.bgGradientAngle = 135;
+  if (!layout.textureType) layout.textureType = 'none';
+  if (layout.textureOpacity === undefined) layout.textureOpacity = 0.35;
+  if (!Array.isArray(layout.items)) layout.items = [];
+  layout.items.forEach(normalizeLayoutItem);
+  if (!layout.photoVariation) {
+    layout.photoVariation = customLayoutPoseCount(layout);
+  }
+  if (!layout.schemaVersion || layout.schemaVersion < 3) layout.schemaVersion = 3;
+  return layout;
+}
+
+function normalizeAllCustomLayouts() {
+  if (typeof config === 'undefined') return;
+  if (Array.isArray(config.customLayouts4R)) {
+    config.customLayouts4R.forEach(normalizeCustomLayout);
+  }
+  if (Array.isArray(config.customReceiptLayouts)) {
+    config.customReceiptLayouts.forEach(normalizeCustomLayout);
+  }
 }
 
 function drawCustomLayoutItems(e, items) {
@@ -6168,6 +6864,7 @@ function drawCustomLayoutItems(e, items) {
       else if (item.type === 'shape') drawCustomShapeItem(c, item);
       else if (item.type === 'image') drawCustomImageItem(c, item);
       else if (item.type === 'frame') drawCustomFrameItem(c, item);
+      else if (item.type === 'pattern') drawCustomPatternItem(c, item);
     }
   });
 }
@@ -6186,18 +6883,21 @@ function customTemplatesAs4R() {
   const list = (typeof config !== 'undefined' && Array.isArray(config.customLayouts4R))
     ? config.customLayouts4R
     : [];
-  return list.map((layout, idx) => ({
-    id: layout.id,
-    code: layout.code || ('C' + (idx + 1)),
-    name: layout.name || ('Custom ' + (idx + 1)),
-    poses: customLayoutPoseCount(layout),
-    size: layout.size === '4x6l' ? '4x6l' : '4x6',
-    doubleStrip: !!layout.doubleStrip,
-    fullBleed: true,
-    isCustom: true,
-    customLayout: layout,
-    draw: (e) => drawCustomLayout4R(e, layout)
-  }));
+  return list.map((layout, idx) => {
+    normalizeCustomLayout(layout);
+    return {
+      id: layout.id,
+      code: layout.code || ('C' + (idx + 1)),
+      name: layout.name || ('Custom ' + (idx + 1)),
+      poses: customLayoutPoseCount(layout),
+      size: layout.size === '4x6l' ? '4x6l' : '4x6',
+      doubleStrip: !!layout.doubleStrip,
+      fullBleed: true,
+      isCustom: true,
+      customLayout: layout,
+      draw: (e) => drawCustomLayout4R(e, layout)
+    };
+  });
 }
 
 function all4RTemplates() {

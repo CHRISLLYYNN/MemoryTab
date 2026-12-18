@@ -284,6 +284,7 @@ function loadConfig() {
     if (typeof config.celebrationAge !== 'string') config.celebrationAge = '';
     if (typeof config.startIllustrationData !== 'string') config.startIllustrationData = '';
     if (typeof ensureThemeConfigState === 'function') ensureThemeConfigState();
+    if (typeof normalizeAllCustomLayouts === 'function') normalizeAllCustomLayouts();
     // the receipt header used to default to the studio name; move it to the new title
     if (config.receiptHeaderTitle === 'AESTHETIC STUDIO') config.receiptHeaderTitle = 'Memory Tab';
     // older installs had a working link but no on/off flag
@@ -725,6 +726,7 @@ async function importSettings(event) {
       ? Math.max(0, Math.min(12, Number(config.epsonBorderMarginPct)))
       : 0;
     if (typeof ensureThemeConfigState === 'function') ensureThemeConfigState();
+    if (typeof normalizeAllCustomLayouts === 'function') normalizeAllCustomLayouts();
     if (data.stats && typeof data.stats === 'object') { stats = Object.assign(defaultStats(), data.stats); saveStats(); }
     await persistHeavyConfig();
     saveConfig();
@@ -5763,6 +5765,7 @@ initLayoutPickerSwipe();
 window.onload = async () => {
   loadConfig();
   await loadHeavyConfig();
+  if (typeof normalizeAllCustomLayouts === 'function') normalizeAllCustomLayouts();
   saveConfig();   // move any large images out of localStorage into IndexedDB
   loadStats();
   buildAdminLayoutToggles();

@@ -23,6 +23,11 @@ let builderAutosaveTimer = null;
 let builderPendingUnsavedCb = null;
 let builderSamplePhotos = [];
 let builderSampleLoading = false;
+let builderElLibOpen = false;
+let builderElLibCategory = 'all';
+let builderElLibQuery = '';
+let builderFontQuery = '';
+let builderPendingVariation = null;
 
 function builderUid(prefix) {
   return (prefix || 'el') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
@@ -51,15 +56,20 @@ function builderBrandPalette() {
 }
 
 function builderLoadSamplePhotos() {
-  if (builderSamplePhotos.length || builderSampleLoading) return;
+  if (builderSamplePhotos.length >= 9 || builderSampleLoading) return;
   builderSampleLoading = true;
-  // Generate 4 warm studio portrait placeholders on offscreen canvases so photo slots,
-  // filters, crop pan/zoom, and print previews always display crisp imagery even before capture.
+  // Generate 9 warm studio portrait placeholders on offscreen canvases so 1-9 photo variations,
+  // filters, crop pan/zoom, and print previews display crisp distinct imagery before capture.
   const tones = [
     ['#E8DFD1', '#C8B8A4', '#4A4038', '01'],
     ['#DFD9CE', '#B4A99A', '#3B342E', '02'],
     ['#EDE4D8', '#C9B39B', '#54453B', '03'],
-    ['#E3DCD2', '#ABA194', '#2F2A25', '04']
+    ['#E3DCD2', '#ABA194', '#2F2A25', '04'],
+    ['#E9E1DA', '#C1B0A2', '#473D35', '05'],
+    ['#DCE2DE', '#A8B5AD', '#2D3A34', '06'],
+    ['#EAE3DC', '#C7B6A8', '#4F4339', '07'],
+    ['#E5DFE6', '#B9AEBE', '#3B3340', '08'],
+    ['#ECE4D5', '#C8B899', '#4A402E', '09']
   ];
   builderSamplePhotos = tones.map(([c1, c2, ink, num]) => {
     const c = document.createElement('canvas');
@@ -279,12 +289,22 @@ function builderEnsureStudioDefaults() {
   }
 }
 
+function builderInitNewDraftState(draft, isStarterPreset) {
+  if (typeof normalizeCustomLayout === 'function') normalizeCustomLayout(draft);
+  if (isStarterPreset) {
+    draft.variationSlotSignature = builderComputeSlotSignature(draft.items);
+  }
+  return draft;
+}
+
+function builderInit() {}
+
 function initLayoutBuilder() {
   builderEnsureStudioDefaults();
   preloadCustomStickers();
   if (typeof preloadCustomLayoutAssets === 'function') preloadCustomLayoutAssets();
   if (typeof loadCustomUploadedFonts === 'function') loadCustomUploadedFonts();
-  builderBuildStickerTray();
+  builderRenderElementLibrary();
   builderRenderSavedList();
   builderCheckAutosaveBanner();
   if (!builderDraft) {
@@ -339,6 +359,7 @@ function builderNewLayout(mode, skipGuard) {
   const isDouble = mode === '2x6';
   const size = isReceipt ? 'receipt' : (mode === '4x6l' ? '4x6l' : '4x6');
   const code = builderNextCode(isReceipt);
+  const starterCount = mode === '4x6l' ? 1 : 3;
   builderDraft = {
     id: builderUid(isReceipt ? 'custom_rcpt' : 'custom'),
     name: isReceipt ? 'Custom Receipt' : (isDouble ? 'Custom 2×6 Strip' : (mode === '4x6l' ? 'Custom Landscape' : 'Custom Layout')),
@@ -346,6 +367,8 @@ function builderNewLayout(mode, skipGuard) {
     size,
     doubleStrip: isDouble,
     cutLine: isDouble,
+    photoVariation: starterCount,
+    variationVariant: 'classic',
     bgType: 'solid',
     bgColor: isReceipt ? '#ffffff' : '#fffdf6',
     bgColor2: '#EAE5DA',
@@ -355,6 +378,7 @@ function builderNewLayout(mode, skipGuard) {
     bgImageData: '',
     items: builderStarterItems(mode)
   };
+  builderInitNewDraftState(builderDraft, true);
   builderCropPanMode = false;
   builderSetSelection(builderDraft.items[0] ? [builderDraft.items[0].id] : []);
   builderSyncBgCache();
@@ -372,11 +396,7 @@ function builderLoadLayout(id, skipGuard) {
     || (config.customReceiptLayouts || []).find(l => l.id === id);
   if (!found) return;
   builderDraft = builderClone(found);
-  if (!builderDraft.bgType) builderDraft.bgType = 'solid';
-  if (!builderDraft.bgColor2) builderDraft.bgColor2 = '#EAE5DA';
-  if (builderDraft.bgGradientAngle === undefined) builderDraft.bgGradientAngle = 135;
-  if (!builderDraft.textureType) builderDraft.textureType = 'none';
-  if (builderDraft.textureOpacity === undefined) builderDraft.textureOpacity = 0.35;
+  builderInitNewDraftState(builderDraft, false);
   builderDraft.bgImageData = (config.layoutDesigns4R && config.layoutDesigns4R[id]) || '';
   builderCropPanMode = false;
   builderSetSelection(builderDraft.items[0] ? [builderDraft.items[0].id] : []);
@@ -386,6 +406,404 @@ function builderLoadLayout(id, skipGuard) {
   renderBuilderCanvas();
   builderRenderInspector();
   builderRenderLayers();
+}
+
+/* ---------- Dynamic Photo Variations (1, 2, 3, 4, 6, 9) ---------- */
+
+function builderFormatKey(draft) {
+  const d = draft || builderDraft;
+  if (!d) return '4x6';
+  if (d.size === 'receipt') {
+    const pw = (typeof config !== 'undefined' && config.paperWidth) || 576;
+    return pw <= 420 ? 'receipt_58' : 'receipt_80';
+  }
+  if (d.doubleStrip) return '2x6';
+  return d.size === '4x6l' ? '4x6l' : '4x6';
+}
+
+function builderAllowedVariations(formatKey) {
+  if (formatKey === '2x6' || formatKey === 'receipt_58') return [1, 2, 3, 4, 6];
+  return [1, 2, 3, 4, 6, 9];
+}
+
+function builderComputeSlotSignature(items) {
+  const slots = (items || []).filter(it => it && it.type === 'slot').map(it => ({
+    p: Number(it.pose) || 1,
+    x: Math.round(Number(it.x) || 0),
+    y: Math.round(Number(it.y) || 0),
+    w: Math.round(Number(it.w) || 0),
+    h: Math.round(Number(it.h) || 0),
+    m: it.maskShape || 'rect',
+    r: Math.round(Number(it.rotation) || 0)
+  }));
+  return JSON.stringify(slots);
+}
+
+function builderHasCustomizedSlots(draft) {
+  const d = draft || builderDraft;
+  if (!d) return false;
+  const existingSlots = (d.items || []).filter(it => it && it.type === 'slot');
+  if (!existingSlots.length) return false;
+  if (!d.variationSlotSignature) return true;
+  return d.variationSlotSignature !== builderComputeSlotSignature(d.items);
+}
+
+function builderMakeVariationSlot(x, y, w, h, pose, idx, count, variant, isReceipt, labelPrefix) {
+  let maskShape = 'rect';
+  let radius = isReceipt ? 8 : 16;
+  let rotation = 0;
+  let borderWidth = isReceipt ? 4 : 10;
+  const tiltAngles = [-2.5, 2.2, -1.8, 2.4, -2.0, 1.6, -2.2, 2.0, -1.5];
+
+  if (variant === 'arch') {
+    maskShape = (idx === 0 || count <= 3) ? 'arch' : (idx % 2 === 0 ? 'rounded' : 'oval');
+    radius = isReceipt ? 16 : 30;
+  } else if (variant === 'tilt') {
+    maskShape = 'rounded';
+    radius = isReceipt ? 10 : 18;
+    borderWidth = isReceipt ? 6 : 14;
+    rotation = count === 1 ? -1.5 : tiltAngles[idx % tiltAngles.length];
+  }
+
+  return {
+    id: builderUid('slot'),
+    type: 'slot',
+    name: `${labelPrefix || ''}${labelPrefix ? ' · ' : ''}Photo Slot ${pose}`,
+    x: Math.round(x),
+    y: Math.round(y),
+    w: Math.max(40, Math.round(w)),
+    h: Math.max(40, Math.round(h)),
+    pose,
+    maskShape,
+    fitMode: 'cover',
+    cropZoom: 1,
+    cropX: 0,
+    cropY: 0,
+    slotFilter: 'none',
+    brightness: 100,
+    contrast: 100,
+    saturation: 100,
+    grayscale: 0,
+    frameStyle: 'none',
+    radius,
+    borderWidth,
+    borderColor: isReceipt ? '#000000' : '#ffffff',
+    opacity: 1,
+    rotation
+  };
+}
+
+function builderGenerateVariationSlots(formatKey, count, variantStyle, pageW, pageH) {
+  const variant = variantStyle || 'classic';
+  const isReceipt = formatKey === 'receipt_80' || formatKey === 'receipt_58';
+  const out = [];
+
+  if (formatKey === '2x6') {
+    const stripW = Math.round(pageW / 2);
+    const padX = 42;
+    const padY = 60;
+    const innerW = stripW - padX * 2;
+    const footSafe = 420;
+    const availH = pageH - padY - footSafe;
+    const specs = [];
+    if (count === 1) {
+      specs.push([padX, padY + 60, innerW, availH - 120, 1]);
+    } else if (count === 2) {
+      const gap = 36;
+      const h = (availH - gap) / 2;
+      specs.push([padX, padY, innerW, h, 1], [padX, padY + h + gap, innerW, h, 2]);
+    } else if (count === 3) {
+      const gap = 30;
+      const h = (availH - gap * 2) / 3;
+      for (let i = 0; i < 3; i++) specs.push([padX, padY + i * (h + gap), innerW, h, i + 1]);
+    } else if (count === 4) {
+      const gap = 24;
+      const h = (availH - gap * 3) / 4;
+      for (let i = 0; i < 4; i++) specs.push([padX, padY + i * (h + gap), innerW, h, i + 1]);
+    } else if (count === 6) {
+      const gapX = 20, gapY = 26;
+      const w = (innerW - gapX) / 2;
+      const h = (availH - gapY * 2) / 3;
+      let p = 1;
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 2; c++) {
+          specs.push([padX + c * (w + gapX), padY + r * (h + gapY), w, h, p++]);
+        }
+      }
+    }
+    ['L', 'R'].forEach((side, sIdx) => {
+      const ox = sIdx * stripW;
+      specs.forEach(([sx, sy, sw, sh, pose], idx) => {
+        out.push(builderMakeVariationSlot(ox + sx, sy, sw, sh, pose, idx, count, variant, false, `Strip ${side}`));
+      });
+    });
+    return out;
+  }
+
+  if (isReceipt) {
+    const padX = Math.round(pageW * 0.08);
+    const innerW = pageW - padX * 2;
+    const topY = 136;
+    const availH = Math.max(420, pageH - 274);
+    if (count === 1) {
+      out.push(builderMakeVariationSlot(padX, topY + 60, innerW, Math.min(availH - 120, Math.round(innerW * 1.35)), 1, 0, count, variant, true));
+    } else if (count === 2) {
+      const gap = 26;
+      const h = (availH - gap) / 2;
+      out.push(builderMakeVariationSlot(padX, topY, innerW, h, 1, 0, count, variant, true));
+      out.push(builderMakeVariationSlot(padX, topY + h + gap, innerW, h, 2, 1, count, variant, true));
+    } else if (count === 3) {
+      const gap = 20;
+      const h = (availH - gap * 2) / 3;
+      for (let i = 0; i < 3; i++) {
+        out.push(builderMakeVariationSlot(padX, topY + i * (h + gap), innerW, h, i + 1, i, count, variant, true));
+      }
+    } else if (count === 4) {
+      const gap = 16;
+      const h = (availH - gap * 3) / 4;
+      for (let i = 0; i < 4; i++) {
+        out.push(builderMakeVariationSlot(padX, topY + i * (h + gap), innerW, h, i + 1, i, count, variant, true));
+      }
+    } else if (count === 6) {
+      const gapX = 16, gapY = 20;
+      const w = (innerW - gapX) / 2;
+      const h = (availH - gapY * 2) / 3;
+      let p = 1;
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 2; c++) {
+          out.push(builderMakeVariationSlot(padX + c * (w + gapX), topY + r * (h + gapY), w, h, p, p - 1, count, variant, true));
+          p++;
+        }
+      }
+    } else if (count === 9) {
+      const gapX = 12, gapY = 16;
+      const w = (innerW - gapX * 2) / 3;
+      const h = (availH - gapY * 2) / 3;
+      let p = 1;
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          out.push(builderMakeVariationSlot(padX + c * (w + gapX), topY + r * (h + gapY), w, h, p, p - 1, count, variant, true));
+          p++;
+        }
+      }
+    }
+    return out;
+  }
+
+  if (formatKey === '4x6l') {
+    const padX = 72;
+    const padY = 68;
+    const innerW = pageW - padX * 2;
+    const availH = pageH - padY - 190;
+    if (count === 1) {
+      out.push(builderMakeVariationSlot(60, 60, 1080, 1080, 1, 0, count, variant, false));
+    } else if (count === 2) {
+      const gap = 36;
+      const w = (innerW - gap) / 2;
+      out.push(builderMakeVariationSlot(padX, padY, w, availH, 1, 0, count, variant, false));
+      out.push(builderMakeVariationSlot(padX + w + gap, padY, w, availH, 2, 1, count, variant, false));
+    } else if (count === 3) {
+      const gap = 30;
+      const w = (innerW - gap * 2) / 3;
+      for (let i = 0; i < 3; i++) {
+        out.push(builderMakeVariationSlot(padX + i * (w + gap), padY, w, availH, i + 1, i, count, variant, false));
+      }
+    } else if (count === 4) {
+      const gapX = 32, gapY = 28;
+      const w = (innerW - gapX) / 2;
+      const h = (availH - gapY) / 2;
+      let p = 1;
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 2; c++) {
+          out.push(builderMakeVariationSlot(padX + c * (w + gapX), padY + r * (h + gapY), w, h, p, p - 1, count, variant, false));
+          p++;
+        }
+      }
+    } else if (count === 6) {
+      const gapX = 28, gapY = 28;
+      const w = (innerW - gapX * 2) / 3;
+      const h = (availH - gapY) / 2;
+      let p = 1;
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 3; c++) {
+          out.push(builderMakeVariationSlot(padX + c * (w + gapX), padY + r * (h + gapY), w, h, p, p - 1, count, variant, false));
+          p++;
+        }
+      }
+    } else if (count === 9) {
+      const gapX = 26, gapY = 22;
+      const gridAvailH = pageH - padY - 150;
+      const w = (innerW - gapX * 2) / 3;
+      const h = (gridAvailH - gapY * 2) / 3;
+      let p = 1;
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          out.push(builderMakeVariationSlot(padX + c * (w + gapX), padY + r * (h + gapY), w, h, p, p - 1, count, variant, false));
+          p++;
+        }
+      }
+    }
+    return out;
+  }
+
+  // Default 4x6 Portrait (1200 x 1800)
+  const padX = 84;
+  const padY = 84;
+  const innerW = pageW - padX * 2;
+  const availH = pageH - padY - 370;
+  if (count === 1) {
+    out.push(builderMakeVariationSlot(100, 110, 1000, 1260, 1, 0, count, variant, false));
+  } else if (count === 2) {
+    const gap = 36;
+    const h = (availH - gap) / 2;
+    out.push(builderMakeVariationSlot(padX, padY, innerW, h, 1, 0, count, variant, false));
+    out.push(builderMakeVariationSlot(padX, padY + h + gap, innerW, h, 2, 1, count, variant, false));
+  } else if (count === 3) {
+    if (variant === 'arch') {
+      const w = (innerW - 28) / 2;
+      out.push(builderMakeVariationSlot(padX, padY, innerW, 690, 1, 0, count, variant, false));
+      out.push(builderMakeVariationSlot(padX, padY + 720, w, 560, 2, 1, count, variant, false));
+      out.push(builderMakeVariationSlot(padX + w + 28, padY + 720, w, 560, 3, 2, count, variant, false));
+    } else {
+      const w = (innerW - 30) / 2;
+      out.push(builderMakeVariationSlot(90, 90, 1020, 720, 1, 0, count, variant, false));
+      out.push(builderMakeVariationSlot(90, 840, 495, 520, 2, 1, count, variant, false));
+      out.push(builderMakeVariationSlot(615, 840, 495, 520, 3, 2, count, variant, false));
+    }
+  } else if (count === 4) {
+    const gapX = 32, gapY = 32;
+    const w = (innerW - gapX) / 2;
+    const h = (availH - gapY) / 2;
+    let p = 1;
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 2; c++) {
+        out.push(builderMakeVariationSlot(padX + c * (w + gapX), padY + r * (h + gapY), w, h, p, p - 1, count, variant, false));
+        p++;
+      }
+    }
+  } else if (count === 6) {
+    const gapX = 30, gapY = 28;
+    const w = (innerW - gapX) / 2;
+    const h = (availH - gapY * 2) / 3;
+    let p = 1;
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 2; c++) {
+        out.push(builderMakeVariationSlot(padX + c * (w + gapX), padY + r * (h + gapY), w, h, p, p - 1, count, variant, false));
+        p++;
+      }
+    }
+  } else if (count === 9) {
+    const gapX = 24, gapY = 24;
+    const gridH = pageH - padY - 340;
+    const w = (innerW - gapX * 2) / 3;
+    const h = (gridH - gapY * 2) / 3;
+    let p = 1;
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        out.push(builderMakeVariationSlot(padX + c * (w + gapX), padY + r * (h + gapY), w, h, p, p - 1, count, variant, false));
+        p++;
+      }
+    }
+  }
+  return out;
+}
+
+function builderRenderVariationBar() {
+  if (!builderDraft) return;
+  const fk = builderFormatKey(builderDraft);
+  const allowed = builderAllowedVariations(fk);
+  const curCount = Number(builderDraft.photoVariation) || (typeof customLayoutPoseCount === 'function' ? customLayoutPoseCount(builderDraft) : 3);
+  const curStyle = builderDraft.variationVariant || 'classic';
+  const styleEl = document.getElementById('builder-variation-style');
+  if (styleEl) styleEl.value = curStyle;
+
+  const btns = document.querySelectorAll('#builder-variation-btns .studio-variation-btn');
+  btns.forEach(btn => {
+    const c = parseInt(btn.dataset.count, 10);
+    const ok = allowed.includes(c);
+    btn.disabled = !ok;
+    btn.title = ok ? `Arrange ${c} photo${c > 1 ? 's' : ''}` : '9-photo grid not available on narrow 2×6 strip or 58mm roll';
+    btn.classList.toggle('active', ok && curCount === c);
+  });
+
+  const note = document.getElementById('builder-variation-note');
+  if (note) {
+    const custom = builderHasCustomizedSlots(builderDraft);
+    const fmtLabel = fk === 'receipt_58' ? '58mm Receipt' : (fk === 'receipt_80' ? '80mm Receipt' : (fk === '2x6' ? '2×6 Strip' : (fk === '4x6l' ? '4×6 Landscape' : '4×6 Portrait')));
+    note.textContent = `${fmtLabel} · ${curCount} Photo${curCount > 1 ? 's' : ''}${custom ? ' (Custom edited)' : ''}`;
+  }
+}
+
+function builderApplyVariation(count, variantStyle) {
+  if (!builderDraft) return;
+  const fk = builderFormatKey(builderDraft);
+  const allowed = builderAllowedVariations(fk);
+  const targetCount = allowed.includes(count) ? count : (allowed.includes(3) ? 3 : allowed[0]);
+  const style = variantStyle || builderDraft.variationVariant || 'classic';
+  const dims = builderPageDims(builderDraft);
+  const newSlots = builderGenerateVariationSlots(fk, targetCount, style, dims.w, dims.h);
+  if (!newSlots.length) return;
+
+  const firstSlotIdx = (builderDraft.items || []).findIndex(it => it && it.type === 'slot');
+  const nonSlots = (builderDraft.items || []).filter(it => it && it.type !== 'slot');
+  const insertAt = firstSlotIdx >= 0 ? Math.min(firstSlotIdx, nonSlots.length) : 0;
+  nonSlots.splice(insertAt, 0, ...newSlots);
+
+  builderDraft.items = nonSlots;
+  builderDraft.photoVariation = targetCount;
+  builderDraft.variationVariant = style;
+  if (typeof normalizeCustomLayout === 'function') normalizeCustomLayout(builderDraft);
+  builderDraft.variationSlotSignature = builderComputeSlotSignature(builderDraft.items);
+
+  builderCropPanMode = false;
+  builderSetSelection(newSlots[0] ? [newSlots[0].id] : []);
+  builderRenderVariationBar();
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+  if (typeof showToast === 'function') {
+    showToast(`Applied ${targetCount}-photo arrangement (${style}). Backgrounds & decorations kept.`);
+  }
+}
+
+function builderSelectVariation(count, variantStyle) {
+  if (!builderDraft) return;
+  const fk = builderFormatKey(builderDraft);
+  const allowed = builderAllowedVariations(fk);
+  const targetCount = count !== null && count !== undefined
+    ? Number(count)
+    : (Number(builderDraft.photoVariation) || (typeof customLayoutPoseCount === 'function' ? customLayoutPoseCount(builderDraft) : 3));
+  if (!allowed.includes(targetCount)) {
+    if (typeof showToast === 'function') showToast(`${targetCount}-photo arrangement is unavailable for this format.`);
+    return;
+  }
+  const targetStyle = variantStyle || (document.getElementById('builder-variation-style') || {}).value || builderDraft.variationVariant || 'classic';
+
+  if (builderHasCustomizedSlots(builderDraft)) {
+    builderPendingVariation = { count: targetCount, style: targetStyle };
+    const msgEl = document.getElementById('builder-variation-message');
+    if (msgEl) {
+      msgEl.textContent = `You have customized your photo slots. Switch to the ${targetCount}-photo arrangement? Backgrounds, branding, text, and decorations will be preserved.`;
+    }
+    const modal = document.getElementById('builder-variation-modal');
+    if (modal) {
+      modal.classList.add('active');
+      return;
+    }
+  }
+  builderApplyVariation(targetCount, targetStyle);
+}
+
+function builderResolveVariationSwitch(confirmed) {
+  const modal = document.getElementById('builder-variation-modal');
+  if (modal) modal.classList.remove('active');
+  const pending = builderPendingVariation;
+  builderPendingVariation = null;
+  if (!confirmed) {
+    builderRenderVariationBar();
+    return;
+  }
+  if (pending) builderApplyVariation(pending.count, pending.style);
 }
 
 function builderSyncBgCache() {
@@ -442,6 +860,7 @@ function builderSyncMetaInputs() {
 
   const multiBtn = document.getElementById('builder-multiselect-btn');
   if (multiBtn) multiBtn.classList.toggle('active', builderMultiSelectMode);
+  builderRenderVariationBar();
 }
 
 function builderUpdateMeta() {
@@ -499,6 +918,7 @@ function builderChangeSize(val) {
     });
   }
   builderSyncMetaInputs();
+  builderRenderVariationBar();
   renderBuilderCanvas();
   builderRenderInspector();
 }
@@ -570,34 +990,73 @@ function builderToggleMultiSelectMode() {
   }
 }
 
-/* ---------- Insert Elements ---------- */
+/* ---------- Searchable Categorized Element Library & Insert Helpers ---------- */
+
+const STUDIO_ELEMENT_CATEGORIES = [
+  ['all', 'All'],
+  ['shapes', 'Shapes'],
+  ['lines', 'Lines & Arrows'],
+  ['ribbons', 'Ribbons & Stamps'],
+  ['icons', 'Icons'],
+  ['frames', 'Frames & Borders'],
+  ['patterns', 'Patterns'],
+  ['stickers', 'Stickers'],
+  ['uploads', 'Uploaded Art']
+];
+
+function builderUpdateLibraryButtons() {
+  const libBtn = document.getElementById('builder-el-lib-toggle');
+  const shpBtn = document.getElementById('builder-shape-toggle');
+  const frmBtn = document.getElementById('builder-frame-toggle');
+  const stkBtn = document.getElementById('builder-sticker-toggle');
+  if (libBtn) libBtn.classList.toggle('active', builderElLibOpen && builderElLibCategory === 'all');
+  if (shpBtn) shpBtn.classList.toggle('active', builderElLibOpen && builderElLibCategory === 'shapes');
+  if (frmBtn) frmBtn.classList.toggle('active', builderElLibOpen && builderElLibCategory === 'frames');
+  if (stkBtn) stkBtn.classList.toggle('active', builderElLibOpen && builderElLibCategory === 'stickers');
+}
 
 function builderToggleTray(which) {
-  const map = {
-    shape: ['builder-shape-tray', 'builder-shape-toggle'],
-    frame: ['builder-frame-tray', 'builder-frame-toggle'],
-    sticker: ['builder-sticker-tray', 'builder-sticker-toggle']
-  };
-  Object.keys(map).forEach(k => {
-    const [trayId, btnId] = map[k];
-    const tray = document.getElementById(trayId);
-    const btn = document.getElementById(btnId);
-    if (!tray) return;
-    const open = k === which ? tray.hidden : false;
-    tray.hidden = !open;
-    if (btn) btn.classList.toggle('active', open);
-  });
+  const mapped = which === 'shape' ? 'shapes' : (which === 'frame' ? 'frames' : (which === 'sticker' ? 'stickers' : (which || 'all')));
+  const lib = document.getElementById('builder-element-library');
+  if (!lib) return;
+  if (builderElLibOpen && builderElLibCategory === mapped) {
+    builderElLibOpen = false;
+  } else {
+    builderElLibOpen = true;
+    builderElLibCategory = mapped;
+  }
+  lib.hidden = !builderElLibOpen;
+  builderUpdateLibraryButtons();
+  if (builderElLibOpen) builderRenderElementLibrary();
+}
+
+function builderCloseElementLibrary() {
+  builderElLibOpen = false;
+  const lib = document.getElementById('builder-element-library');
+  if (lib) lib.hidden = true;
+  builderUpdateLibraryButtons();
 }
 
 function builderToggleStickers() {
-  builderToggleTray('sticker');
+  builderToggleTray('stickers');
+}
+
+function builderSetElementCategory(cat) {
+  builderElLibCategory = cat || 'all';
+  builderUpdateLibraryButtons();
+  builderRenderElementLibrary();
+}
+
+function builderSetElementSearch(q) {
+  builderElLibQuery = String(q || '').trim().toLowerCase();
+  builderRenderElementLibrary();
 }
 
 function builderAddSlot() {
   if (!builderDraft) return;
   const dims = builderPageDims(builderDraft);
   const existingPoses = builderDraft.items.filter(i => i.type === 'slot').map(i => parseInt(i.pose, 10) || 1);
-  const nextPose = Math.min(8, existingPoses.length ? Math.max(...existingPoses) + 1 : 1);
+  const nextPose = Math.min(9, existingPoses.length ? Math.max(...existingPoses) + 1 : 1);
   const isReceipt = builderDraft.size === 'receipt';
   const w = Math.round(dims.w * (isReceipt ? 0.80 : 0.42));
   const h = Math.round(w * (isReceipt ? 0.56 : 0.85));
@@ -610,6 +1069,7 @@ function builderAddSlot() {
     y: Math.round((dims.h - h) / 2 + offset - 60),
     w, h,
     pose: nextPose,
+    maskShape: 'rect',
     fitMode: 'cover',
     cropZoom: 1,
     cropX: 0,
@@ -617,6 +1077,8 @@ function builderAddSlot() {
     slotFilter: 'none',
     brightness: 100,
     contrast: 100,
+    saturation: 100,
+    grayscale: 0,
     frameStyle: 'none',
     radius: isReceipt ? 8 : 16,
     borderWidth: isReceipt ? 4 : 10,
@@ -629,6 +1091,7 @@ function builderAddSlot() {
   renderBuilderCanvas();
   builderRenderInspector();
   builderRenderLayers();
+  builderRenderVariationBar();
 }
 
 function builderAddText(customText) {
@@ -645,6 +1108,7 @@ function builderAddText(customText) {
     w: Math.round(dims.w * 0.8),
     h: isReceipt ? 70 : 110,
     fontFamily: "'Playfair Display', serif",
+    fontFallback: "'Space Grotesk', sans-serif",
     fontSize: isReceipt ? 34 : 56,
     fontWeight: '700',
     italic: false,
@@ -663,6 +1127,10 @@ function builderAddText(customText) {
     shadowOffsetY: 0,
     align: 'center',
     letterSpacing: 0,
+    lineHeight: 1.18,
+    textMode: 'horizontal',
+    curveRadius: 240,
+    curveDirection: 'up',
     rotation: 0
   };
   builderDraft.items.push(item);
@@ -672,27 +1140,36 @@ function builderAddText(customText) {
   builderRenderLayers();
 }
 
-function builderAddShape(shapeType) {
+function builderAddShape(shapeType, label) {
   if (!builderDraft) return;
   const dims = builderPageDims(builderDraft);
-  const isLine = shapeType === 'line';
+  const lineKinds = ['line', 'dashed-line', 'double-line', 'divider', 'arrow-right', 'arrow-double', 'curved-arrow', 'swash'];
+  const isLine = lineKinds.includes(shapeType);
   const w = isLine ? Math.round(dims.w * 0.65) : Math.round(Math.min(dims.w, dims.h) * 0.28);
-  const h = isLine ? 12 : (shapeType === 'pill' ? Math.round(w * 0.38) : (shapeType === 'arch' ? Math.round(w * 1.25) : w));
-  const labels = { rect: 'Rectangle', pill: 'Pill Shape', circle: 'Circle', arch: 'Editorial Arch', line: 'Hairline Rule' };
+  const h = isLine
+    ? ((shapeType === 'curved-arrow' || shapeType === 'swash') ? Math.round(w * 0.22) : (shapeType === 'arrow-right' || shapeType === 'arrow-double' ? 44 : 18))
+    : (shapeType === 'pill' ? Math.round(w * 0.38) : (shapeType === 'arch' ? Math.round(w * 1.25) : w));
+  const labels = {
+    rect: 'Rectangle', pill: 'Pill Shape', circle: 'Circle', arch: 'Editorial Arch',
+    diamond: 'Diamond', hexagon: 'Hexagon', star: 'Star Shape', heart: 'Heart Shape', scallop: 'Scallop Badge',
+    line: 'Hairline Rule', 'dashed-line': 'Dashed Rule', 'double-line': 'Double Rule', divider: 'Diamond Divider',
+    'arrow-right': 'Arrow', 'arrow-double': 'Double Arrow', 'curved-arrow': 'Curved Arrow', swash: 'Curve Flourish'
+  };
+  const isRcpt = builderDraft.size === 'receipt';
   const item = {
     id: builderUid('shp'),
     type: 'shape',
-    name: labels[shapeType] || 'Shape',
+    name: label || labels[shapeType] || 'Shape',
     shapeType: shapeType || 'rect',
     x: Math.round((dims.w - w) / 2),
     y: Math.round((dims.h - h) / 2),
     w,
     h,
-    fillColor: isLine ? '' : '#EAE5DA',
+    fillColor: isLine ? '' : (isRcpt ? '#e5e7eb' : '#EAE5DA'),
     fillOpacity: 1,
-    strokeColor: '#28231F',
+    strokeColor: isRcpt ? '#000000' : '#28231F',
     strokeWidth: isLine ? 4 : 2,
-    strokeStyle: 'solid',
+    strokeStyle: shapeType === 'dashed-line' ? 'dashed' : 'solid',
     radius: shapeType === 'rect' ? 12 : 0,
     opacity: 1,
     rotation: 0
@@ -704,24 +1181,55 @@ function builderAddShape(shapeType) {
   builderRenderLayers();
 }
 
-function builderAddFrame(frameStyle) {
+function builderAddFrame(frameStyle, label) {
   if (!builderDraft) return;
   const dims = builderPageDims(builderDraft);
   const pad = Math.round(Math.min(dims.w, dims.h) * 0.06);
+  const isRcpt = builderDraft.size === 'receipt';
   const item = {
     id: builderUid('frm'),
     type: 'frame',
-    name: 'Frame · ' + (frameStyle || 'double-hairline'),
+    name: label ? ('Frame · ' + label) : ('Frame · ' + (frameStyle || 'double-hairline')),
     frameStyle: frameStyle || 'double-hairline',
     x: pad,
     y: pad,
     w: dims.w - pad * 2,
     h: dims.h - pad * 2,
-    color: '#28231F',
-    secondaryColor: '#C2A676',
-    strokeWidth: builderDraft.size === 'receipt' ? 3 : 4,
+    color: isRcpt ? '#000000' : '#28231F',
+    secondaryColor: isRcpt ? '#000000' : '#C2A676',
+    strokeWidth: isRcpt ? 3 : 4,
     radius: 0,
     opacity: 1,
+    rotation: 0
+  };
+  builderDraft.items.push(item);
+  builderSetSelection([item.id], item.id);
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+}
+
+function builderAddPattern(patternStyle, label) {
+  if (!builderDraft) return;
+  const dims = builderPageDims(builderDraft);
+  const w = Math.round(dims.w * 0.72);
+  const h = Math.round(dims.h * 0.35);
+  const isRcpt = builderDraft.size === 'receipt';
+  const item = {
+    id: builderUid('pat'),
+    type: 'pattern',
+    name: label ? ('Pattern · ' + label) : ('Pattern · ' + (patternStyle || 'polka')),
+    patternStyle: patternStyle || 'polka',
+    x: Math.round((dims.w - w) / 2),
+    y: Math.round((dims.h - h) / 2),
+    w,
+    h,
+    color: isRcpt ? '#000000' : '#28231F',
+    secondaryColor: isRcpt ? '#888888' : '#C2A676',
+    bgColor: '',
+    patternScale: isRcpt ? 28 : 48,
+    radius: 12,
+    opacity: 0.45,
     rotation: 0
   };
   builderDraft.items.push(item);
@@ -762,29 +1270,62 @@ function builderAddImageFromAsset(assetKey, label, aspect) {
   builderRenderLayers();
 }
 
-async function builderUploadImageElement(event) {
+function builderSanitizeSvgText(rawSvg) {
+  let clean = String(rawSvg || '')
+    .replace(/<\?xml[\s\S]*?\?>/gi, '')
+    .replace(/<!DOCTYPE[\s\S]*?>/gi, '')
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject[\s\S]*?>[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript\s*:/gi, '');
+  if (!/<svg[\s>]/i.test(clean)) throw new Error('Invalid SVG file.');
+  if (!/xmlns\s*=/i.test(clean)) {
+    clean = clean.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+  return clean.trim();
+}
+
+async function builderUploadSvgOrPng(event) {
   const file = event.target.files && event.target.files[0];
   event.target.value = '';
   if (!file || !builderDraft) return;
   try {
-    const isPng = file.type === 'image/png' || file.type === 'image/webp' || file.type === 'image/svg+xml';
-    const dataUrl = await loadImageFile(file, 1400, 1400, isPng ? 'image/png' : 'image/jpeg', 0.9);
-    const key = builderUid('asset');
+    const cleanName = (file.name || 'Graphic').replace(/\.[^.]+$/, '').slice(0, 22) || 'Graphic';
+    const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '');
+    let dataUrl = '';
+    if (isSvg) {
+      const txt = await file.text();
+      const sanitized = builderSanitizeSvgText(txt);
+      dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sanitized);
+    } else {
+      const isPng = file.type === 'image/png' || file.type === 'image/webp';
+      dataUrl = await loadImageFile(file, 1400, 1400, isPng ? 'image/png' : 'image/jpeg', 0.92);
+    }
+    const key = builderUid(isSvg ? 'svg' : 'asset');
     builderEnsureStudioDefaults();
     config.customLayoutAssets[key] = dataUrl;
+    config.customStickerImages4R[key] = dataUrl;
     if (typeof preloadCustomLayoutAssets === 'function') preloadCustomLayoutAssets();
+    if (typeof preloadCustomStickers === 'function') preloadCustomStickers();
     await persistHeavyConfig();
+    builderRenderElementLibrary();
+
     const probe = new Image();
     probe.onload = () => {
       const asp = (probe.naturalWidth || 1) / Math.max(1, probe.naturalHeight || 1);
-      builderAddImageFromAsset(key, (file.name || 'Image').replace(/\.[^.]+$/, '').slice(0, 22), asp);
+      builderAddImageFromAsset(key, cleanName, asp);
     };
-    probe.onerror = () => builderAddImageFromAsset(key, 'Image', 1);
+    probe.onerror = () => builderAddImageFromAsset(key, cleanName, 1);
     probe.src = dataUrl;
-    if (typeof showToast === 'function') showToast('Image layer added.');
+    if (typeof showToast === 'function') showToast(`${isSvg ? 'SVG vector' : 'PNG/image'} added to Element Library & canvas.`);
   } catch (err) {
-    if (typeof showToast === 'function') showToast('Could not load that image.');
+    console.warn(err);
+    if (typeof showToast === 'function') showToast('Could not read that SVG/PNG file.');
   }
+}
+
+async function builderUploadImageElement(event) {
+  return builderUploadSvgOrPng(event);
 }
 
 async function builderReplaceSelectedImage(event) {
@@ -793,9 +1334,16 @@ async function builderReplaceSelectedImage(event) {
   const item = builderSelectedItem();
   if (!file || !item || item.type !== 'image') return;
   try {
-    const isPng = file.type === 'image/png' || file.type === 'image/webp';
-    const dataUrl = await loadImageFile(file, 1400, 1400, isPng ? 'image/png' : 'image/jpeg', 0.9);
-    const key = builderUid('asset');
+    const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '');
+    let dataUrl = '';
+    if (isSvg) {
+      const sanitized = builderSanitizeSvgText(await file.text());
+      dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sanitized);
+    } else {
+      const isPng = file.type === 'image/png' || file.type === 'image/webp';
+      dataUrl = await loadImageFile(file, 1400, 1400, isPng ? 'image/png' : 'image/jpeg', 0.92);
+    }
+    const key = builderUid(isSvg ? 'svg' : 'asset');
     builderEnsureStudioDefaults();
     config.customLayoutAssets[key] = dataUrl;
     if (typeof preloadCustomLayoutAssets === 'function') preloadCustomLayoutAssets();
@@ -803,6 +1351,7 @@ async function builderReplaceSelectedImage(event) {
     item.assetKey = key;
     renderBuilderCanvas();
     builderRenderInspector();
+    builderRenderElementLibrary();
     if (typeof showToast === 'function') showToast('Image replaced.');
   } catch (err) {
     if (typeof showToast === 'function') showToast('Could not replace image.');
@@ -838,7 +1387,7 @@ async function builderUploadFont(event) {
     if (typeof loadCustomUploadedFonts === 'function') await loadCustomUploadedFonts();
     const sel = builderSelectedItem();
     if (sel && sel.type === 'text') {
-      sel.fontFamily = `'${family}', sans-serif`;
+      sel.fontFamily = `'${family}', 'Space Grotesk', sans-serif`;
       renderBuilderCanvas();
     }
     builderRenderInspector();
@@ -876,71 +1425,224 @@ function builderAddSticker(def) {
   builderRenderLayers();
 }
 
-function builderBuildStickerTray() {
-  const grid = document.getElementById('builder-sticker-grid');
+function builderAddLibraryElement(defOrId) {
+  if (!defOrId || !builderDraft) return;
+  const def = typeof defOrId === 'string'
+    ? (typeof ELEMENT_LIBRARY_ITEMS !== 'undefined' ? ELEMENT_LIBRARY_ITEMS.find(x => x.id === defOrId) : null)
+    : defOrId;
+  if (!def) return;
+  if (def.itemType === 'shape') {
+    builderAddShape(def.key, def.label);
+  } else if (def.itemType === 'frame') {
+    builderAddFrame(def.key, def.label);
+  } else if (def.itemType === 'pattern') {
+    builderAddPattern(def.key, def.label);
+  } else if (def.itemType === 'image') {
+    const img = typeof getCustomAssetImage === 'function' ? getCustomAssetImage(def.key) : null;
+    const asp = (img && img.naturalWidth && img.naturalHeight) ? (img.naturalWidth / img.naturalHeight) : 1;
+    builderAddImageFromAsset(def.key, def.label || 'Uploaded Art', asp);
+  } else {
+    builderAddSticker({
+      kind: def.kind || 'vector',
+      key: def.key,
+      emoji: def.emoji || '',
+      label: def.label,
+      defaultColor: def.defaultColor || '#28231F'
+    });
+  }
+}
+
+async function builderDeleteUploadedAsset(assetKey, e) {
+  if (e) e.stopPropagation();
+  if (!assetKey) return;
+  if (config.customStickerImages4R) delete config.customStickerImages4R[assetKey];
+  if (config.customLayoutAssets) delete config.customLayoutAssets[assetKey];
+  if (typeof customStickerImageCache === 'object') delete customStickerImageCache[assetKey];
+  if (typeof customLayoutAssetCache === 'object') delete customLayoutAssetCache[assetKey];
+  await persistHeavyConfig();
+  builderRenderElementLibrary();
+  if (typeof showToast === 'function') showToast('Uploaded asset removed from library.');
+}
+
+function builderDrawElementThumbCanvas(c, def) {
+  const ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+  if (def.itemType === 'shape') {
+    const isLine = ['line', 'dashed-line', 'double-line', 'divider', 'arrow-right', 'arrow-double', 'curved-arrow', 'swash'].includes(def.key);
+    drawCustomShapeItem(ctx, {
+      shapeType: def.key,
+      x: 10,
+      y: isLine ? h * 0.25 : 10,
+      w: w - 20,
+      h: isLine ? h * 0.5 : h - 20,
+      fillColor: isLine ? '' : '#EAE5DA',
+      strokeColor: '#28231F',
+      strokeWidth: isLine ? 3 : 2,
+      strokeStyle: def.key === 'dashed-line' ? 'dashed' : 'solid',
+      radius: 8,
+      opacity: 1
+    });
+  } else if (def.itemType === 'frame') {
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    drawDecorativeFrameBox(ctx, w - 24, h - 24, def.key, '#28231F', '#C2A676', 2.5, 4);
+    ctx.restore();
+  } else if (def.itemType === 'pattern') {
+    drawCustomPatternItem(ctx, {
+      patternStyle: def.key,
+      x: 8,
+      y: 8,
+      w: w - 16,
+      h: h - 16,
+      color: '#28231F',
+      secondaryColor: '#C2A676',
+      patternScale: 14,
+      radius: 6,
+      opacity: 0.9
+    });
+  } else if (def.kind === 'emoji') {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '28px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.fillText(def.emoji || '✨', w / 2, h / 2 + 2);
+  } else if (typeof drawVectorSticker === 'function') {
+    ctx.save();
+    ctx.translate(8, 8);
+    drawVectorSticker(ctx, def.key, w - 16, h - 16, def.defaultColor || '#28231F');
+    ctx.restore();
+  }
+}
+
+function builderRenderElementLibrary() {
+  const catsEl = document.getElementById('builder-el-cats');
+  const grid = document.getElementById('builder-element-grid');
   if (!grid) return;
-  grid.innerHTML = '';
 
-  BUILDER_STICKERS.forEach(def => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'builder-sticker-btn';
-    btn.title = 'Add ' + def.label;
-    btn.onclick = () => builderAddSticker(def);
+  if (catsEl) {
+    catsEl.innerHTML = '';
+    STUDIO_ELEMENT_CATEGORIES.forEach(([catKey, catLabel]) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'studio-el-cat-btn' + (builderElLibCategory === catKey ? ' active' : '');
+      btn.textContent = catLabel;
+      btn.onclick = () => builderSetElementCategory(catKey);
+      catsEl.appendChild(btn);
+    });
+  }
 
-    if (def.kind === 'emoji') {
-      const em = document.createElement('div');
-      em.className = 'st-emoji';
-      em.textContent = def.emoji;
-      btn.appendChild(em);
-    } else {
-      const c = document.createElement('canvas');
-      c.width = 64; c.height = 64;
-      drawVectorSticker(c.getContext('2d'), def.key, 64, 64, def.defaultColor);
-      btn.appendChild(c);
-    }
-    const lbl = document.createElement('span');
-    lbl.textContent = def.label;
-    btn.appendChild(lbl);
-    grid.appendChild(btn);
+  const baseList = (typeof ELEMENT_LIBRARY_ITEMS !== 'undefined' && Array.isArray(ELEMENT_LIBRARY_ITEMS))
+    ? ELEMENT_LIBRARY_ITEMS.slice()
+    : BUILDER_STICKERS.map(st => ({
+        id: 'stk-' + st.key, itemType: 'sticker', key: st.key, kind: st.kind,
+        emoji: st.emoji || '', defaultColor: st.defaultColor || '#28231F',
+        category: st.category || 'stickers', label: st.label, tags: st.tags || ''
+      }));
+
+  // Append uploaded PNG/SVG assets & Brand Kit assets deduplicated
+  const uploadedSeen = new Set();
+  const upMap = Object.assign({}, (config && config.customLayoutAssets) || {}, (config && config.customStickerImages4R) || {});
+  Object.keys(upMap).forEach(key => {
+    const src = upMap[key];
+    if (!src || uploadedSeen.has(key)) return;
+    uploadedSeen.add(key);
+    const isSvg = src.startsWith('data:image/svg+xml');
+    baseList.push({
+      id: 'up-' + key,
+      itemType: 'image',
+      key,
+      src,
+      isUploaded: true,
+      category: 'uploads',
+      label: isSvg ? 'Uploaded SVG' : 'Uploaded PNG',
+      tags: isSvg ? 'svg vector uploaded custom' : 'png image uploaded custom'
+    });
   });
 
-  const customMap = (config && config.customStickerImages4R) || {};
-  Object.keys(customMap).forEach(key => {
-    const src = customMap[key];
-    if (!src) return;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'builder-sticker-btn';
-    btn.title = 'Add custom PNG sticker';
-    btn.onclick = () => builderAddSticker({ kind: 'image', key, label: 'Custom PNG' });
-    const img = document.createElement('img');
-    img.src = src;
-    img.alt = 'Custom sticker';
+  const kit = (config && config.brandKit) || {};
+  (kit.logos || []).forEach(l => {
+    if (!l || !l.id || uploadedSeen.has(l.id)) return;
+    uploadedSeen.add(l.id);
+    baseList.push({
+      id: 'kit-' + l.id, itemType: 'image', key: l.id, src: l.dataUrl,
+      category: 'uploads', label: l.name || 'Brand Logo', tags: 'brand logo uploaded'
+    });
+  });
+  (kit.assets || []).forEach(a => {
+    if (!a || !a.id || uploadedSeen.has(a.id)) return;
+    uploadedSeen.add(a.id);
+    baseList.push({
+      id: 'kit-' + a.id, itemType: 'image', key: a.id, src: a.dataUrl,
+      category: 'uploads', label: a.name || 'Brand Asset', tags: 'brand asset uploaded'
+    });
+  });
+
+  const q = builderElLibQuery;
+  const filtered = baseList.filter(item => {
+    if (builderElLibCategory !== 'all' && item.category !== builderElLibCategory) return false;
+    if (!q) return true;
+    const hay = `${item.label || ''} ${item.tags || ''} ${item.category || ''} ${item.key || ''}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  grid.innerHTML = '';
+  if (!filtered.length) {
+    const empty = document.createElement('div');
+    empty.className = 'studio-el-empty';
+    empty.textContent = builderElLibCategory === 'uploads'
+      ? 'No uploaded PNG or SVG graphics yet. Tap "+ Upload PNG / SVG" above.'
+      : 'No matching elements found. Try clearing your search or switching category.';
+    grid.appendChild(empty);
+    return;
+  }
+
+  filtered.forEach(def => {
+    const card = document.createElement('div');
+    card.className = 'studio-el-card';
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
+    card.title = 'Add ' + def.label;
+    card.onclick = () => builderAddLibraryElement(def);
+    card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); builderAddLibraryElement(def); } };
+
+    if (def.itemType === 'image' && def.src) {
+      const img = document.createElement('img');
+      img.src = def.src;
+      img.alt = def.label;
+      card.appendChild(img);
+    } else {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      builderDrawElementThumbCanvas(c, def);
+      card.appendChild(c);
+    }
+
     const lbl = document.createElement('span');
-    lbl.textContent = 'Custom PNG';
-    btn.append(img, lbl);
-    grid.appendChild(btn);
+    lbl.className = 'studio-el-card-lbl';
+    lbl.textContent = def.label;
+    card.appendChild(lbl);
+
+    if (def.isUploaded) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'studio-el-del-btn';
+      del.title = 'Delete uploaded graphic';
+      del.textContent = '×';
+      del.onclick = (e) => builderDeleteUploadedAsset(def.key, e);
+      card.appendChild(del);
+    }
+
+    grid.appendChild(card);
   });
 }
 
+function builderBuildStickerTray() {
+  builderRenderElementLibrary();
+}
+
 async function builderUploadSticker(event) {
-  const file = event.target.files && event.target.files[0];
-  event.target.value = '';
-  if (!file) return;
-  try {
-    const data = await loadImageFile(file, 600, 600, 'image/png', 0.92);
-    const key = builderUid('upstk');
-    if (!config.customStickerImages4R) config.customStickerImages4R = {};
-    config.customStickerImages4R[key] = data;
-    preloadCustomStickers();
-    await persistHeavyConfig();
-    builderBuildStickerTray();
-    builderAddSticker({ kind: 'image', key, label: 'Custom PNG' });
-    showToast('Custom sticker uploaded and added.');
-  } catch (e) {
-    showToast('Could not read that sticker image.');
-  }
+  return builderUploadSvgOrPng(event);
 }
 
 /* ---------- Canvas Zoom, Guides, and Rendering ---------- */
@@ -1415,7 +2117,8 @@ function builderOnPointerMove(e) {
       item.y = Math.max(-item.h + 40, Math.min(builderDrag.pageH - 40, ny));
     }
   } else {
-    const minSize = item.type === 'shape' && item.shapeType === 'line' ? 12 : (item.type === 'sticker' ? 32 : 40);
+    const isLineShape = item.type === 'shape' && ['line', 'dashed-line', 'double-line', 'divider', 'arrow-right', 'arrow-double', 'curved-arrow', 'swash'].includes(item.shapeType);
+    const minSize = isLineShape ? 12 : (item.type === 'sticker' ? 32 : 40);
     let x = builderDrag.origX;
     let y = builderDrag.origY;
     let w = builderDrag.origW;
@@ -1561,24 +2264,35 @@ function builderRenderInspector() {
   const typeLabel = {
     slot: `Photo Slot · Pose ${item.pose}`,
     text: 'Text Layer',
-    shape: 'Shape Layer',
-    image: 'Image Layer',
+    shape: 'Shape / Line Layer',
+    image: 'Image / SVG Layer',
     frame: 'Frame Layer',
-    sticker: 'Sticker Layer'
+    pattern: 'Pattern Layer',
+    sticker: 'Sticker / Graphic Layer'
   }[item.type] || 'Layer';
 
   let specificHtml = '';
   if (item.type === 'slot') {
+    const maskOpts = [
+      ['rect', 'Rect'], ['rounded', 'Rounded'], ['square', 'Square'],
+      ['circle', 'Circle'], ['oval', 'Oval'], ['arch', 'Arch'],
+      ['heart', 'Heart'], ['star', 'Star'], ['hexagon', 'Hexagon'],
+      ['diamond', 'Diamond'], ['scallop', 'Scallop']
+    ];
+    if (item.maskShape === 'custom' && Array.isArray(item.customMaskPath)) {
+      maskOpts.push(['custom', 'Custom Path']);
+    }
+    const curMask = String(item.maskShape || 'rect').toLowerCase();
     specificHtml = `
       <div class="builder-row-2">
         <div class="builder-field">
           <label>Photo Pose #</label>
           <select id="insp-pose" onchange="builderMutate('pose', Number(this.value))">
-            ${[1,2,3,4,5,6,7,8].map(p => `<option value="${p}" ${Number(item.pose) === p ? 'selected' : ''}>Pose ${p}</option>`).join('')}
+            ${[1,2,3,4,5,6,7,8,9].map(p => `<option value="${p}" ${Number(item.pose) === p ? 'selected' : ''}>Pose ${p}</option>`).join('')}
           </select>
         </div>
         <div class="builder-field">
-          <label>Fit Mode</label>
+          <label>Fit / Fill Mode</label>
           <div class="builder-chip-row">
             <button type="button" class="builder-mini-btn ${(item.fitMode || 'cover') === 'cover' ? 'active' : ''}" onclick="builderMutate('fitMode', 'cover', true)">Fill</button>
             <button type="button" class="builder-mini-btn ${item.fitMode === 'contain' ? 'active' : ''}" onclick="builderMutate('fitMode', 'contain', true)">Fit</button>
@@ -1587,14 +2301,12 @@ function builderRenderInspector() {
         </div>
       </div>
 
+      ${item.fitMode === 'contain' ? `
       <div class="builder-row-2">
         <div class="builder-field">
-          <label>Photo Mask Shape</label>
-          <select onchange="builderChangeSlotMaskShape(this.value)">
-            ${[['rect','Rectangle'],['square','Square (1:1)'],['circle','Circle'],['oval','Oval / Ellipse'],['arch','Editorial Arch'],['custom','Custom Mask Contour']].map(([val, lbl]) =>
-              `<option value="${val}" ${(item.maskShape || 'rect') === val ? 'selected' : ''}>${lbl}</option>`
-            ).join('')}
-          </select>
+          <label>Fit Mat Background</label>
+          <input type="color" value="${item.matColor || '#FAF7F0'}" oninput="builderMutate('matColor', this.value)" />
+          ${builderBrandSwatchesHtml('matColor')}
         </div>
         <div class="builder-field">
           <label>Aspect Ratio</label>
@@ -1606,23 +2318,47 @@ function builderRenderInspector() {
             <button type="button" class="builder-mini-btn" onclick="builderAspect(2,3)">2:3</button>
           </div>
         </div>
+      </div>` : `
+      <div class="builder-field">
+        <label>Aspect Ratio Presets</label>
+        <div class="builder-chip-row">
+          <button type="button" class="builder-mini-btn" onclick="builderAspect(4,3)">4:3</button>
+          <button type="button" class="builder-mini-btn" onclick="builderAspect(3,4)">3:4</button>
+          <button type="button" class="builder-mini-btn" onclick="builderAspect(1,1)">1:1</button>
+          <button type="button" class="builder-mini-btn" onclick="builderAspect(16,9)">16:9</button>
+          <button type="button" class="builder-mini-btn" onclick="builderAspect(2,3)">2:3</button>
+        </div>
+      </div>`}
+
+      <div class="builder-field">
+        <label>Photo Mask Shape</label>
+        <div class="studio-mask-grid">
+          ${maskOpts.map(([val, lbl]) =>
+            `<button type="button" class="builder-mini-btn ${curMask === val ? 'active' : ''}" onclick="builderChangeSlotMaskShape('${val}')">${lbl}</button>`
+          ).join('')}
+        </div>
       </div>
+
       <div class="builder-row-2">
         <div class="builder-field">
           <label>Rotation (${item.rotation || 0}°)</label>
           <input type="range" id="insp-rot" min="-180" max="180" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value))" />
         </div>
-        ${item.maskShape === 'custom' && Array.isArray(item.customMaskPath) ? `
+        ${curMask === 'custom' && Array.isArray(item.customMaskPath) ? `
         <div class="builder-field">
           <label>Custom Mask</label>
           <div class="builder-chip-row">
             <span class="hint" style="margin:0;">${item.customMaskPath.length} pts</span>
             <button type="button" class="builder-mini-btn" onclick="builderChangeSlotMaskShape('rect')">Reset to Rect</button>
           </div>
-        </div>` : '<div></div>'}
+        </div>` : `
+        <div class="builder-field">
+          <label>Corner Radius (${item.radius || 0}px)</label>
+          <input type="range" min="0" max="240" value="${item.radius || 0}" oninput="builderMutate('radius', Number(this.value))" />
+        </div>`}
       </div>
 
-      <div class="studio-section-divider">Crop &amp; Position</div>
+      <div class="studio-section-divider">Crop &amp; Reposition</div>
       <div class="builder-row-2">
         <div class="builder-field">
           <label>Crop Zoom (${Number(item.cropZoom || 1).toFixed(2)}×)</label>
@@ -1647,10 +2383,10 @@ function builderRenderInspector() {
         </div>
       </div>
 
-      <div class="studio-section-divider">Tone, Filter &amp; Frame</div>
+      <div class="studio-section-divider">Tone, Filters &amp; Borders</div>
       <div class="builder-row-2">
         <div class="builder-field">
-          <label>Photo Filter</label>
+          <label>Color Preset</label>
           <select onchange="builderMutate('slotFilter', this.value)">
             ${[['none','Natural'],['warm','Warm Studio'],['cool','Cool Editorial'],['mono','Monochrome'],['vintage','Vintage Film'],['softglow','Soft Glow']].map(([val, lbl]) =>
               `<option value="${val}" ${(item.slotFilter || 'none') === val ? 'selected' : ''}>${lbl}</option>`
@@ -1660,7 +2396,7 @@ function builderRenderInspector() {
         <div class="builder-field">
           <label>Decorative Frame</label>
           <select onchange="builderMutate('frameStyle', this.value)">
-            ${[['none','Clean Edge'],['polaroid','Polaroid Mat'],['double-hairline','Double Hairline'],['corner-brackets','Corner Brackets'],['editorial-mat','Gallery Mat'],['film-border','35mm Film'],['stamp-edge','Stamp Edge']].map(([val, lbl]) =>
+            ${[['none','Clean Edge'],['polaroid','Polaroid Mat'],['double-hairline','Double Hairline'],['corner-brackets','Corner Brackets'],['editorial-mat','Gallery Mat'],['film-border','35mm Film'],['stamp-edge','Stamp Edge'],['tick-border','Ruler Ticks'],['minimal-card','Minimal Card']].map(([val, lbl]) =>
               `<option value="${val}" ${(item.frameStyle || 'none') === val ? 'selected' : ''}>${lbl}</option>`
             ).join('')}
           </select>
@@ -1669,39 +2405,59 @@ function builderRenderInspector() {
       <div class="builder-row-2">
         <div class="builder-field">
           <label>Brightness (${item.brightness ?? 100}%)</label>
-          <input type="range" min="60" max="140" value="${item.brightness ?? 100}" oninput="builderMutate('brightness', Number(this.value))" />
+          <input type="range" min="50" max="150" value="${item.brightness ?? 100}" oninput="builderMutate('brightness', Number(this.value))" />
         </div>
         <div class="builder-field">
           <label>Contrast (${item.contrast ?? 100}%)</label>
-          <input type="range" min="60" max="150" value="${item.contrast ?? 100}" oninput="builderMutate('contrast', Number(this.value))" />
+          <input type="range" min="50" max="160" value="${item.contrast ?? 100}" oninput="builderMutate('contrast', Number(this.value))" />
         </div>
       </div>
       <div class="builder-row-2">
         <div class="builder-field">
-          <label>Corner Radius (${item.radius || 0}px)</label>
-          <input type="range" min="0" max="160" value="${item.radius || 0}" oninput="builderMutate('radius', Number(this.value))" />
+          <label>Saturation (${item.saturation ?? 100}%)</label>
+          <input type="range" min="0" max="200" value="${item.saturation ?? 100}" oninput="builderMutate('saturation', Number(this.value))" />
         </div>
+        <div class="builder-field">
+          <label>Grayscale (${item.grayscale ?? 0}%)</label>
+          <input type="range" min="0" max="100" value="${item.grayscale ?? 0}" oninput="builderMutate('grayscale', Number(this.value))" />
+        </div>
+      </div>
+      <div class="builder-row-2">
         <div class="builder-field">
           <label>Border (${item.borderWidth || 0}px)</label>
           <input type="range" min="0" max="40" value="${item.borderWidth || 0}" oninput="builderMutate('borderWidth', Number(this.value))" />
-        </div>
-      </div>
-      <div class="builder-row-2">
-        <div class="builder-field">
-          <label>Border / Frame Color</label>
-          <input type="color" value="${item.borderColor || '#ffffff'}" oninput="builderMutate('borderColor', this.value)" />
-          ${builderBrandSwatchesHtml('borderColor')}
         </div>
         <div class="builder-field">
           <label>Opacity (${Math.round((item.opacity ?? 1) * 100)}%)</label>
           <input type="range" min="10" max="100" value="${Math.round((item.opacity ?? 1) * 100)}" oninput="builderMutate('opacity', Number(this.value)/100)" />
         </div>
+      </div>
+      <div class="builder-field">
+        <label>Border / Frame Color</label>
+        <input type="color" value="${item.borderColor || '#ffffff'}" oninput="builderMutate('borderColor', this.value)" />
+        ${builderBrandSwatchesHtml('borderColor')}
       </div>`;
   } else if (item.type === 'text') {
     const fonts = typeof getAllBuilderFonts === 'function' ? getAllBuilderFonts() : BUILDER_FONTS;
-    const fontOpts = fonts.map(f =>
-      `<option value="${f.value.replace(/"/g, '&quot;')}" ${item.fontFamily === f.value ? 'selected' : ''}>${f.isCustom ? '[Custom] ' : ''}${f.label}</option>`
-    ).join('');
+    const primaryCur = typeof extractPrimaryFontName === 'function' ? extractPrimaryFontName(item.fontFamily) : '';
+    const fontOpts = fonts.map(f => {
+      const sel = item.fontFamily === f.value || (primaryCur && (primaryCur === f.family || (typeof extractPrimaryFontName === 'function' && primaryCur === extractPrimaryFontName(f.value))));
+      return `<option value="${f.value.replace(/"/g, '&quot;')}" ${sel ? 'selected' : ''}>${f.isCustom ? '[Custom] ' : ''}${f.label}</option>`;
+    }).join('');
+    const fontPreviews = fonts.map((f, idx) => {
+      if (builderFontQuery && !f.label.toLowerCase().includes(builderFontQuery)) return '';
+      const sel = item.fontFamily === f.value || (primaryCur && (primaryCur === f.family || (typeof extractPrimaryFontName === 'function' && primaryCur === extractPrimaryFontName(f.value))));
+      return `<button type="button" class="studio-font-chip ${sel ? 'active' : ''}" style="font-family:${escapeHtml(f.value)};" onclick="builderSelectFontByIndex(${idx})">
+        <span>${escapeHtml(f.label)}</span>
+        <span class="studio-font-sample">Aa 26</span>
+      </button>`;
+    }).join('');
+    const customFontsHtml = (config.customFonts4R || []).map(f => `
+      <div class="studio-custom-font-row">
+        <span style="font-family:'${escapeHtml(f.family)}', sans-serif; font-size:13px;">${escapeHtml(f.label)} · AaBb</span>
+        <button type="button" class="builder-mini-btn" onclick="builderRemoveCustomFont('${f.id}')">Del</button>
+      </div>`).join('');
+    const curMode = item.textMode || 'horizontal';
     specificHtml = `
       <div class="builder-field">
         <label>Text Content</label>
@@ -1712,28 +2468,87 @@ function builderRenderInspector() {
           <button type="button" class="builder-mini-btn" onclick="builderAppendToken('{note}')">+ Note</button>
         </div>
       </div>
+
+      <div class="studio-section-divider">Font &amp; Custom Typefaces</div>
       <div class="builder-row-2">
         <div class="builder-field">
-          <label>Font Family</label>
-          <select onchange="builderMutate('fontFamily', this.value)">${fontOpts}</select>
+          <label>Selected Font</label>
+          <select onchange="builderMutate('fontFamily', this.value, true)">${fontOpts}</select>
         </div>
         <div class="builder-field">
-          <label>Weight</label>
-          <select onchange="builderMutate('fontWeight', this.value)">
-            ${['400','500','600','700','900'].map(w => `<option value="${w}" ${String(item.fontWeight || '700') === w ? 'selected' : ''}>${w}</option>`).join('')}
-          </select>
+          <label>Weight &amp; Fallback</label>
+          <div class="studio-inline-row">
+            <select onchange="builderMutate('fontWeight', this.value)" title="Font weight">
+              ${['300','400','500','600','700','900'].map(w => `<option value="${w}" ${String(item.fontWeight || '700') === w ? 'selected' : ''}>${w}</option>`).join('')}
+            </select>
+            <select onchange="builderMutate('fontFallback', this.value)" title="Graceful fallback font">
+              ${[["'Space Grotesk', sans-serif",'Sans'],["'Playfair Display', serif",'Serif'],["'Courier Prime', monospace",'Mono']].map(([v, l]) =>
+                `<option value="${v.replace(/"/g, '&quot;')}" ${(item.fontFallback || "'Space Grotesk', sans-serif") === v ? 'selected' : ''}>FB: ${l}</option>`
+              ).join('')}
+            </select>
+          </div>
         </div>
       </div>
+      <div class="builder-field">
+        <div class="studio-inline-row" style="justify-content:space-between;">
+          <input type="search" id="studio-font-search-input" class="studio-mini-search" value="${escapeHtml(builderFontQuery)}" placeholder="Search fonts…" oninput="builderSetFontFilter(this.value)" />
+          <label class="builder-mini-btn builder-upload-btn" title="Upload custom TTF, OTF, or WOFF2 font">+ TTF/OTF<input type="file" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff2" hidden onchange="builderUploadFont(event)" /></label>
+        </div>
+        <div id="builder-font-picker" class="studio-font-picker">${fontPreviews || '<span class="hint">No matching fonts</span>'}</div>
+        ${customFontsHtml ? `<div class="studio-custom-fonts-list">${customFontsHtml}</div>` : ''}
+      </div>
+
+      <div class="studio-section-divider">Spacing, Alignment &amp; Path</div>
       <div class="builder-row-2">
         <div class="builder-field">
           <label>Size (${item.fontSize || 48}px)</label>
-          <input type="range" id="insp-font-size" min="12" max="180" value="${item.fontSize || 48}" oninput="builderMutate('fontSize', Number(this.value))" />
+          <input type="range" id="insp-font-size" min="10" max="200" value="${item.fontSize || 48}" oninput="builderMutate('fontSize', Number(this.value))" />
         </div>
         <div class="builder-field">
           <label>Letter Spacing (${item.letterSpacing || 0}px)</label>
-          <input type="range" min="0" max="20" value="${item.letterSpacing || 0}" oninput="builderMutate('letterSpacing', Number(this.value))" />
+          <input type="range" min="-4" max="30" value="${item.letterSpacing || 0}" oninput="builderMutate('letterSpacing', Number(this.value))" />
         </div>
       </div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Line Height (${Number(item.lineHeight || 1.18).toFixed(2)})</label>
+          <input type="range" min="75" max="250" step="5" value="${Math.round((item.lineHeight || 1.18) * 100)}" oninput="builderMutate('lineHeight', Number(this.value)/100)" />
+        </div>
+        <div class="builder-field">
+          <label>Style &amp; Align</label>
+          <div class="builder-chip-row">
+            <button type="button" class="builder-mini-btn ${item.align === 'left' ? 'active' : ''}" onclick="builderMutate('align', 'left', true)">L</button>
+            <button type="button" class="builder-mini-btn ${(!item.align || item.align === 'center') ? 'active' : ''}" onclick="builderMutate('align', 'center', true)">C</button>
+            <button type="button" class="builder-mini-btn ${item.align === 'right' ? 'active' : ''}" onclick="builderMutate('align', 'right', true)">R</button>
+            <button type="button" class="builder-mini-btn ${item.italic ? 'active' : ''}" onclick="builderMutate('italic', !builderSelectedItem().italic, true)"><i>I</i></button>
+            <button type="button" class="builder-mini-btn ${item.uppercase ? 'active' : ''}" onclick="builderMutate('uppercase', !builderSelectedItem().uppercase, true)">AA</button>
+          </div>
+        </div>
+      </div>
+      <div class="builder-field">
+        <label>Text Orientation / Curve Mode</label>
+        <div class="builder-chip-row">
+          <button type="button" class="builder-mini-btn ${curMode === 'horizontal' ? 'active' : ''}" onclick="builderMutate('textMode', 'horizontal', true)">Horizontal</button>
+          <button type="button" class="builder-mini-btn ${curMode === 'vertical' ? 'active' : ''}" onclick="builderMutate('textMode', 'vertical', true)">Vertical ↓</button>
+          <button type="button" class="builder-mini-btn ${curMode === 'curved' ? 'active' : ''}" onclick="builderMutate('textMode', 'curved', true)">Curved ⌒</button>
+        </div>
+      </div>
+      ${curMode === 'curved' ? `
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Curve Direction</label>
+          <div class="builder-chip-row">
+            <button type="button" class="builder-mini-btn ${(item.curveDirection || 'up') === 'up' ? 'active' : ''}" onclick="builderMutate('curveDirection', 'up', true)">Arch Up ⌒</button>
+            <button type="button" class="builder-mini-btn ${item.curveDirection === 'down' ? 'active' : ''}" onclick="builderMutate('curveDirection', 'down', true)">Smile Down ⌣</button>
+          </div>
+        </div>
+        <div class="builder-field">
+          <label>Curve Radius (${item.curveRadius || 240}px)</label>
+          <input type="range" min="80" max="800" value="${item.curveRadius || 240}" oninput="builderMutate('curveRadius', Number(this.value))" />
+        </div>
+      </div>` : ''}
+
+      <div class="studio-section-divider">Color, Box &amp; Effects</div>
       <div class="builder-row-2">
         <div class="builder-field">
           <label>Text Color</label>
@@ -1751,54 +2566,59 @@ function builderRenderInspector() {
       </div>
       <div class="builder-row-2">
         <div class="builder-field">
-          <label>Style &amp; Align</label>
-          <div class="builder-chip-row">
-            <button type="button" class="builder-mini-btn ${item.align === 'left' ? 'active' : ''}" onclick="builderMutate('align', 'left', true)">L</button>
-            <button type="button" class="builder-mini-btn ${(!item.align || item.align === 'center') ? 'active' : ''}" onclick="builderMutate('align', 'center', true)">C</button>
-            <button type="button" class="builder-mini-btn ${item.align === 'right' ? 'active' : ''}" onclick="builderMutate('align', 'right', true)">R</button>
-            <button type="button" class="builder-mini-btn ${item.italic ? 'active' : ''}" onclick="builderMutate('italic', !builderSelectedItem().italic, true)"><i>I</i></button>
-            <button type="button" class="builder-mini-btn ${item.uppercase ? 'active' : ''}" onclick="builderMutate('uppercase', !builderSelectedItem().uppercase, true)">AA</button>
-          </div>
+          <label>Box Radius (${item.bgRadius || 0}px)</label>
+          <input type="range" min="0" max="80" value="${item.bgRadius || 0}" oninput="builderMutate('bgRadius', Number(this.value))" />
         </div>
         <div class="builder-field">
-          <label>Opacity (${Math.round((item.opacity ?? 1) * 100)}%)</label>
-          <input type="range" min="10" max="100" value="${Math.round((item.opacity ?? 1) * 100)}" oninput="builderMutate('opacity', Number(this.value)/100)" />
+          <label>Box Padding (${item.bgPadding ?? 14}px)</label>
+          <input type="range" min="0" max="48" value="${item.bgPadding ?? 14}" oninput="builderMutate('bgPadding', Number(this.value))" />
         </div>
       </div>
-      <div class="studio-section-divider">Outline &amp; Shadow</div>
       <div class="builder-row-2">
         <div class="builder-field">
           <label>Outline (${item.strokeWidth || 0}px)</label>
           <div class="studio-inline-row">
             <input type="color" value="${item.strokeColor || '#ffffff'}" oninput="builderMutate('strokeColor', this.value)" />
-            <input type="range" min="0" max="12" value="${item.strokeWidth || 0}" oninput="builderMutate('strokeWidth', Number(this.value))" />
+            <input type="range" min="0" max="16" value="${item.strokeWidth || 0}" oninput="builderMutate('strokeWidth', Number(this.value))" />
           </div>
         </div>
         <div class="builder-field">
           <label>Shadow Blur (${item.shadowBlur || 0}px)</label>
           <div class="studio-inline-row">
             <input type="color" value="${item.shadowColor && item.shadowColor.startsWith('#') ? item.shadowColor : '#000000'}" oninput="builderMutate('shadowColor', this.value)" />
-            <input type="range" min="0" max="28" value="${item.shadowBlur || 0}" oninput="builderMutate('shadowBlur', Number(this.value))" />
+            <input type="range" min="0" max="32" value="${item.shadowBlur || 0}" oninput="builderMutate('shadowBlur', Number(this.value))" />
           </div>
         </div>
       </div>
       <div class="builder-row-2">
         <div class="builder-field">
-          <label>Shadow Y (${item.shadowOffsetY || 0}px)</label>
-          <input type="range" min="-16" max="16" value="${item.shadowOffsetY || 0}" oninput="builderMutate('shadowOffsetY', Number(this.value))" />
+          <label>Shadow X / Y (${item.shadowOffsetX || 0} / ${item.shadowOffsetY || 0})</label>
+          <div class="studio-inline-row">
+            <input type="range" min="-24" max="24" value="${item.shadowOffsetX || 0}" oninput="builderMutate('shadowOffsetX', Number(this.value))" title="Shadow X offset" />
+            <input type="range" min="-24" max="24" value="${item.shadowOffsetY || 0}" oninput="builderMutate('shadowOffsetY', Number(this.value))" title="Shadow Y offset" />
+          </div>
         </div>
         <div class="builder-field">
-          <label>Rotation (${item.rotation || 0}°)</label>
-          <input type="range" id="insp-rot" min="-180" max="180" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value))" />
+          <label>Opacity (${Math.round((item.opacity ?? 1) * 100)}%) · Rot (${item.rotation || 0}°)</label>
+          <div class="studio-inline-row">
+            <input type="range" min="10" max="100" value="${Math.round((item.opacity ?? 1) * 100)}" oninput="builderMutate('opacity', Number(this.value)/100)" title="Text opacity" />
+            <input type="range" id="insp-rot" min="-180" max="180" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value))" title="Text rotation" />
+          </div>
         </div>
       </div>`;
   } else if (item.type === 'shape') {
+    const shapeChoices = [
+      ['rect','Rectangle'],['pill','Rounded Pill'],['circle','Circle / Oval'],['arch','Editorial Arch'],
+      ['diamond','Diamond'],['hexagon','Hexagon'],['star','Star'],['heart','Heart'],['scallop','Scallop Badge'],
+      ['line','Hairline Rule'],['dashed-line','Dashed Rule'],['double-line','Double Rule'],['divider','Diamond Divider'],
+      ['arrow-right','Arrow'],['arrow-double','Double Arrow'],['curved-arrow','Curved Arrow'],['swash','Curve Flourish']
+    ];
     specificHtml = `
       <div class="builder-row-2">
         <div class="builder-field">
-          <label>Shape Type</label>
+          <label>Shape / Line Type</label>
           <select onchange="builderMutate('shapeType', this.value, true)">
-            ${[['rect','Rectangle'],['pill','Rounded Pill'],['circle','Circle / Oval'],['arch','Editorial Arch'],['line','Hairline Rule']].map(([v, l]) =>
+            ${shapeChoices.map(([v, l]) =>
               `<option value="${v}" ${(item.shapeType || 'rect') === v ? 'selected' : ''}>${l}</option>`
             ).join('')}
           </select>
@@ -1827,6 +2647,7 @@ function builderRenderInspector() {
             <input type="color" value="${item.strokeColor || '#28231F'}" oninput="builderMutate('strokeColor', this.value)" />
             <input type="range" min="0" max="24" value="${item.strokeWidth || 0}" oninput="builderMutate('strokeWidth', Number(this.value))" />
           </div>
+          ${builderBrandSwatchesHtml('strokeColor')}
         </div>
       </div>
       <div class="builder-row-2">
@@ -1835,9 +2656,65 @@ function builderRenderInspector() {
           <input type="range" min="0" max="160" value="${item.radius || 0}" oninput="builderMutate('radius', Number(this.value))" />
         </div>
         <div class="builder-field">
-          <label>Opacity (${Math.round((item.opacity ?? 1) * 100)}%)</label>
-          <input type="range" min="5" max="100" value="${Math.round((item.opacity ?? 1) * 100)}" oninput="builderMutate('opacity', Number(this.value)/100)" />
+          <label>Opacity (${Math.round((item.opacity ?? 1) * 100)}%) · Rot (${item.rotation || 0}°)</label>
+          <div class="studio-inline-row">
+            <input type="range" min="5" max="100" value="${Math.round((item.opacity ?? 1) * 100)}" oninput="builderMutate('opacity', Number(this.value)/100)" />
+            <input type="range" id="insp-rot" min="-180" max="180" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value))" />
+          </div>
         </div>
+      </div>`;
+  } else if (item.type === 'pattern') {
+    const patStyles = [
+      ['polka','Polka Dots'],['checker','Checkerboard'],['diagonal-stripes','Diagonal Stripes'],
+      ['confetti','Confetti Scatter'],['sparkle-field','Starlight Field'],['terrazzo','Terrazzo Flecks'],
+      ['gingham','Soft Gingham'],['crosshatch','Crosshatch Grid']
+    ];
+    specificHtml = `
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Pattern Style</label>
+          <select onchange="builderMutate('patternStyle', this.value, true)">
+            ${patStyles.map(([v, l]) =>
+              `<option value="${v}" ${(item.patternStyle || 'polka') === v ? 'selected' : ''}>${l}</option>`
+            ).join('')}
+          </select>
+        </div>
+        <div class="builder-field">
+          <label>Pattern Scale (${item.patternScale || 44}px)</label>
+          <input type="range" min="16" max="140" value="${item.patternScale || 44}" oninput="builderMutate('patternScale', Number(this.value))" />
+        </div>
+      </div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Primary Ink</label>
+          <input type="color" value="${item.color || '#28231F'}" oninput="builderMutate('color', this.value)" />
+          ${builderBrandSwatchesHtml('color')}
+        </div>
+        <div class="builder-field">
+          <label>Accent Ink</label>
+          <input type="color" value="${item.secondaryColor || '#C2A676'}" oninput="builderMutate('secondaryColor', this.value)" />
+          ${builderBrandSwatchesHtml('secondaryColor')}
+        </div>
+      </div>
+      <div class="builder-row-2">
+        <div class="builder-field">
+          <label>Tile Backdrop</label>
+          <div class="studio-inline-row">
+            <input type="color" value="${item.bgColor || '#FAF7F0'}" oninput="builderMutate('bgColor', this.value)" />
+            <button type="button" class="builder-mini-btn" onclick="builderMutate('bgColor', '', true)">Clear</button>
+          </div>
+        </div>
+        <div class="builder-field">
+          <label>Opacity (${Math.round((item.opacity ?? 0.85) * 100)}%) · Rad (${item.radius || 0}px)</label>
+          <div class="studio-inline-row">
+            <input type="range" min="5" max="100" value="${Math.round((item.opacity ?? 0.85) * 100)}" oninput="builderMutate('opacity', Number(this.value)/100)" />
+            <input type="range" min="0" max="160" value="${item.radius || 0}" oninput="builderMutate('radius', Number(this.value))" />
+          </div>
+        </div>
+      </div>
+      <div class="builder-field">
+        <label>Rotation (${item.rotation || 0}°)</label>
+        <input type="range" id="insp-rot" min="-180" max="180" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value))" />
       </div>`;
   } else if (item.type === 'image') {
     specificHtml = `
@@ -1847,7 +2724,7 @@ function builderRenderInspector() {
           <div class="builder-chip-row">
             <button type="button" class="builder-mini-btn ${(item.fitMode || 'contain') === 'contain' ? 'active' : ''}" onclick="builderMutate('fitMode', 'contain', true)">Fit</button>
             <button type="button" class="builder-mini-btn ${item.fitMode === 'cover' ? 'active' : ''}" onclick="builderMutate('fitMode', 'cover', true)">Fill</button>
-            <label class="builder-mini-btn builder-upload-btn">Replace<input type="file" accept="image/*" hidden onchange="builderReplaceSelectedImage(event)" /></label>
+            <label class="builder-mini-btn builder-upload-btn">Replace<input type="file" accept="image/*,.svg" hidden onchange="builderReplaceSelectedImage(event)" /></label>
           </div>
         </div>
         <div class="builder-field">
@@ -1884,7 +2761,7 @@ function builderRenderInspector() {
         <div class="builder-field">
           <label>Frame Style</label>
           <select onchange="builderMutate('frameStyle', this.value)">
-            ${[['double-hairline','Double Hairline'],['corner-brackets','Corner Brackets'],['editorial-mat','Gallery Mat'],['film-border','35mm Film'],['stamp-edge','Postage Stamp'],['botanical-border','Botanical Vine']].map(([v, l]) =>
+            ${[['double-hairline','Double Hairline'],['corner-brackets','Corner Brackets'],['editorial-mat','Gallery Mat'],['film-border','35mm Film'],['stamp-edge','Postage Stamp'],['botanical-border','Botanical Vine'],['tick-border','Ruler Ticks'],['minimal-card','Minimal Card'],['polaroid','Polaroid Card']].map(([v, l]) =>
               `<option value="${v}" ${(item.frameStyle || 'double-hairline') === v ? 'selected' : ''}>${l}</option>`
             ).join('')}
           </select>
@@ -1912,8 +2789,11 @@ function builderRenderInspector() {
           <input type="range" min="0" max="120" value="${item.radius || 0}" oninput="builderMutate('radius', Number(this.value))" />
         </div>
         <div class="builder-field">
-          <label>Opacity (${Math.round((item.opacity ?? 1) * 100)}%)</label>
-          <input type="range" min="5" max="100" value="${Math.round((item.opacity ?? 1) * 100)}" oninput="builderMutate('opacity', Number(this.value)/100)" />
+          <label>Opacity (${Math.round((item.opacity ?? 1) * 100)}%) · Rot (${item.rotation || 0}°)</label>
+          <div class="studio-inline-row">
+            <input type="range" min="5" max="100" value="${Math.round((item.opacity ?? 1) * 100)}" oninput="builderMutate('opacity', Number(this.value)/100)" />
+            <input type="range" id="insp-rot" min="-180" max="180" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value))" />
+          </div>
         </div>
       </div>`;
   } else {
@@ -1940,7 +2820,7 @@ function builderRenderInspector() {
           <input type="range" id="insp-rot" min="-180" max="180" value="${item.rotation || 0}" oninput="builderMutate('rotation', Number(this.value))" />
         </div>
         <div class="builder-field">
-          <label>Lock Ratio</label>
+          <label>Center on Sheet</label>
           <button type="button" class="builder-mini-btn active" onclick="builderAlignSelection('centerX')">Center X</button>
         </div>
       </div>`;
@@ -1962,6 +2842,34 @@ function builderRenderInspector() {
       <div class="builder-field"><label>W</label><input id="insp-w" type="number" min="12" value="${Math.round(item.w)}" oninput="builderMutate('w', Math.max(12, Number(this.value)))" /></div>
       <div class="builder-field"><label>H</label><input id="insp-h" type="number" min="12" value="${Math.round(item.h)}" oninput="builderMutate('h', Math.max(12, Number(this.value)))" /></div>
     </div>`;
+}
+
+function builderSelectFontByIndex(idx) {
+  const fonts = typeof getAllBuilderFonts === 'function' ? getAllBuilderFonts() : BUILDER_FONTS;
+  const f = fonts[idx];
+  if (!f) return;
+  builderMutate('fontFamily', f.value, true);
+}
+
+function builderSetFontFilter(q) {
+  builderFontQuery = String(q || '').trim().toLowerCase();
+  const picker = document.getElementById('builder-font-picker');
+  const item = builderSelectedItem();
+  if (!picker || !item || item.type !== 'text') {
+    builderRenderInspector();
+    return;
+  }
+  const fonts = typeof getAllBuilderFonts === 'function' ? getAllBuilderFonts() : BUILDER_FONTS;
+  const primaryCur = typeof extractPrimaryFontName === 'function' ? extractPrimaryFontName(item.fontFamily) : '';
+  const html = fonts.map((f, idx) => {
+    if (builderFontQuery && !f.label.toLowerCase().includes(builderFontQuery)) return '';
+    const sel = item.fontFamily === f.value || (primaryCur && (primaryCur === f.family || (typeof extractPrimaryFontName === 'function' && primaryCur === extractPrimaryFontName(f.value))));
+    return `<button type="button" class="studio-font-chip ${sel ? 'active' : ''}" style="font-family:${escapeHtml(f.value)};" onclick="builderSelectFontByIndex(${idx})">
+      <span>${escapeHtml(f.label)}</span>
+      <span class="studio-font-sample">Aa 26</span>
+    </button>`;
+  }).join('');
+  picker.innerHTML = html || '<span class="hint">No matching fonts</span>';
 }
 
 function builderToggleCropPanMode() {
@@ -1986,6 +2894,9 @@ function builderMutate(key, val, refreshInspector) {
   item[key] = val;
   renderBuilderCanvas(!refreshInspector);
   if (key === 'pose' || key === 'text' || key === 'name') builderRenderLayers();
+  if (item.type === 'slot' && (key === 'pose' || key === 'maskShape' || key === 'rotation' || key === 'x' || key === 'y' || key === 'w' || key === 'h')) {
+    builderRenderVariationBar();
+  }
   if (refreshInspector) builderRenderInspector();
 }
 
@@ -2010,6 +2921,7 @@ function builderChangeSlotMaskShape(shape) {
     item.lockAspect = true;
   }
   renderBuilderCanvas();
+  builderRenderVariationBar();
   builderRenderInspector();
 }
 
@@ -2167,6 +3079,7 @@ function builderDeleteItem() {
   renderBuilderCanvas();
   builderRenderInspector();
   builderRenderLayers();
+  builderRenderVariationBar();
 }
 
 function builderSyncStrips() {
@@ -2235,12 +3148,27 @@ function builderReorderLayers(dragId, targetId) {
   builderRenderLayers();
 }
 
+function builderLayerTypeTag(it) {
+  if (!it) return 'EL';
+  if (it.type === 'slot') return 'PHOTO';
+  if (it.type === 'text') return 'TEXT';
+  if (it.type === 'shape') {
+    const isL = ['line', 'dashed-line', 'double-line', 'divider', 'arrow-right', 'arrow-double', 'curved-arrow', 'swash'].includes(it.shapeType);
+    return isL ? 'LINE' : 'SHAPE';
+  }
+  if (it.type === 'frame') return 'FRAME';
+  if (it.type === 'pattern') return 'PATTERN';
+  if (it.type === 'image') return 'IMG';
+  return 'STAMP';
+}
+
 function builderDefaultLayerLabel(it) {
   if (it.name) return it.name;
   if (it.type === 'slot') return `Photo Slot · Pose ${it.pose}`;
   if (it.type === 'text') return (it.text || 'Text').slice(0, 26);
   if (it.type === 'shape') return `Shape · ${it.shapeType || 'rect'}`;
   if (it.type === 'frame') return `Frame · ${it.frameStyle || 'double'}`;
+  if (it.type === 'pattern') return `Pattern · ${it.patternStyle || 'polka'}`;
   if (it.type === 'image') return 'Image Layer';
   return `Sticker (${it.emoji || it.stickerKey || 'custom'})`;
 }
@@ -2320,6 +3248,11 @@ function builderRenderLayers() {
       row.appendChild(inp);
       setTimeout(() => { inp.focus(); inp.select(); }, 10);
     } else {
+      const tag = document.createElement('span');
+      tag.className = 'layer-type-badge';
+      tag.textContent = builderLayerTypeTag(it);
+      row.appendChild(tag);
+
       const nameSpan = document.createElement('span');
       nameSpan.className = 'layer-name-btn';
       nameSpan.textContent = (it.groupId ? '[G] ' : '') + builderDefaultLayerLabel(it);
@@ -2538,20 +3471,26 @@ function builderExportLayoutJson() {
   const exported = builderClone(builderDraft);
   const assets = {};
   const stickers = {};
-  const usedFonts = new Set();
+  const usedFontNames = new Set();
   (exported.items || []).forEach(it => {
-    if (it.assetKey && config.customLayoutAssets && config.customLayoutAssets[it.assetKey]) {
-      assets[it.assetKey] = config.customLayoutAssets[it.assetKey];
+    const key = it.assetKey || it.stickerKey;
+    if (key && config.customLayoutAssets && config.customLayoutAssets[key]) {
+      assets[key] = config.customLayoutAssets[key];
     }
-    if (it.stickerKey && config.customStickerImages4R && config.customStickerImages4R[it.stickerKey]) {
-      stickers[it.stickerKey] = config.customStickerImages4R[it.stickerKey];
+    if (key && config.customStickerImages4R && config.customStickerImages4R[key]) {
+      stickers[key] = config.customStickerImages4R[key];
     }
-    if (it.type === 'text' && it.fontFamily) usedFonts.add(it.fontFamily);
+    if (it.type === 'text' && it.fontFamily) {
+      const primary = typeof extractPrimaryFontName === 'function'
+        ? extractPrimaryFontName(it.fontFamily)
+        : String(it.fontFamily).split(',')[0].replace(/['"]/g, '').trim();
+      if (primary) usedFontNames.add(primary);
+    }
   });
-  const fonts = (config.customFonts4R || []).filter(f => usedFonts.has(`'${f.family}', sans-serif`));
+  const fonts = (config.customFonts4R || []).filter(f => f && (usedFontNames.has(f.family) || usedFontNames.has(f.label)));
   const pkg = {
     type: 'memorytab-layout',
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     layout: exported,
     assets,
@@ -2591,6 +3530,7 @@ async function builderImportLayoutJson(event) {
     const isReceipt = imported.size === 'receipt';
     imported.id = builderUid(isReceipt ? 'custom_rcpt' : 'custom');
     imported.code = builderNextCode(isReceipt);
+    builderInitNewDraftState(imported, false);
     builderResetHistory();
     builderDraft = imported;
     builderSetSelection(imported.items[0] ? [imported.items[0].id] : []);
@@ -2599,7 +3539,7 @@ async function builderImportLayoutJson(event) {
     renderBuilderCanvas();
     builderRenderInspector();
     builderRenderLayers();
-    builderBuildStickerTray();
+    builderRenderElementLibrary();
     await persistHeavyConfig();
     if (typeof showToast === 'function') showToast('Layout imported! Press Save Layout to publish.');
   } catch (err) {
@@ -2644,6 +3584,7 @@ function builderRestoreAutosaveDraft() {
   if (!auto || !auto.draft) return;
   builderResetHistory();
   builderDraft = builderClone(auto.draft);
+  builderInitNewDraftState(builderDraft, false);
   const savedCopy = (config.customLayouts4R || []).find(l => l.id === builderDraft.id)
     || (config.customReceiptLayouts || []).find(l => l.id === builderDraft.id);
   if (savedCopy) {
@@ -2742,6 +3683,7 @@ function builderRenderHistoryList() {
     btn.textContent = 'Restore';
     btn.onclick = () => {
       builderDraft = builderClone(entry.snapshot);
+      builderInitNewDraftState(builderDraft, false);
       builderSetSelection(builderDraft.items[0] ? [builderDraft.items[0].id] : []);
       builderSyncBgCache();
       builderSyncMetaInputs();
@@ -3164,12 +4106,20 @@ async function builderPrintTest() {
 }
 
 function builderScaleLayoutX(layout, sx) {
+  const wasUnedited = !!(layout.variationSlotSignature && !builderHasCustomizedSlots(layout));
   (layout.items || []).forEach(it => {
     it.x = Math.round(it.x * sx);
     it.w = Math.max(16, Math.round(it.w * sx));
     if (it.type === 'text' && it.fontSize) it.fontSize = Math.max(12, Math.round(it.fontSize * sx));
     if ((it.type === 'slot' || it.type === 'image') && it.borderWidth) it.borderWidth = Math.max(0, Math.round(it.borderWidth * sx));
+    if ((it.type === 'shape' || it.type === 'frame') && it.strokeWidth) it.strokeWidth = Math.max(1, Math.round(it.strokeWidth * sx));
+    if (it.radius) it.radius = Math.max(0, Math.round(it.radius * sx));
+    if (it.cornerRadius) it.cornerRadius = Math.max(0, Math.round(it.cornerRadius * sx));
+    if (it.type === 'pattern' && it.patternScale) it.patternScale = Number((it.patternScale * sx).toFixed(2));
   });
+  if (wasUnedited) {
+    layout.variationSlotSignature = builderComputeSlotSignature(layout.items);
+  }
 }
 
 function builderChangePaperWidth(val) {
@@ -3182,6 +4132,7 @@ function builderChangePaperWidth(val) {
   if (builderDraft && builderDraft.size === 'receipt') builderScaleLayoutX(builderDraft, sx);
   if (typeof saveConfig === 'function') saveConfig();
   builderSyncMetaInputs();
+  builderRenderVariationBar();
   renderBuilderCanvas();
   builderRenderInspector();
   builderRenderLayers();
