@@ -1484,56 +1484,225 @@ function applyThemeAndSyncUI(opts) {
   return resolved;
 }
 
-/* ---------- Theme Studio UI Rendering & Actions ---------- */
+/* ---------- Theme Studio UI Rendering, Animated Picker & Preview Actions ---------- */
 
 let themeEditingCustomId = null;
 let themeDeleteArmedId = null;
+let themeStagedPresetId = null;
+let themePreviewPlaying = true;
+
+const SCENE_DISPLAY_META = {
+  'editorial-luxury':   { tag: 'Editorial Luxury',    animLabel: 'Logo Reveal · Flash & Fine Lines',   badge: 'EDITORIAL' },
+  'childrens-birthday': { tag: "Children's Birthday", animLabel: 'Balloons · Buddies & Confetti',      badge: 'PARTY' },
+  'retro-film':         { tag: 'Retro Film',          animLabel: 'Film Strips · Shutter & Grain',      badge: '35MM FILM' },
+  'y2k':                { tag: 'Y2K Chrome',          animLabel: 'Chrome Logo · Holo & Gloss',         badge: 'Y2K HOLO' },
+  'wedding':            { tag: 'Wedding Romance',     animLabel: 'Petals · Soft Light & Script',       badge: 'WEDDING' },
+  'scrapbook':          { tag: 'Scrapbook',           animLabel: 'Polaroids · Stickers & Doodles',     badge: 'SCRAPBOOK' },
+  'modern-studio':      { tag: 'Modern Studio',       animLabel: 'Spotlight · Focus Brackets & Mono',  badge: 'STUDIO AF' }
+};
+
+const LEGACY_PICKER_GROUPS = [
+  {
+    title: 'Retro Film, Y2K, Wedding & Scrapbook',
+    keys: [
+      'vintage', 'retro',
+      'cyber', 'moonlight', 'midnight', 'cottonCandy', 'lavender',
+      'rose', 'sakura', 'peach',
+      'matcha', 'ocean', 'summerEnergy'
+    ]
+  },
+  {
+    title: 'Minimalist Themes',
+    keys: ['minimalWhite', 'minimalSand', 'minimalSage', 'minimalBlack', 'minimal']
+  }
+];
+
+function getLegacyFontCombo(id) {
+  if (id === 'vintage' || id === 'retro') return 'archive';
+  if (id === 'cyber' || id === 'midnight') return 'bold';
+  if (id === 'moonlight' || id === 'rose' || id === 'sakura') return 'editorial';
+  if (id === 'cottonCandy' || id === 'lavender' || id === 'peach' || id === 'matcha' || id === 'ocean' || id === 'summerEnergy') return 'soft';
+  if (id === 'doodle') return 'cartoon';
+  return 'seoul';
+}
+
+function buildLegacyPickerPreset(id) {
+  if (typeof THEMES === 'undefined' || !THEMES[id]) return null;
+  const legacy = THEMES[id];
+  const rawLabel = String(legacy.label || id);
+  const parenIdx = rawLabel.indexOf('(');
+  const cleanName = parenIdx > 0 ? rawLabel.slice(0, parenIdx).trim() : rawLabel;
+  const parenNote = parenIdx > 0 ? rawLabel.slice(parenIdx + 1, rawLabel.lastIndexOf(')') > parenIdx ? rawLabel.lastIndexOf(')') : undefined).trim() : '';
+  const sceneType = resolveWelcomeSceneType(id);
+  const sceneMeta = SCENE_DISPLAY_META[sceneType] || SCENE_DISPLAY_META['editorial-luxury'];
+  const isDarkDefault = themeLuminance(legacy.bg || '#FFFFFF') < 0.35;
+  return {
+    id,
+    name: cleanName,
+    desc: parenNote || sceneMeta.animLabel,
+    defaultMode: isDarkDefault ? 'dark' : 'light',
+    fontCombo: getLegacyFontCombo(id),
+    light: buildLegacyModePalette(legacy, false),
+    dark: buildLegacyModePalette(legacy, true)
+  };
+}
+
+function getPickerPresetDescriptor(id) {
+  const norm = (id === 'memorytab' || !id) ? 'editorial_luxury' : id;
+  return getStudioThemePreset(norm) || buildLegacyPickerPreset(norm);
+}
+
+function getAllPickerThemeGroups() {
+  const doodlePreset = buildLegacyPickerPreset('doodle');
+  const groups = [
+    {
+      title: 'Editorial & Studio Themes',
+      presets: STUDIO_THEME_PRESETS.slice()
+    },
+    {
+      title: "Children's Birthday & Party Themes",
+      presets: WELCOME_PARTY_PRESETS.concat(doodlePreset ? [doodlePreset] : [])
+    }
+  ];
+  LEGACY_PICKER_GROUPS.forEach(g => {
+    const list = g.keys.map(k => buildLegacyPickerPreset(k)).filter(Boolean);
+    if (list.length) groups.push({ title: g.title, presets: list });
+  });
+  return groups;
+}
+
+function buildMiniSceneFxHtml(sceneType, sw) {
+  const a = sw.accent || '#28231F';
+  const b = sw.accentAlt || a;
+  if (sceneType === 'childrens-birthday') {
+    return (
+      `<span class="wpm-fx wpm-fx-bday" aria-hidden="true">` +
+        `<span class="wpm-bday-b1" style="background:${a}"></span>` +
+        `<span class="wpm-bday-b2" style="background:${b}"></span>` +
+        `<span class="wpm-bday-star" style="color:${b}">✦</span>` +
+      `</span>`
+    );
+  }
+  if (sceneType === 'retro-film') {
+    return (
+      `<span class="wpm-fx wpm-fx-retro" aria-hidden="true">` +
+        `<span class="wpm-film-rail is-l" style="border-color:${sw.text}"></span>` +
+        `<span class="wpm-film-rail is-r" style="border-color:${sw.text}"></span>` +
+        `<span class="wpm-film-dot" style="background:${a}"></span>` +
+      `</span>`
+    );
+  }
+  if (sceneType === 'y2k') {
+    return (
+      `<span class="wpm-fx wpm-fx-y2k" aria-hidden="true">` +
+        `<span class="wpm-y2k-sheen"></span>` +
+        `<span class="wpm-y2k-spark" style="color:${a}">✦</span>` +
+        `<span class="wpm-y2k-spark is-b" style="color:${b}">✧</span>` +
+      `</span>`
+    );
+  }
+  if (sceneType === 'wedding') {
+    return (
+      `<span class="wpm-fx wpm-fx-wedding" aria-hidden="true">` +
+        `<span class="wpm-wed-p1" style="background:${b}"></span>` +
+        `<span class="wpm-wed-p2" style="background:${a}"></span>` +
+      `</span>`
+    );
+  }
+  if (sceneType === 'scrapbook') {
+    return (
+      `<span class="wpm-fx wpm-fx-scrapbook" aria-hidden="true">` +
+        `<span class="wpm-scrap-pol"><span style="background:${a}"></span></span>` +
+        `<span class="wpm-scrap-doodle" style="color:${b}">★</span>` +
+      `</span>`
+    );
+  }
+  if (sceneType === 'modern-studio') {
+    return (
+      `<span class="wpm-fx wpm-fx-modern" aria-hidden="true">` +
+        `<span class="wpm-mod-spot"></span>` +
+        `<span class="wpm-mod-af is-tl" style="border-color:${a}"></span>` +
+        `<span class="wpm-mod-af is-br" style="border-color:${a}"></span>` +
+      `</span>`
+    );
+  }
+  return (
+    `<span class="wpm-fx wpm-fx-edlux" aria-hidden="true">` +
+      `<span class="wpm-edlux-line" style="background:${b}"></span>` +
+      `<span class="wpm-edlux-flash"></span>` +
+    `</span>`
+  );
+}
 
 function buildPresetCardNode(preset, s, effectiveMode) {
   const sw = effectiveMode === 'dark' ? preset.dark : preset.light;
-  const isActive = s.presetId === preset.id;
+  const activeId = (s.presetId === 'memorytab' || !s.presetId) ? 'editorial_luxury' : s.presetId;
+  const isActive = activeId === preset.id;
+  const stagedId = themeStagedPresetId || activeId;
+  const isPreviewing = stagedId === preset.id && stagedId !== activeId;
+  const sceneType = resolveWelcomeSceneType(preset.id);
+  const sceneMeta = SCENE_DISPLAY_META[sceneType] || SCENE_DISPLAY_META['editorial-luxury'];
+  const fontKey = preset.fontCombo || 'editorial';
+  const fonts = THEME_FONT_COMBOS[fontKey] || THEME_FONT_COMBOS.editorial;
 
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'theme-preset-card' + (isActive ? ' active' : '');
-  btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-  btn.onclick = () => selectStudioPreset(preset.id);
+  btn.className = 'theme-preset-card' + (isActive ? ' active' : '') + (isPreviewing ? ' is-previewing' : '');
+  btn.setAttribute('data-preset-id', preset.id);
+  btn.setAttribute('data-welcome-scene', sceneType);
+  btn.setAttribute('aria-pressed', (isActive || isPreviewing) ? 'true' : 'false');
+  btn.onclick = () => previewStudioPreset(preset.id);
 
-  const swatchRow = document.createElement('div');
-  swatchRow.className = 'theme-preset-mini';
-  swatchRow.style.background = sw.bgImage || sw.bg;
-  swatchRow.style.borderColor = sw.border;
+  const miniStage = document.createElement('div');
+  miniStage.className = 'ws-picker-mini';
+  miniStage.setAttribute('data-scene', sceneType);
+  miniStage.style.background = sw.bgImage || sw.bg;
+  miniStage.style.borderColor = sw.border;
+  miniStage.style.setProperty('--mini-accent', sw.accent);
+  miniStage.style.setProperty('--mini-alt', sw.accentAlt || sw.accent);
 
-  const miniSidebar = document.createElement('span');
-  miniSidebar.className = 'theme-mini-sidebar';
-  miniSidebar.style.background = sw.sidebar;
-  miniSidebar.style.borderRightColor = sw.border;
-
-  const miniBody = document.createElement('span');
-  miniBody.className = 'theme-mini-body';
   const miniCard = document.createElement('span');
-  miniCard.className = 'theme-mini-card';
+  miniCard.className = 'wpm-card';
   miniCard.style.background = sw.surface;
   miniCard.style.borderColor = sw.border;
-  const miniLine = document.createElement('span');
-  miniLine.className = 'theme-mini-line';
-  miniLine.style.background = sw.text;
-  const miniBtn = document.createElement('span');
-  miniBtn.className = 'theme-mini-btn';
-  miniBtn.style.background = sw.accent;
-  miniCard.append(miniLine, miniBtn);
-  miniBody.appendChild(miniCard);
-  swatchRow.append(miniSidebar, miniBody);
+
+  const miniTitle = document.createElement('span');
+  miniTitle.className = 'wpm-title';
+  miniTitle.style.color = sw.text;
+  miniTitle.style.fontFamily = fonts.serif;
+  miniTitle.textContent = preset.name;
+
+  const miniCta = document.createElement('span');
+  miniCta.className = 'wpm-cta';
+  miniCta.style.background = sw.accent;
+  miniCta.style.color = sw.onAccent || '#FFFFFF';
+  miniCta.textContent = 'START';
+
+  miniCard.append(miniTitle, miniCta);
+  miniStage.innerHTML = buildMiniSceneFxHtml(sceneType, sw);
+  miniStage.appendChild(miniCard);
+
+  if (isPreviewing || isActive) {
+    const statusPill = document.createElement('span');
+    statusPill.className = 'wpm-status-tag ' + (isPreviewing ? 'is-preview' : 'is-active');
+    statusPill.textContent = isPreviewing ? 'PREVIEW' : 'ACTIVE';
+    miniStage.appendChild(statusPill);
+  } else {
+    const sceneBadge = document.createElement('span');
+    sceneBadge.className = 'wpm-scene-tag';
+    sceneBadge.textContent = sceneMeta.badge;
+    miniStage.appendChild(sceneBadge);
+  }
 
   const info = document.createElement('div');
   info.className = 'theme-preset-info';
   const title = document.createElement('strong');
   title.textContent = preset.name;
   const sub = document.createElement('span');
-  sub.textContent = preset.desc;
+  sub.textContent = sceneMeta.animLabel;
   info.append(title, sub);
 
-  btn.append(swatchRow, info);
+  btn.append(miniStage, info);
   return btn;
 }
 
@@ -1544,18 +1713,257 @@ function renderThemePresetCards(resolved) {
   const effectiveMode = resolved.effectiveMode;
 
   grid.innerHTML = '';
+  getAllPickerThemeGroups().forEach(group => {
+    const hdr = document.createElement('div');
+    hdr.className = 'theme-preset-group-label';
+    hdr.textContent = group.title;
+    grid.appendChild(hdr);
+    group.presets.forEach(preset => grid.appendChild(buildPresetCardNode(preset, s, effectiveMode)));
+  });
+}
 
-  const studioHdr = document.createElement('div');
-  studioHdr.className = 'theme-preset-group-label';
-  studioHdr.textContent = 'Signature Studio Themes';
-  grid.appendChild(studioHdr);
-  STUDIO_THEME_PRESETS.forEach(preset => grid.appendChild(buildPresetCardNode(preset, s, effectiveMode)));
+function buildStagedPreviewResolved(activeResolved) {
+  const base = activeResolved || resolveThemePalette(ensureThemeConfigState());
+  const activeId = (base.settings.presetId === 'memorytab' || !base.settings.presetId) ? 'editorial_luxury' : base.settings.presetId;
+  const previewId = themeStagedPresetId || activeId;
+  if (!themeStagedPresetId || themeStagedPresetId === activeId) {
+    return { resolved: base, presetId: activeId, isStagedDiff: false };
+  }
+  const preset = getPickerPresetDescriptor(previewId);
+  const stagedSettings = Object.assign({}, base.settings, {
+    presetId: previewId,
+    fontCombo: 'preset',
+    customAccent: '',
+    customBg: '',
+    customSidebar: ''
+  });
+  if (preset && stagedSettings.colorMode !== 'system') {
+    stagedSettings.colorMode = preset.defaultMode || 'light';
+  }
+  return {
+    resolved: resolveThemePalette(stagedSettings),
+    presetId: previewId,
+    isStagedDiff: true
+  };
+}
 
-  const partyHdr = document.createElement('div');
-  partyHdr.className = 'theme-preset-group-label';
-  partyHdr.textContent = 'Welcome & Party Themes';
-  grid.appendChild(partyHdr);
-  WELCOME_PARTY_PRESETS.forEach(preset => grid.appendChild(buildPresetCardNode(preset, s, effectiveMode)));
+function renderWelcomePreviewStage(activeResolved) {
+  const stage = document.getElementById('theme-welcome-preview-stage');
+  if (!stage) return;
+
+  const { resolved: pr, presetId, isStagedDiff } = buildStagedPreviewResolved(activeResolved);
+  const pal = pr.palette;
+  const fonts = pr.fonts;
+  const radii = pr.radii;
+  const ps = pr.settings;
+  const sceneType = resolveWelcomeSceneType(presetId);
+  const sceneMeta = SCENE_DISPLAY_META[sceneType] || SCENE_DISPLAY_META['editorial-luxury'];
+  const preset = getPickerPresetDescriptor(presetId);
+
+  // Scope tokens strictly to preview container so active booth tokens stay untouched until confirmed
+  stage.style.setProperty('--bg-color', pal.bg);
+  stage.style.setProperty('--bg-surface', pal.surface);
+  stage.style.setProperty('--bg-subtle', pal.subtle);
+  stage.style.setProperty('--accent-color', pal.accent);
+  stage.style.setProperty('--accent-alt', pal.accentAlt);
+  stage.style.setProperty('--accent-gold', pal.accentGold);
+  stage.style.setProperty('--text-main', pal.text);
+  stage.style.setProperty('--text-sub', pal.sub);
+  stage.style.setProperty('--text-muted', pal.muted);
+  stage.style.setProperty('--border-color', pal.border);
+  stage.style.setProperty('--border-light', pal.borderLight);
+  stage.style.setProperty('--on-accent', pal.onAccent);
+  stage.style.setProperty('--shadow-card', pal.shadowCard);
+  stage.style.setProperty('--font-serif', fonts.serif);
+  stage.style.setProperty('--font-sans', fonts.sans);
+  stage.style.setProperty('--font-mono', fonts.mono);
+  stage.style.setProperty('--radius-sm', radii.sm);
+  stage.style.setProperty('--radius-md', radii.md);
+  stage.style.setProperty('--radius-lg', radii.lg);
+  stage.style.setProperty('--btn-radius', radii.btn);
+
+  stage.style.background = pal.bgImage || pal.bg;
+  stage.style.backgroundSize = pal.bgSize || '';
+  stage.style.backgroundRepeat = pal.bgSize ? 'repeat' : '';
+
+  stage.setAttribute('data-welcome-scene', sceneType);
+  stage.setAttribute('data-theme-mode', pr.effectiveMode);
+  stage.setAttribute('data-theme-preset', presetId);
+  stage.setAttribute('data-btn-style', ps.buttonStyle);
+  stage.setAttribute('data-motion', ps.motion);
+
+  const shouldAnimate = themePreviewPlaying && ps.motion !== 'none';
+  stage.classList.toggle('is-playing', shouldAnimate);
+  stage.classList.toggle('is-paused', !shouldAnimate);
+  const startLayout = (typeof config !== 'undefined' && config.startLayout) ? config.startLayout : 'classic';
+  stage.classList.toggle('is-editorial-preview', startLayout === 'editorial' || startLayout === 'strip');
+
+  const titleEl = document.getElementById('twp-title');
+  if (titleEl) {
+    titleEl.textContent = (typeof config !== 'undefined' && config.eventTitle) ? config.eventTitle : 'Memory Tab';
+  }
+
+  const kickerEl = document.getElementById('twp-mode-kicker');
+  if (kickerEl && typeof config !== 'undefined') {
+    const colorOn = config.enableColorPhoto !== false;
+    const rcptOn = config.enableReceiptStrip !== false;
+    if (colorOn && rcptOn) kickerEl.textContent = '4×6 COLOR & 80MM RECEIPT STUDIO';
+    else if (colorOn) kickerEl.textContent = '4×6 COLOR PHOTO STUDIO';
+    else kickerEl.textContent = '80MM THERMAL RECEIPT STUDIO';
+  }
+
+  const photoImg = document.getElementById('twp-photo-img');
+  if (photoImg) {
+    photoImg.src = (typeof config !== 'undefined' && config.startPhotoData)
+      ? config.startPhotoData
+      : 'assets/images/memorytab_booth_stage.svg';
+  }
+
+  const ctaEl = document.getElementById('twp-cta');
+  if (ctaEl) {
+    const ctaText = (typeof config !== 'undefined' && config.ctaText) ? config.ctaText : 'BEGIN SESSION';
+    const ctaDefaults = (preset && preset.ctaDefaults) ? preset.ctaDefaults : null;
+    const ctaStyle = ctaDefaults ? ctaDefaults.style : ((typeof config !== 'undefined' && config.ctaStyle) || 'pill');
+    const ctaAnim = ctaDefaults ? ctaDefaults.anim : ((typeof config !== 'undefined' && config.ctaAnim) || 'none');
+    const ctaFont = ctaDefaults ? ctaDefaults.font : ((typeof config !== 'undefined' && config.ctaFont) || '');
+    const ctaColor = ctaDefaults ? '' : ((typeof config !== 'undefined' && config.ctaColor) || '');
+    if (typeof styleCtaElement === 'function') {
+      styleCtaElement(ctaEl, ctaText, {
+        style: ctaStyle,
+        anim: ctaAnim,
+        font: ctaFont,
+        color: ctaColor,
+        theme: {
+          accent: pal.accent,
+          alt: pal.accentAlt,
+          text: pal.text,
+          onAccent: pal.onAccent
+        }
+      });
+      ctaEl.classList.add('twp-cta');
+    } else {
+      ctaEl.textContent = ctaText;
+    }
+  }
+
+  const celebEl = document.getElementById('theme-live-celebration');
+  if (celebEl) {
+    const cfgName = typeof config !== 'undefined' ? config.celebrationName : '';
+    const cfgAge = typeof config !== 'undefined' ? config.celebrationAge : '';
+    const celebText = formatCelebrationBannerText(cfgName, cfgAge);
+    celebEl.textContent = celebText || pr.presetName;
+    celebEl.hidden = !celebText && !isWelcomePartyPreset(presetId);
+  }
+
+  const customIllust = (typeof config !== 'undefined' && config.startIllustrationData) ? config.startIllustrationData : '';
+  const svgPair = customIllust ? null : buildWelcomeThemeDecorSvg(presetId, pal);
+  const sceneLayers = buildWelcomeSceneLayers(sceneType, presetId, pal, customIllust);
+
+  const backdropEl = document.getElementById('twp-backdrop');
+  if (backdropEl) {
+    backdropEl.setAttribute('data-scene', sceneType);
+    backdropEl.innerHTML = sceneLayers.backdropHtml;
+  }
+
+  const cardDecorEl = document.getElementById('twp-card-decor');
+  if (cardDecorEl) {
+    cardDecorEl.setAttribute('data-scene', sceneType);
+    if (sceneLayers.cardOverlayHtml) {
+      cardDecorEl.hidden = false;
+      cardDecorEl.innerHTML = sceneLayers.cardOverlayHtml;
+    } else {
+      cardDecorEl.hidden = true;
+      cardDecorEl.innerHTML = '';
+    }
+  }
+
+  const liveDecor = document.getElementById('theme-live-decor');
+  if (liveDecor) {
+    if (customIllust) {
+      liveDecor.hidden = false;
+      liveDecor.innerHTML = `<img src="${escapeHtmlAttr(customIllust)}" alt="" class="theme-live-decor-img" />`;
+    } else if (svgPair) {
+      liveDecor.hidden = false;
+      liveDecor.innerHTML = `<span class="theme-live-decor-svg">${svgPair.left}</span>`;
+    } else {
+      liveDecor.hidden = true;
+      liveDecor.innerHTML = '';
+    }
+  }
+
+  const sceneLabelEl = document.getElementById('theme-preview-scene-label');
+  if (sceneLabelEl) {
+    sceneLabelEl.textContent = `${sceneMeta.tag} · ${sceneMeta.animLabel}`;
+  }
+
+  const statusEl = document.getElementById('theme-preview-status');
+  if (statusEl) {
+    statusEl.classList.toggle('is-confirmed', !isStagedDiff);
+    statusEl.classList.toggle('is-staged', isStagedDiff);
+    statusEl.textContent = isStagedDiff ? `Previewing: ${pr.presetName}` : `Active: ${pr.presetName}`;
+  }
+
+  const playBtn = document.getElementById('theme-preview-play-btn');
+  if (playBtn) {
+    playBtn.setAttribute('aria-pressed', shouldAnimate ? 'true' : 'false');
+    playBtn.classList.toggle('active', shouldAnimate);
+    playBtn.textContent = shouldAnimate ? '⏸ Pause Preview' : '▶ Play Preview';
+  }
+
+  const confirmBtn = document.getElementById('theme-preview-confirm-btn');
+  if (confirmBtn) {
+    confirmBtn.disabled = !isStagedDiff;
+    confirmBtn.textContent = isStagedDiff ? `✓ Apply "${pr.presetName}"` : '✓ Active Welcome Design';
+  }
+
+  const cancelBtn = document.getElementById('theme-preview-cancel-btn');
+  if (cancelBtn) {
+    cancelBtn.hidden = !isStagedDiff;
+  }
+}
+
+function previewStudioPreset(presetId) {
+  const s = ensureThemeConfigState();
+  const activeId = (s.presetId === 'memorytab' || !s.presetId) ? 'editorial_luxury' : s.presetId;
+  const targetId = (presetId === 'memorytab' || !presetId) ? 'editorial_luxury' : presetId;
+  themeStagedPresetId = targetId === activeId ? null : targetId;
+  themePreviewPlaying = true;
+  const activeResolved = resolveThemePalette(s);
+  syncThemeStudioUI(activeResolved);
+  replayThemePreviewAnimation();
+}
+
+function toggleThemePreviewPlayback() {
+  themePreviewPlaying = !themePreviewPlaying;
+  renderWelcomePreviewStage();
+}
+
+function replayThemePreviewAnimation() {
+  themePreviewPlaying = true;
+  const stage = document.getElementById('theme-welcome-preview-stage');
+  if (!stage) return;
+  stage.classList.remove('is-playing', 'is-paused');
+  stage.removeAttribute('data-welcome-scene');
+  void stage.offsetWidth;
+  renderWelcomePreviewStage();
+}
+
+function confirmStagedThemePreset() {
+  const s = ensureThemeConfigState();
+  const activeId = (s.presetId === 'memorytab' || !s.presetId) ? 'editorial_luxury' : s.presetId;
+  const targetId = themeStagedPresetId || activeId;
+  themeStagedPresetId = null;
+  themePreviewPlaying = true;
+  selectStudioPreset(targetId);
+  const preset = getPickerPresetDescriptor(targetId);
+  if (typeof showToast === 'function' && preset) {
+    showToast(`Applied "${preset.name}" animated welcome screen.`);
+  }
+}
+
+function cancelStagedThemePreview() {
+  themeStagedPresetId = null;
+  syncThemeStudioUI();
 }
 
 function renderCustomThemesList(resolved) {
@@ -1610,7 +2018,7 @@ function renderCustomThemesList(resolved) {
       nameEl.textContent = item.name;
       const subEl = document.createElement('span');
       const st = normalizeThemeSettings(item.settings);
-      const pObj = getStudioThemePreset(st.presetId);
+      const pObj = getPickerPresetDescriptor(st.presetId);
       subEl.textContent = `${pObj ? pObj.name : 'Custom'} · ${st.colorMode} · ${st.buttonStyle}`;
       meta.append(nameEl, subEl);
     }
@@ -1699,6 +2107,7 @@ function syncThemeStudioUI(resolved) {
   }
 
   renderThemePresetCards(r);
+  renderWelcomePreviewStage(r);
   renderCustomThemesList(r);
 }
 
@@ -1721,9 +2130,11 @@ function renderThemeStudio() {
 }
 
 function selectStudioPreset(presetId) {
+  themeStagedPresetId = null;
   const s = ensureThemeConfigState();
-  const preset = getStudioThemePreset(presetId);
-  s.presetId = preset ? preset.id : presetId;
+  const normId = (presetId === 'memorytab' || !presetId) ? 'editorial_luxury' : presetId;
+  const preset = getPickerPresetDescriptor(normId);
+  s.presetId = preset ? preset.id : normId;
   if (preset && s.colorMode !== 'system') {
     s.colorMode = preset.defaultMode || 'light';
   }
@@ -1777,7 +2188,7 @@ function saveCurrentAsCustomTheme() {
   const s = ensureThemeConfigState();
   const input = document.getElementById('theme-custom-name-input');
   const rawName = input ? input.value.trim() : '';
-  const preset = getStudioThemePreset(s.presetId);
+  const preset = getPickerPresetDescriptor(s.presetId);
   const name = rawName || `${preset ? preset.name : 'Studio'} Custom ${(config.customThemes.length || 0) + 1}`;
   const entry = {
     id: 'ctheme_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
@@ -1793,6 +2204,7 @@ function saveCurrentAsCustomTheme() {
 }
 
 function applySavedCustomTheme(id) {
+  themeStagedPresetId = null;
   const item = (config.customThemes || []).find(t => t.id === id);
   if (!item) return;
   config.themeSettings = normalizeThemeSettings(item.settings);
@@ -1848,6 +2260,7 @@ function deleteCustomTheme(id) {
 }
 
 function resetThemeToDefault() {
+  themeStagedPresetId = null;
   config.themeSettings = Object.assign({}, DEFAULT_THEME_SETTINGS);
   config.themePreset = DEFAULT_THEME_SETTINGS.presetId;
   applyThemeAndSyncUI({ persist: true });

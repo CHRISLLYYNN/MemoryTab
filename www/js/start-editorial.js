@@ -154,6 +154,7 @@
     document.body.classList.toggle('layout-editorial', v === 'editorial' || v === 'strip');
     document.body.classList.toggle('layout-strip', v === 'strip');
     sync();
+    if (typeof renderWelcomePreviewStage === 'function') renderWelcomePreviewStage();
   };
 
   buildStrip();

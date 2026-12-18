@@ -693,21 +693,54 @@
       <button type="button" class="btn-primary" onclick="saveAllSettings()">💾 Save all settings</button>
     </div>
 
-    <nav class="admin-tabs" aria-label="Settings sections">
-      <button class="admin-tab active" data-tab="printer" onclick="switchAdminTab('printer')">🖨️ Printers &amp; Camera</button>
-      <button class="admin-tab" data-tab="print" onclick="switchAdminTab('print')">🎚️ Printing</button>
-      <button class="admin-tab" data-tab="style" onclick="switchAdminTab('style')">🎨 Style</button>
-      <button class="admin-tab" data-tab="branding" onclick="switchAdminTab('branding')">🏷️ Branding</button>
-      <button class="admin-tab" data-tab="designs" onclick="switchAdminTab('designs')">🖼️ Layout Designs</button>
-      <button class="admin-tab" data-tab="builder" onclick="switchAdminTab('builder')">✨ Create Layout</button>
-      <button class="admin-tab" data-tab="payments" onclick="switchAdminTab('payments')">💳 Payments &amp; Vouchers</button>
-      <button class="admin-tab" data-tab="guestbook" onclick="switchAdminTab('guestbook')">🎙️ Guestbook</button>
-      <button class="admin-tab" data-tab="vault" onclick="switchAdminTab('vault')">📸 Saved Photos</button>
-      <button class="admin-tab" data-tab="display" onclick="switchAdminTab('display')">🎨 Display</button>
-      <button class="admin-tab" data-tab="theme" onclick="switchAdminTab('theme')">🎨 Theme</button>
-      <button class="admin-tab" data-tab="stats" onclick="switchAdminTab('stats')">📊 Stats</button>
-      <button class="admin-tab" data-tab="setup" onclick="switchAdminTab('setup')">🚀 Setup</button>
-    </nav>
+    <div class="admin-nav-shell">
+      <nav class="admin-tabs admin-main-tabs" aria-label="Admin sections">
+        <button type="button" class="admin-tab active" data-section="devices" aria-pressed="true" onclick="switchAdminSection('devices')">
+          <span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></span>
+          <span>Devices</span>
+        </button>
+        <button type="button" class="admin-tab" data-section="appearance" aria-pressed="false" onclick="switchAdminSection('appearance')">
+          <span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg></span>
+          <span>Appearance</span>
+        </button>
+        <button type="button" class="admin-tab" data-section="layouts" aria-pressed="false" onclick="switchAdminSection('layouts')">
+          <span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg></span>
+          <span>Layouts</span>
+        </button>
+        <button type="button" class="admin-tab" data-section="guestbook" aria-pressed="false" onclick="switchAdminSection('guestbook')">
+          <span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></span>
+          <span>Guestbook</span>
+        </button>
+        <button type="button" class="admin-tab" data-section="gallery" aria-pressed="false" onclick="switchAdminSection('gallery')">
+          <span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></span>
+          <span>Gallery</span>
+        </button>
+        <button type="button" class="admin-tab" data-section="business" aria-pressed="false" onclick="switchAdminSection('business')">
+          <span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
+          <span>Business</span>
+        </button>
+        <button type="button" class="admin-tab" data-section="system" aria-pressed="false" onclick="switchAdminSection('system')">
+          <span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+          <span>System Settings</span>
+        </button>
+      </nav>
+
+      <nav class="admin-subtabs" id="admin-subtabs" aria-label="Section views">
+        <button type="button" class="admin-subtab active" data-section="devices" data-tab="printer" aria-pressed="true" onclick="switchAdminTab('printer')">Printers &amp; Camera</button>
+        <button type="button" class="admin-subtab" data-section="devices" data-tab="print" aria-pressed="false" onclick="switchAdminTab('print')">Printing</button>
+
+        <button type="button" class="admin-subtab" data-section="appearance" data-tab="style" aria-pressed="false" hidden onclick="switchAdminTab('style')">Style</button>
+        <button type="button" class="admin-subtab" data-section="appearance" data-tab="theme" aria-pressed="false" hidden onclick="switchAdminTab('theme')">Theme</button>
+        <button type="button" class="admin-subtab" data-section="appearance" data-tab="branding" aria-pressed="false" hidden onclick="switchAdminTab('branding')">Branding</button>
+        <button type="button" class="admin-subtab" data-section="appearance" data-tab="display" aria-pressed="false" hidden onclick="switchAdminTab('display')">Display</button>
+
+        <button type="button" class="admin-subtab" data-section="layouts" data-tab="designs" aria-pressed="false" hidden onclick="switchAdminTab('designs')">Layout Designs</button>
+        <button type="button" class="admin-subtab" data-section="layouts" data-tab="builder" aria-pressed="false" hidden onclick="switchAdminTab('builder')">Create Layout</button>
+
+        <button type="button" class="admin-subtab" data-section="business" data-tab="payments" aria-pressed="false" hidden onclick="switchAdminTab('payments')">Payments &amp; Vouchers</button>
+        <button type="button" class="admin-subtab" data-section="business" data-tab="stats" aria-pressed="false" hidden onclick="switchAdminTab('stats')">Stats</button>
+      </nav>
+    </div>
 
     <div class="admin-grid" id="admin-grid">
       <!-- BLUETOOTH PRINTER MANAGEMENT PANEL -->
@@ -1186,124 +1219,12 @@
         <button class="btn-primary" style="width: 100%;" onclick="saveAdminSettings()">💾 Save Layout Settings</button>
       </div>
 
-      <!-- AESTHETIC FONT & TYPOGRAPHY SETTINGS -->
-      <div class="admin-card" data-group="branding">
-        <h3>✨ Aesthetic Typography Profiles</h3>
-        <div class="form-group">
-          <label>Header / Title Font Family</label>
-          <select id="cfg-custom-font">
-            <option value="Playfair Display">Playfair Display (High-Contrast Serif)</option>
-            <option value="Cinzel">Cinzel (Luxury Editorial Serif)</option>
-            <option value="Comfortaa">Comfortaa (Modern Rounded Display)</option>
-            <option value="Pacifico">Pacifico (Trendy Script)</option>
-            <option value="Alex Brush">Alex Brush (Cursive Signature)</option>
-            <option value="Montserrat">Montserrat (Clean Sans-Serif)</option>
-            <option value="Space Grotesk">Space Grotesk (Modern Tech)</option>
-            <option value="Courier Prime">Courier Prime (Monospace Receipt)</option>
-            <option value="VT323">VT323 (Retro Terminal)</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Header Title Font Size (<span id="lbl-header-size">32</span>px)</label>
-          <input type="range" id="cfg-header-size" min="18" max="54" value="32" oninput="document.getElementById('lbl-header-size').innerText=this.value">
-        </div>
-        <div class="form-group">
-          <label>Footer Text Font Size (<span id="lbl-footer-size">14</span>px)</label>
-          <input type="range" id="cfg-footer-size" min="10" max="30" value="14" oninput="document.getElementById('lbl-footer-size').innerText=this.value">
-        </div>
-        <button class="btn-primary" style="width: 100%; margin-top: 10px;" onclick="saveAdminSettings()">💾 Save Typography Config</button>
-      </div>
-
-      <!-- GENERAL DISPLAY & START SCREEN CUSTOMIZER -->
+      <!-- GUEST DISPLAY OPTIONS -->
       <div class="admin-card" data-group="display">
-        <h3>🎨 Event & Start Screen Customizer</h3>
+        <h3>🖥️ Guest Display Options</h3>
+        <p class="hint">Control guest-facing screen language and session timing behavior.</p>
         <div class="form-group">
-          <label>Start Screen Layout</label>
-          <select id="cfg-start-layout" onchange="previewStartLayout()">
-            <option value="classic">Classic: photo, title and button</option>
-            <option value="editorial">Editorial: live camera preview and receipt strip</option>
-            <option value="strip">Thermal strip: animated slot and tear, no camera</option>
-          </select>
-          <span class="hint">Editorial shows a live camera preview on the start screen, and it does not use the start background image or video.</span>
-        </div>
-        <div class="form-group">
-          <label>Start Screen Video</label>
-          <input type="file" id="start-video-file" accept="video/mp4,video/quicktime,video/webm" onchange="uploadStartVideo(this)" />
-          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px;">
-            <span id="start-video-status" class="hint">Using the default background.</span>
-            <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="removeStartVideo()">Remove video</button>
-          </div>
-          <span class="hint">Use a short clip under 40 MB. It plays muted and loops behind the start screen.</span>
-        </div>
-        <div class="form-group">
-          <label>Start Screen Photo / Logo</label>
-          <input type="file" id="cfg-start-photo-input" accept="image/*" onchange="previewStartPhoto(event)" />
-          <button class="btn-secondary" style="padding: 6px; font-size: 11px; margin-top: 4px;" onclick="clearStartPhoto()">Remove Photo</button>
-        </div>
-        <div class="form-group">
-          <label>Welcome Theme Decorative Illustration (Optional PNG/SVG)</label>
-          <input type="file" id="cfg-start-illustration-input" accept="image/*" onchange="uploadStartIllustration(event)" />
-          <span class="hint">Replaces the built-in corner illustrations on the welcome card while keeping your chosen theme colors.</span>
-          <button type="button" class="btn-secondary" style="padding: 6px; font-size: 11px; margin-top: 4px;" onclick="clearStartIllustration()">Remove Custom Illustration</button>
-        </div>
-        <div class="form-group">
-          <label>Start Screen Background - Landscape</label>
-          <input type="file" id="cfg-start-bg-landscape" accept="image/*" onchange="setStartBackground('landscape', event)" />
-          <span style="font-size: 11px; color: var(--text-muted);">iPad (A16) best size: <b>2360 × 1640 px</b>. Used when the iPad is held sideways.</span>
-          <button class="btn-secondary" style="padding: 6px; font-size: 11px; margin-top: 4px;" onclick="clearStartBackground('landscape')">Remove Landscape Background</button>
-        </div>
-        <div class="form-group">
-          <label>Start Screen Background - Portrait</label>
-          <input type="file" id="cfg-start-bg-portrait" accept="image/*" onchange="setStartBackground('portrait', event)" />
-          <span style="font-size: 11px; color: var(--text-muted);">iPad (A16) best size: <b>1640 × 2360 px</b>. Used when the iPad is held upright. If you only upload one, it is used for both.</span>
-          <button class="btn-secondary" style="padding: 6px; font-size: 11px; margin-top: 4px;" onclick="clearStartBackground('portrait')">Remove Portrait Background</button>
-        </div>
-        <div class="form-group">
-          <label>Event Name / Studio Title</label>
-          <input type="text" id="cfg-event-title" value="Memory Tab" />
-        </div>
-        <div class="form-group">
-          <label>Child / Honoree Name (Optional)</label>
-          <input type="text" id="cfg-celebration-name" placeholder="e.g. Maya" oninput="onCelebrationFieldInput()" />
-        </div>
-        <div class="form-group">
-          <label>Birthday Age (Optional)</label>
-          <input type="text" id="cfg-celebration-age" placeholder="e.g. 7 or Sweet 16" oninput="onCelebrationFieldInput()" />
-        </div>
-        <div class="form-group">
-          <label>Call-to-Action Button Text</label>
-          <input type="text" id="cfg-cta-text" value="TAP HERE TO START" oninput="previewCtaStyle()" />
-        </div>
-        <div class="form-group">
-          <label>Start Button Style</label>
-          <select id="cfg-cta-style" onchange="previewCtaStyle()"></select>
-        </div>
-        <div class="form-group">
-          <label>Start Button Animation</label>
-          <select id="cfg-cta-anim" onchange="previewCtaStyle()"></select>
-        </div>
-        <div class="form-group">
-          <label>Start Button Font</label>
-          <select id="cfg-cta-font" onchange="previewCtaStyle()"></select>
-        </div>
-        <div class="form-group">
-          <label>Start Button Color</label>
-          <div id="cta-swatches" class="swatch-row"></div>
-          <div style="display: flex; align-items: center; gap: 10px; margin-top: 8px;">
-            <input type="color" id="cfg-cta-color-picker" value="#e8341c" oninput="setCtaColor(this.value)" style="width: 54px; height: 38px; padding: 2px;" />
-            <span style="font-size: 11px; color: var(--text-muted);">Pick any color, or tap the "A" circle to follow the theme color.</span>
-          </div>
-        </div>
-        <div class="cta-preview-box">
-          <div id="cta-preview" class="cta-btn cta-doodle cta-anim-pulse">TAP HERE TO START</div>
-        </div>
-        <div class="form-group">
-          <label>Background Theme Preset</label>
-          <select id="cfg-theme-preset" onchange="onQuickThemePresetChange(this.value)"></select>
-          <button type="button" class="btn-secondary" style="margin-top: 6px;" onclick="switchAdminTab('theme')">🎨 Open Full Theme Studio (Modes, Colors &amp; Custom Themes)</button>
-        </div>
-        <div class="form-group">
-          <label>Guest language</label>
+          <label for="cfg-ui-language">Guest language</label>
           <select id="cfg-ui-language">
             <option value="en">English</option>
             <option value="fil">Filipino</option>
@@ -1311,7 +1232,7 @@
           <p class="hint">Changes the on-screen instructions only. Your event title and custom wording stay as you typed them.</p>
         </div>
         <div class="form-group">
-          <label>Return to start after inactivity (seconds, 0 = off)</label>
+          <label for="cfg-idle-reset">Return to start after inactivity (seconds, 0 = off)</label>
           <input type="number" id="cfg-idle-reset" min="0" max="3600" value="60" />
           <p class="hint">If a guest walks away, the booth clears their photos and returns to the start screen. 60–90 seconds works well at events.</p>
         </div>
@@ -1320,20 +1241,15 @@
           <input type="number" id="cfg-qr-return-seconds" min="0" max="600" value="60" />
           <p class="hint">How long the QR code screen stays open before returning to start (default 60s = 1 minute). Set to 0 to keep it open until the guest taps Done.</p>
         </div>
-        <div class="form-group">
-          <label>Admin Password</label>
-          <input type="password" id="cfg-admin-pass" value="admin" />
-          <p class="hint">Settings are opened by holding the header text for 2 seconds. Change this from “admin”.</p>
-        </div>
-        <button class="btn-primary" style="width: 100%; margin-top: 5px;" onclick="saveAdminSettings()">💾 Save & Apply Theme</button>
+        <button type="button" class="btn-primary" style="width: 100%; margin-top: auto;" onclick="saveAdminSettings()">💾 Save Display Settings</button>
       </div>
 
       <!-- APP-WIDE THEME STUDIO -->
       <div class="admin-card theme-studio-wide" data-group="theme" id="theme-studio-panel">
         <div class="theme-studio-head">
           <div>
-            <h3>🎨 App-Wide Theme Studio</h3>
-            <p class="hint" style="margin: 2px 0 0;">Customize appearance across Dashboard, Navigation, Admin Settings, Layout Studio, Brand Kit, Galleries, Forms, Tables, and Modals without affecting booth logic or prints.</p>
+            <h3>🎨 Theme &amp; Start Screen Studio</h3>
+            <p class="hint" style="margin: 2px 0 0;">Manage your app theme palette, animated welcome screen, and event start-screen media in one unified studio.</p>
           </div>
           <div class="theme-studio-head-actions">
             <span id="theme-active-summary" class="theme-active-pill">Editorial Luxury · Light</span>
@@ -1343,165 +1259,297 @@
 
         <div class="theme-studio-split">
           <div class="theme-controls-col">
-            <!-- Color Mode -->
-            <div class="theme-section-box">
-              <div class="theme-section-head">
-                <label>Color Mode</label>
-                <span id="theme-contrast-badge" class="theme-contrast-badge is-pass">WCAG Contrast OK</span>
-              </div>
-              <div class="theme-seg-row" role="group" aria-label="Color mode">
-                <button type="button" class="theme-seg-btn" data-theme-opt="colorMode" data-theme-val="light" onclick="setThemeOption('colorMode','light')">☀️ Light</button>
-                <button type="button" class="theme-seg-btn" data-theme-opt="colorMode" data-theme-val="dark" onclick="setThemeOption('colorMode','dark')">🌙 Dark</button>
-                <button type="button" class="theme-seg-btn" data-theme-opt="colorMode" data-theme-val="system" onclick="setThemeOption('colorMode','system')">💻 System</button>
-              </div>
-            </div>
-
-            <!-- 8 Curated Preset Themes -->
-            <div class="theme-section-box">
-              <label>Signature Preset Themes (Click to Apply Live)</label>
-              <div id="theme-preset-grid" class="theme-preset-grid"></div>
-              <p class="hint" style="margin-top:8px;">Want to add a Child Name, Birthday Age, or upload a custom illustration? <button type="button" class="link-inline-btn" onclick="switchAdminTab('display')">Customize in Display Settings &rarr;</button></p>
-            </div>
-
-            <!-- Custom Colors -->
-            <div class="theme-section-box">
-              <label>Custom Colors (Auto-Contrast Protected)</label>
-              <div class="theme-colors-grid">
-                <div class="theme-color-item">
-                  <span class="theme-color-lbl">Accent Color</span>
-                  <div class="theme-color-ctrl">
-                    <input type="color" id="theme-custom-accent" value="#28231F" oninput="setThemeCustomColor('customAccent', this.value)" />
-                    <span id="theme-custom-accent-hex" class="theme-hex-readout">Auto</span>
-                    <button type="button" class="layout-order-btn" onclick="clearThemeCustomColor('customAccent')">Auto</button>
-                  </div>
-                </div>
-                <div class="theme-color-item">
-                  <span class="theme-color-lbl">Background</span>
-                  <div class="theme-color-ctrl">
-                    <input type="color" id="theme-custom-bg" value="#F5F2EB" oninput="setThemeCustomColor('customBg', this.value)" />
-                    <span id="theme-custom-bg-hex" class="theme-hex-readout">Auto</span>
-                    <button type="button" class="layout-order-btn" onclick="clearThemeCustomColor('customBg')">Auto</button>
-                  </div>
-                </div>
-                <div class="theme-color-item">
-                  <span class="theme-color-lbl">Sidebar / Panels</span>
-                  <div class="theme-color-ctrl">
-                    <input type="color" id="theme-custom-sidebar" value="#EAE5DA" oninput="setThemeCustomColor('customSidebar', this.value)" />
-                    <span id="theme-custom-sidebar-hex" class="theme-hex-readout">Auto</span>
-                    <button type="button" class="layout-order-btn" onclick="clearThemeCustomColor('customSidebar')">Auto</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Typography & Surface Styling -->
-            <div class="theme-section-box">
-              <div class="form-group">
-                <label for="theme-font-combo">Typography &amp; Font Combination</label>
-                <select id="theme-font-combo" onchange="setThemeOption('fontCombo', this.value)"></select>
+            <!-- 1. THEME GALLERY -->
+            <div class="theme-group-block" id="theme-gallery-section">
+              <div class="theme-group-heading">
+                <h4>Theme Gallery</h4>
+                <span class="hint" style="margin: 0;">Color mode, palette overrides, typography, and saved presets.</span>
               </div>
 
-              <div class="theme-options-2col">
-                <div class="form-group">
-                  <label>Button Style</label>
-                  <div class="theme-seg-row" role="group" aria-label="Button style">
-                    <button type="button" class="theme-seg-btn" data-theme-opt="buttonStyle" data-theme-val="solid" onclick="setThemeOption('buttonStyle','solid')">Solid</button>
-                    <button type="button" class="theme-seg-btn" data-theme-opt="buttonStyle" data-theme-val="soft" onclick="setThemeOption('buttonStyle','soft')">Soft</button>
-                    <button type="button" class="theme-seg-btn" data-theme-opt="buttonStyle" data-theme-val="outline" onclick="setThemeOption('buttonStyle','outline')">Outline</button>
-                    <button type="button" class="theme-seg-btn" data-theme-opt="buttonStyle" data-theme-val="elevated" onclick="setThemeOption('buttonStyle','elevated')">Elevated</button>
-                  </div>
+              <!-- Color Mode -->
+              <div class="theme-section-box">
+                <div class="theme-section-head">
+                  <label>Color Mode</label>
+                  <span id="theme-contrast-badge" class="theme-contrast-badge is-pass">WCAG Contrast OK</span>
                 </div>
-                <div class="form-group">
-                  <label>Border Radius</label>
-                  <div class="theme-seg-row" role="group" aria-label="Border radius">
-                    <button type="button" class="theme-seg-btn" data-theme-opt="radiusStyle" data-theme-val="sharp" onclick="setThemeOption('radiusStyle','sharp')">Sharp</button>
-                    <button type="button" class="theme-seg-btn" data-theme-opt="radiusStyle" data-theme-val="subtle" onclick="setThemeOption('radiusStyle','subtle')">Subtle</button>
-                    <button type="button" class="theme-seg-btn" data-theme-opt="radiusStyle" data-theme-val="rounded" onclick="setThemeOption('radiusStyle','rounded')">Rounded</button>
-                    <button type="button" class="theme-seg-btn" data-theme-opt="radiusStyle" data-theme-val="pill" onclick="setThemeOption('radiusStyle','pill')">Pill</button>
-                  </div>
+                <div class="theme-seg-row" role="group" aria-label="Color mode">
+                  <button type="button" class="theme-seg-btn" data-theme-opt="colorMode" data-theme-val="light" onclick="setThemeOption('colorMode','light')">☀️ Light</button>
+                  <button type="button" class="theme-seg-btn" data-theme-opt="colorMode" data-theme-val="dark" onclick="setThemeOption('colorMode','dark')">🌙 Dark</button>
+                  <button type="button" class="theme-seg-btn" data-theme-opt="colorMode" data-theme-val="system" onclick="setThemeOption('colorMode','system')">💻 System</button>
                 </div>
-                <div class="form-group">
-                  <label>Icon Style</label>
-                  <div class="theme-seg-row" role="group" aria-label="Icon style">
-                    <button type="button" class="theme-seg-btn" data-theme-opt="iconStyle" data-theme-val="default" onclick="setThemeOption('iconStyle','default')">Default</button>
-                    <button type="button" class="theme-seg-btn" data-theme-opt="iconStyle" data-theme-val="minimal" onclick="setThemeOption('iconStyle','minimal')">Minimal</button>
-                    <button type="button" class="theme-seg-btn" data-theme-opt="iconStyle" data-theme-val="framed" onclick="setThemeOption('iconStyle','framed')">Framed</button>
-                    <button type="button" class="theme-seg-btn" data-theme-opt="iconStyle" data-theme-val="bold" onclick="setThemeOption('iconStyle','bold')">Bold</button>
-                  </div>
-                </div>
-                <div class="form-group">
-                  <label>Spacing Density</label>
-                  <div class="theme-seg-row" role="group" aria-label="Spacing density">
-                    <button type="button" class="theme-seg-btn" data-theme-opt="density" data-theme-val="comfortable" onclick="setThemeOption('density','comfortable')">Comfortable</button>
-                    <button type="button" class="theme-seg-btn" data-theme-opt="density" data-theme-val="compact" onclick="setThemeOption('density','compact')">Compact</button>
-                  </div>
+                <div class="form-group" style="margin-top: 4px;">
+                  <label for="cfg-theme-preset">Quick Theme Preset</label>
+                  <select id="cfg-theme-preset" onchange="onQuickThemePresetChange(this.value)"></select>
                 </div>
               </div>
 
-              <div class="form-group">
-                <label>Animation Preferences</label>
-                <div class="theme-seg-row" role="group" aria-label="Animation preference">
-                  <button type="button" class="theme-seg-btn" data-theme-opt="motion" data-theme-val="smooth" onclick="setThemeOption('motion','smooth')">Smooth</button>
-                  <button type="button" class="theme-seg-btn" data-theme-opt="motion" data-theme-val="reduced" onclick="setThemeOption('motion','reduced')">Reduced</button>
-                  <button type="button" class="theme-seg-btn" data-theme-opt="motion" data-theme-val="none" onclick="setThemeOption('motion','none')">None</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Saved Custom Themes -->
-            <div class="theme-section-box">
-              <label>Saved Custom Themes</label>
-              <div class="theme-save-row">
-                <input type="text" id="theme-custom-name-input" placeholder="Name your custom theme (e.g. Autumn Wedding)..." maxlength="40" />
-                <button type="button" class="btn-primary" onclick="saveCurrentAsCustomTheme()">Save Custom Theme</button>
-              </div>
-              <div id="theme-custom-list" class="theme-custom-list"></div>
-            </div>
-          </div>
-
-          <!-- Live Theme Preview Stage -->
-          <aside class="theme-preview-col">
-            <div class="theme-preview-sticky">
-              <div class="theme-preview-header">
-                <span class="studio-align-label">Live App Preview</span>
-                <span class="hint" style="margin:0;">Reflects current theme tokens</span>
-              </div>
-              <div class="theme-live-stage" aria-label="Live theme preview">
-                <div class="theme-live-topbar">
-                  <span class="theme-live-brand">MEMORY TAB</span>
-                  <span class="theme-live-pill"><span class="theme-live-dot"></span> READY</span>
-                </div>
-                <div class="theme-live-shell">
-                  <div class="theme-live-sidebar">
-                    <div class="theme-live-nav active"><span class="nav-glyph">▤</span> Dashboard</div>
-                    <div class="theme-live-nav"><span class="nav-glyph">✦</span> Studio</div>
-                    <div class="theme-live-nav"><span class="nav-glyph">◈</span> Brand Kit</div>
-                    <div class="theme-live-nav"><span class="nav-glyph">⚙</span> Settings</div>
+              <!-- Custom Colors -->
+              <div class="theme-section-box">
+                <label>Custom Colors (Auto-Contrast Protected)</label>
+                <div class="theme-colors-grid">
+                  <div class="theme-color-item">
+                    <span class="theme-color-lbl">Accent Color</span>
+                    <div class="theme-color-ctrl">
+                      <input type="color" id="theme-custom-accent" value="#28231F" oninput="setThemeCustomColor('customAccent', this.value)" />
+                      <span id="theme-custom-accent-hex" class="theme-hex-readout">Auto</span>
+                      <button type="button" class="layout-order-btn" onclick="clearThemeCustomColor('customAccent')">Auto</button>
+                    </div>
                   </div>
-                  <div class="theme-live-main">
-                    <div class="theme-live-card">
-                      <div class="theme-live-card-head">
-                        <div class="theme-live-card-title">Event Overview</div>
-                        <div id="theme-live-decor" class="theme-live-decor" aria-hidden="true" hidden></div>
-                      </div>
-                      <span id="theme-live-celebration" class="theme-live-celebration" hidden></span>
-                      <div class="theme-live-stats">
-                        <div><b>148</b><span>Sessions</span></div>
-                        <div><b>214</b><span>Prints</span></div>
-                      </div>
-                      <input type="text" class="theme-live-input" value="Maria &amp; Jon · 4×6 Editorial" readonly tabindex="-1" />
-                      <div class="theme-live-table">
-                        <div class="theme-live-tr head"><span>Layout</span><span>Prints</span></div>
-                        <div class="theme-live-tr"><span>D · Classic Single</span><span>92</span></div>
-                        <div class="theme-live-tr"><span>Receipt Classic</span><span>56</span></div>
-                      </div>
-                      <div class="theme-live-btns">
-                        <button type="button" class="btn-primary theme-preview-btn" tabindex="-1"><span class="nav-glyph">★</span> Primary Action</button>
-                        <button type="button" class="btn-secondary theme-preview-btn" tabindex="-1"><span class="nav-glyph">✎</span> Secondary</button>
-                      </div>
+                  <div class="theme-color-item">
+                    <span class="theme-color-lbl">Background</span>
+                    <div class="theme-color-ctrl">
+                      <input type="color" id="theme-custom-bg" value="#F5F2EB" oninput="setThemeCustomColor('customBg', this.value)" />
+                      <span id="theme-custom-bg-hex" class="theme-hex-readout">Auto</span>
+                      <button type="button" class="layout-order-btn" onclick="clearThemeCustomColor('customBg')">Auto</button>
+                    </div>
+                  </div>
+                  <div class="theme-color-item">
+                    <span class="theme-color-lbl">Sidebar / Panels</span>
+                    <div class="theme-color-ctrl">
+                      <input type="color" id="theme-custom-sidebar" value="#EAE5DA" oninput="setThemeCustomColor('customSidebar', this.value)" />
+                      <span id="theme-custom-sidebar-hex" class="theme-hex-readout">Auto</span>
+                      <button type="button" class="layout-order-btn" onclick="clearThemeCustomColor('customSidebar')">Auto</button>
                     </div>
                   </div>
                 </div>
+              </div>
+
+              <!-- Typography & Surface Styling -->
+              <div class="theme-section-box">
+                <div class="form-group">
+                  <label for="theme-font-combo">Typography &amp; Font Combination</label>
+                  <select id="theme-font-combo" onchange="setThemeOption('fontCombo', this.value)"></select>
+                </div>
+
+                <div class="theme-options-2col">
+                  <div class="form-group">
+                    <label>Button Style</label>
+                    <div class="theme-seg-row" role="group" aria-label="Button style">
+                      <button type="button" class="theme-seg-btn" data-theme-opt="buttonStyle" data-theme-val="solid" onclick="setThemeOption('buttonStyle','solid')">Solid</button>
+                      <button type="button" class="theme-seg-btn" data-theme-opt="buttonStyle" data-theme-val="soft" onclick="setThemeOption('buttonStyle','soft')">Soft</button>
+                      <button type="button" class="theme-seg-btn" data-theme-opt="buttonStyle" data-theme-val="outline" onclick="setThemeOption('buttonStyle','outline')">Outline</button>
+                      <button type="button" class="theme-seg-btn" data-theme-opt="buttonStyle" data-theme-val="elevated" onclick="setThemeOption('buttonStyle','elevated')">Elevated</button>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label>Border Radius</label>
+                    <div class="theme-seg-row" role="group" aria-label="Border radius">
+                      <button type="button" class="theme-seg-btn" data-theme-opt="radiusStyle" data-theme-val="sharp" onclick="setThemeOption('radiusStyle','sharp')">Sharp</button>
+                      <button type="button" class="theme-seg-btn" data-theme-opt="radiusStyle" data-theme-val="subtle" onclick="setThemeOption('radiusStyle','subtle')">Subtle</button>
+                      <button type="button" class="theme-seg-btn" data-theme-opt="radiusStyle" data-theme-val="rounded" onclick="setThemeOption('radiusStyle','rounded')">Rounded</button>
+                      <button type="button" class="theme-seg-btn" data-theme-opt="radiusStyle" data-theme-val="pill" onclick="setThemeOption('radiusStyle','pill')">Pill</button>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label>Icon Style</label>
+                    <div class="theme-seg-row" role="group" aria-label="Icon style">
+                      <button type="button" class="theme-seg-btn" data-theme-opt="iconStyle" data-theme-val="default" onclick="setThemeOption('iconStyle','default')">Default</button>
+                      <button type="button" class="theme-seg-btn" data-theme-opt="iconStyle" data-theme-val="minimal" onclick="setThemeOption('iconStyle','minimal')">Minimal</button>
+                      <button type="button" class="theme-seg-btn" data-theme-opt="iconStyle" data-theme-val="framed" onclick="setThemeOption('iconStyle','framed')">Framed</button>
+                      <button type="button" class="theme-seg-btn" data-theme-opt="iconStyle" data-theme-val="bold" onclick="setThemeOption('iconStyle','bold')">Bold</button>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label>Spacing Density</label>
+                    <div class="theme-seg-row" role="group" aria-label="Spacing density">
+                      <button type="button" class="theme-seg-btn" data-theme-opt="density" data-theme-val="comfortable" onclick="setThemeOption('density','comfortable')">Comfortable</button>
+                      <button type="button" class="theme-seg-btn" data-theme-opt="density" data-theme-val="compact" onclick="setThemeOption('density','compact')">Compact</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label>Animation Preferences</label>
+                  <div class="theme-seg-row" role="group" aria-label="Animation preference">
+                    <button type="button" class="theme-seg-btn" data-theme-opt="motion" data-theme-val="smooth" onclick="setThemeOption('motion','smooth')">Smooth</button>
+                    <button type="button" class="theme-seg-btn" data-theme-opt="motion" data-theme-val="reduced" onclick="setThemeOption('motion','reduced')">Reduced</button>
+                    <button type="button" class="theme-seg-btn" data-theme-opt="motion" data-theme-val="none" onclick="setThemeOption('motion','none')">None</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Saved Custom Themes -->
+              <div class="theme-section-box">
+                <label>Saved Custom Themes</label>
+                <div class="theme-save-row">
+                  <input type="text" id="theme-custom-name-input" placeholder="Name your custom theme (e.g. Autumn Wedding)..." maxlength="40" />
+                  <button type="button" class="btn-primary" onclick="saveCurrentAsCustomTheme()">Save Custom Theme</button>
+                </div>
+                <div id="theme-custom-list" class="theme-custom-list"></div>
+              </div>
+            </div>
+
+            <!-- 2. ANIMATED START PAGE PICKER -->
+            <div class="theme-group-block" id="theme-start-picker-section">
+              <div class="theme-group-heading">
+                <h4>Animated Start Page Picker</h4>
+                <span class="hint" style="margin: 0;">Tap a welcome style to preview its live animation, then confirm to apply.</span>
+              </div>
+              <div class="theme-section-box">
+                <label>Start Page Themes</label>
+                <div id="theme-preset-grid" class="theme-preset-grid"></div>
+              </div>
+            </div>
+
+            <!-- 3. EVENT START SCREEN CUSTOMIZATION -->
+            <div class="theme-group-block" id="theme-event-customizer-section">
+              <div class="theme-group-heading">
+                <h4>Event Start Screen Customization</h4>
+                <span class="hint" style="margin: 0;">Customize layout mode, background video, photo or logo, decorative illustrations, and CTA styling.</span>
+              </div>
+
+              <div class="theme-section-box">
+                <div class="form-group">
+                  <label for="cfg-start-layout">Start Screen Layout</label>
+                  <select id="cfg-start-layout" onchange="previewStartLayout()">
+                    <option value="classic">Classic: photo, title and button</option>
+                    <option value="editorial">Editorial: live camera preview and receipt strip</option>
+                    <option value="strip">Thermal strip: animated slot and tear, no camera</option>
+                  </select>
+                  <span class="hint">Editorial shows a live camera preview on the start screen, and it does not use the start background image or video.</span>
+                </div>
+
+                <div class="form-group">
+                  <label for="start-video-file">Start Screen Video</label>
+                  <input type="file" id="start-video-file" accept="video/mp4,video/quicktime,video/webm" onchange="uploadStartVideo(this)" />
+                  <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px;">
+                    <span id="start-video-status" class="hint">Using the default background.</span>
+                    <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="removeStartVideo()">Remove video</button>
+                  </div>
+                  <span class="hint">Use a short clip under 40 MB. It plays muted and loops behind the start screen.</span>
+                </div>
+
+                <div class="theme-options-2col">
+                  <div class="form-group">
+                    <label for="cfg-start-photo-input">Start Screen Photo / Logo</label>
+                    <input type="file" id="cfg-start-photo-input" accept="image/*" onchange="previewStartPhoto(event)" />
+                    <button type="button" class="btn-secondary" style="padding: 6px; font-size: 11px; margin-top: 4px;" onclick="clearStartPhoto()">Remove Photo</button>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="cfg-start-illustration-input">Decorative Illustration (PNG / SVG)</label>
+                    <input type="file" id="cfg-start-illustration-input" accept="image/*" onchange="uploadStartIllustration(event)" />
+                    <span class="hint">Replaces built-in corner illustrations on the welcome card.</span>
+                    <button type="button" class="btn-secondary" style="padding: 6px; font-size: 11px; margin-top: 4px;" onclick="clearStartIllustration()">Remove Custom Illustration</button>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="cfg-start-bg-landscape">Background Image — Landscape</label>
+                    <input type="file" id="cfg-start-bg-landscape" accept="image/*" onchange="setStartBackground('landscape', event)" />
+                    <span style="font-size: 11px; color: var(--text-muted);">iPad best size: <b>2360 × 1640 px</b>.</span>
+                    <button type="button" class="btn-secondary" style="padding: 6px; font-size: 11px; margin-top: 4px;" onclick="clearStartBackground('landscape')">Remove Landscape Background</button>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="cfg-start-bg-portrait">Background Image — Portrait</label>
+                    <input type="file" id="cfg-start-bg-portrait" accept="image/*" onchange="setStartBackground('portrait', event)" />
+                    <span style="font-size: 11px; color: var(--text-muted);">iPad best size: <b>1640 × 2360 px</b>. Falls back if only one uploaded.</span>
+                    <button type="button" class="btn-secondary" style="padding: 6px; font-size: 11px; margin-top: 4px;" onclick="clearStartBackground('portrait')">Remove Portrait Background</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="theme-section-box">
+                <div class="form-group">
+                  <label for="cfg-event-title">Event Name / Studio Title</label>
+                  <input type="text" id="cfg-event-title" value="Memory Tab" />
+                </div>
+
+                <div class="theme-options-2col">
+                  <div class="form-group">
+                    <label for="cfg-celebration-name">Child / Honoree Name (Optional)</label>
+                    <input type="text" id="cfg-celebration-name" placeholder="e.g. Maya" oninput="onCelebrationFieldInput()" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-celebration-age">Birthday Age (Optional)</label>
+                    <input type="text" id="cfg-celebration-age" placeholder="e.g. 7 or Sweet 16" oninput="onCelebrationFieldInput()" />
+                  </div>
+                </div>
+
+                <div class="theme-options-2col">
+                  <div class="form-group">
+                    <label for="cfg-cta-text">Call-to-Action Button Text</label>
+                    <input type="text" id="cfg-cta-text" value="TAP HERE TO START" oninput="previewCtaStyle()" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-cta-style">Start Button Style</label>
+                    <select id="cfg-cta-style" onchange="previewCtaStyle()"></select>
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-cta-anim">Start Button Animation</label>
+                    <select id="cfg-cta-anim" onchange="previewCtaStyle()"></select>
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-cta-font">Start Button Font</label>
+                    <select id="cfg-cta-font" onchange="previewCtaStyle()"></select>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label>Start Button Color</label>
+                  <div id="cta-swatches" class="swatch-row"></div>
+                  <div style="display: flex; align-items: center; gap: 10px; margin-top: 8px;">
+                    <input type="color" id="cfg-cta-color-picker" value="#e8341c" oninput="setCtaColor(this.value)" style="width: 54px; height: 38px; padding: 2px;" />
+                    <span style="font-size: 11px; color: var(--text-muted);">Pick any color, or tap the "A" circle to follow the theme color.</span>
+                  </div>
+                </div>
+
+                <div class="cta-preview-box">
+                  <div id="cta-preview" class="cta-btn cta-doodle cta-anim-pulse">TAP HERE TO START</div>
+                </div>
+
+                <button type="button" class="btn-primary" style="width: 100%; margin-top: 4px;" onclick="saveAdminSettings()">💾 Save &amp; Apply Theme</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. LIVE PREVIEW -->
+          <aside class="theme-preview-col">
+            <div class="theme-preview-sticky">
+              <div class="theme-preview-header">
+                <div>
+                  <span class="studio-align-label">Live Preview</span>
+                  <span id="theme-preview-scene-label" class="theme-preview-scene-tag">Editorial Luxury</span>
+                </div>
+                <span id="theme-preview-status" class="theme-preview-state is-confirmed">Active on Booth</span>
+              </div>
+
+              <div class="theme-preview-playback-bar">
+                <button type="button" id="theme-preview-play-btn" class="theme-seg-btn theme-mini-action" onclick="toggleThemePreviewPlayback()" aria-pressed="true">⏸ Pause Preview</button>
+                <button type="button" id="theme-preview-replay-btn" class="theme-seg-btn theme-mini-action" onclick="replayThemePreviewAnimation()">↺ Replay</button>
+              </div>
+
+              <div id="theme-welcome-preview-stage" class="twp-stage is-playing" data-welcome-scene="editorial-luxury" aria-label="Animated start page preview">
+                <div id="twp-backdrop" class="twp-backdrop" aria-hidden="true"></div>
+                <div id="twp-card" class="twp-card">
+                  <div id="twp-card-decor" class="twp-card-decor" aria-hidden="true" hidden></div>
+                  <div class="twp-preview-gallery" aria-hidden="true">
+                    <div class="twp-thumb-photo">
+                      <img id="twp-photo-img" src="assets/images/memorytab_booth_stage.svg" alt="" />
+                    </div>
+                    <div class="twp-thumb-specimen">
+                      <span class="twp-spec-badge">4&times;6 &middot; 80MM</span>
+                      <span class="twp-spec-grid">
+                        <span></span><span></span><span></span><span></span>
+                      </span>
+                    </div>
+                  </div>
+                  <div class="twp-lockup">
+                    <span id="twp-mode-kicker" class="twp-kicker">4&times;6 COLOR &amp; 80MM RECEIPT STUDIO</span>
+                    <span id="theme-live-celebration" class="theme-live-celebration" hidden></span>
+                    <div id="twp-title" class="twp-title">MEMORY TAB</div>
+                  </div>
+                  <div id="twp-cta" class="cta-btn cta-pill twp-cta">BEGIN SESSION</div>
+                  <div class="twp-steps" aria-hidden="true">
+                    <span>01 STYLE</span><span>&middot;</span><span>02 CAPTURE</span><span>&middot;</span><span>03 PRINT</span>
+                  </div>
+                  <div id="theme-live-decor" class="theme-live-decor" aria-hidden="true" hidden></div>
+                </div>
+              </div>
+
+              <div class="theme-preview-confirm-bar">
+                <button type="button" id="theme-preview-confirm-btn" class="btn-primary theme-preview-confirm-btn" onclick="confirmStagedThemePreset()" disabled>✓ Active Welcome Design</button>
+                <button type="button" id="theme-preview-cancel-btn" class="btn-secondary theme-preview-cancel-btn" onclick="cancelStagedThemePreview()" hidden>Revert</button>
               </div>
             </div>
           </aside>
@@ -1852,27 +1900,6 @@
         </div>
       </div>
 
-      <!-- BACKUP & STORAGE -->
-      <div class="admin-card" data-group="display">
-        <h3>💾 Backup &amp; Storage</h3>
-        <p class="hint">Save every setting, custom layout and uploaded image into one backup file. Use it to move the booth to a new iPad or to recover after deleting the app.</p>
-        <p id="storage-status" class="hint"></p>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <button class="btn-secondary" style="flex: 1;" onclick="exportSettings()">⬇️ Export backup</button>
-          <button class="btn-secondary" style="flex: 1;" onclick="document.getElementById('import-settings-file').click()">⬆️ Import backup</button>
-        </div>
-        <input type="file" id="import-settings-file" accept="application/json,.json" hidden onchange="importSettings(event)" />
-        <p class="hint" style="margin-top: 10px;">Backups include photos and layout artwork, so the file can be large. Keep a copy on iCloud Drive or email it to yourself after every new design.</p>
-        <div class="pwa-status-box">
-          <strong>📲 Offline App Cache &amp; Install</strong>
-          <p id="pwa-cache-status" class="hint" style="margin: 0;">Checking offline cache…</p>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
-            <button type="button" id="pwa-admin-install-btn" class="btn-primary" style="flex: 1;" onclick="triggerPwaInstall()" hidden>📲 Install App</button>
-            <button type="button" id="pwa-refresh-cache-btn" class="btn-secondary" style="flex: 1;" onclick="refreshOfflineCache()">↻ Refresh Offline Cache</button>
-          </div>
-        </div>
-      </div>
-
       <!-- AUDIO & VIDEO GUESTBOOK SETTINGS -->
       <div class="admin-card" data-group="guestbook">
         <h3>🎙️ Audio &amp; Video Guestbook</h3>
@@ -1982,17 +2009,43 @@
         <h3>🚀 Booth Setup &amp; Brand</h3>
         <p class="hint">Set the name this booth presents as. The setup wizard walks you through branding, the admin password, printing and digital copies — useful on a fresh iPad or when you resell the unit.</p>
         <div class="form-group">
-          <label>Studio / business name</label>
+          <label for="cfg-studio-name">Studio / business name</label>
           <input type="text" id="cfg-studio-name" maxlength="40" placeholder="e.g. Memories by Ana" />
           <span class="hint">White-label credit shown in Admin and as a small line on the start and QR screens. Leave blank to use the event title.</span>
+        </div>
+        <div class="form-group">
+          <label for="cfg-admin-pass">Admin Password</label>
+          <input type="password" id="cfg-admin-pass" value="admin" />
+          <span class="hint">Settings are opened by holding the header text for 2 seconds. Change this from “admin”.</span>
         </div>
         <div class="form-group">
           <label>Setup status</label>
           <p id="setup-status" class="hint"></p>
         </div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto;">
           <button class="btn-secondary" style="flex: 1;" onclick="openSetupWizard(false)">🚀 Run setup wizard</button>
-          <button class="btn-primary" style="flex: 1;" onclick="saveAdminSettings()">💾 Save Studio Name</button>
+          <button class="btn-primary" style="flex: 1;" onclick="saveAdminSettings()">💾 Save System Settings</button>
+        </div>
+      </div>
+
+      <!-- BACKUP & STORAGE + OFFLINE APP CACHE & INSTALL -->
+      <div class="admin-card" data-group="setup">
+        <h3>💾 Backup &amp; Storage</h3>
+        <p class="hint">Save every setting, custom layout and uploaded image into one backup file. Use it to move the booth to a new iPad or to recover after deleting the app.</p>
+        <p id="storage-status" class="hint"></p>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn-secondary" style="flex: 1;" onclick="exportSettings()">⬇️ Export backup</button>
+          <button class="btn-secondary" style="flex: 1;" onclick="document.getElementById('import-settings-file').click()">⬆️ Import backup</button>
+        </div>
+        <input type="file" id="import-settings-file" accept="application/json,.json" hidden onchange="importSettings(event)" />
+        <p class="hint" style="margin-top: 10px;">Backups include photos and layout artwork, so the file can be large. Keep a copy on iCloud Drive or email it to yourself after every new design.</p>
+        <div class="pwa-status-box">
+          <strong>📲 Offline App Cache &amp; Install</strong>
+          <p id="pwa-cache-status" class="hint" style="margin: 0;">Checking offline cache…</p>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+            <button type="button" id="pwa-admin-install-btn" class="btn-primary" style="flex: 1;" onclick="triggerPwaInstall()" hidden>📲 Install App</button>
+            <button type="button" id="pwa-refresh-cache-btn" class="btn-secondary" style="flex: 1;" onclick="refreshOfflineCache()">↻ Refresh Offline Cache</button>
+          </div>
         </div>
       </div>
 

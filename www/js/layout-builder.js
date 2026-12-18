@@ -3973,7 +3973,7 @@ function builderExportHighResPng(fromPreview) {
 }
 
 window.addEventListener('resize', () => {
-  if (isAdminOpen && document.querySelector('.admin-tab[data-tab="builder"].active')) {
+  if (isAdminOpen && document.querySelector('.admin-subtab[data-tab="builder"].active, .admin-tab[data-tab="builder"].active')) {
     renderBuilderCanvas();
   }
 });

@@ -482,7 +482,7 @@ function submitAdminLogin() {
   isAdminOpen = true;
   currentStep = 'admin';
   updateStepper('admin');
-  switchAdminTab(document.querySelector('.admin-tab.active')?.dataset.tab || 'printer');
+  switchAdminTab((typeof activeAdminTab === 'string' && activeAdminTab) || document.querySelector('.admin-subtab.active')?.dataset.tab || 'printer');
   switchLayoutTab('color');
   stopWebcam();
   if (typeof cleanupGuestbookSession === 'function') cleanupGuestbookSession();
@@ -1600,9 +1600,12 @@ async function saveAdminSettings() {
     }
     syncAdminPasswordToPayServer(config.adminPass);
   }
-  config.customFont = document.getElementById('cfg-custom-font').value;
-  config.customHeaderSize = parseInt(document.getElementById('cfg-header-size').value);
-  config.customFooterSize = parseInt(document.getElementById('cfg-footer-size').value);
+  const customFontEl = document.getElementById('cfg-custom-font');
+  if (customFontEl) config.customFont = customFontEl.value;
+  const headerSizeEl = document.getElementById('cfg-header-size');
+  if (headerSizeEl) config.customHeaderSize = parseInt(headerSizeEl.value, 10) || config.customHeaderSize;
+  const footerSizeEl = document.getElementById('cfg-footer-size');
+  if (footerSizeEl) config.customFooterSize = parseInt(footerSizeEl.value, 10) || config.customFooterSize;
   config.frameOverride = document.getElementById('cfg-frame-override').value;
   const pickerSel = document.getElementById('cfg-layout-picker-style');
   if (pickerSel) config.layoutPickerStyle = pickerSel.value;
@@ -1904,6 +1907,7 @@ function onCelebrationFieldInput() {
   if (nameEl) config.celebrationName = nameEl.value.trim();
   if (ageEl) config.celebrationAge = ageEl.value.trim();
   if (typeof renderWelcomeThemeDecor === 'function') renderWelcomeThemeDecor();
+  if (typeof renderWelcomePreviewStage === 'function') renderWelcomePreviewStage();
 }
 
 async function uploadStartIllustration(event) {
@@ -1913,6 +1917,7 @@ async function uploadStartIllustration(event) {
     const isAlpha = file.type === 'image/png' || file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '');
     config.startIllustrationData = await loadImageFile(file, 900, 900, isAlpha ? 'image/png' : 'image/jpeg', 0.88);
     if (typeof renderWelcomeThemeDecor === 'function') renderWelcomeThemeDecor();
+    if (typeof renderWelcomePreviewStage === 'function') renderWelcomePreviewStage();
     warnIfNotStored();
     showToast('Custom illustration updated.');
   } catch (e) {
@@ -1925,6 +1930,7 @@ function clearStartIllustration() {
   const inp = document.getElementById('cfg-start-illustration-input');
   if (inp) inp.value = "";
   if (typeof renderWelcomeThemeDecor === 'function') renderWelcomeThemeDecor();
+  if (typeof renderWelcomePreviewStage === 'function') renderWelcomePreviewStage();
   saveConfig();
   showToast('Custom illustration removed.');
 }
@@ -3095,16 +3101,81 @@ function updateStepper(step) {
   });
 }
 
-// Switch between the grouped sections of the admin dashboard
+// Two-tier admin navigation mapping (7 primary sections -> 13 functional views)
+const ADMIN_SECTIONS = {
+  devices:    ['printer', 'print'],
+  appearance: ['style', 'theme', 'branding', 'display'],
+  layouts:    ['designs', 'builder'],
+  guestbook:  ['guestbook'],
+  gallery:    ['vault'],
+  business:   ['payments', 'stats'],
+  system:     ['setup']
+};
+
+const ADMIN_TAB_TO_SECTION = {
+  printer: 'devices', print: 'devices',
+  style: 'appearance', theme: 'appearance', branding: 'appearance', display: 'appearance',
+  designs: 'layouts', builder: 'layouts',
+  guestbook: 'guestbook',
+  vault: 'gallery',
+  payments: 'business', stats: 'business',
+  setup: 'system'
+};
+
+let activeAdminTab = 'printer';
+let activeAdminSection = 'devices';
+const adminLastSubTab = {
+  devices: 'printer',
+  appearance: 'style',
+  layouts: 'designs',
+  guestbook: 'guestbook',
+  gallery: 'vault',
+  business: 'payments',
+  system: 'setup'
+};
+
+function switchAdminSection(section) {
+  const tabs = ADMIN_SECTIONS[section];
+  if (!tabs || !tabs.length) return;
+  const preferred = adminLastSubTab[section];
+  const target = preferred && tabs.includes(preferred) ? preferred : tabs[0];
+  switchAdminTab(target);
+}
+
+// Switch between the grouped sections and sub-views of the admin dashboard
 function switchAdminTab(name, skipDirtyGuard) {
-  const currentActive = document.querySelector('.admin-tab.active');
-  if (!skipDirtyGuard && currentActive && currentActive.dataset.tab === 'builder' && name !== 'builder') {
+  if (!ADMIN_TAB_TO_SECTION[name]) name = 'printer';
+  if (!skipDirtyGuard && activeAdminTab === 'builder' && name !== 'builder') {
     if (typeof builderGuardUnsaved === 'function' && !builderGuardUnsaved(() => switchAdminTab(name, true))) {
       return;
     }
   }
   if (name !== 'printer') stopAdminCamera();
-  document.querySelectorAll('.admin-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+
+  const section = ADMIN_TAB_TO_SECTION[name] || 'devices';
+  activeAdminTab = name;
+  activeAdminSection = section;
+  adminLastSubTab[section] = name;
+
+  document.querySelectorAll('.admin-tab').forEach(b => {
+    const isActive = b.dataset.section === section;
+    b.classList.toggle('active', isActive);
+    b.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+  });
+
+  const subtabsBar = document.getElementById('admin-subtabs');
+  const sectionTabs = ADMIN_SECTIONS[section] || [];
+  if (subtabsBar) {
+    subtabsBar.hidden = sectionTabs.length <= 1;
+  }
+  document.querySelectorAll('.admin-subtab').forEach(b => {
+    const belongs = b.dataset.section === section;
+    const isActive = belongs && b.dataset.tab === name;
+    b.hidden = !belongs;
+    b.classList.toggle('active', isActive);
+    b.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+  });
+
   document.querySelectorAll('#admin-grid .admin-card').forEach(c => {
     if (c.id === 'pay-admin-auth-box') {
       c.hidden = (name !== 'payments') || (typeof payAdminToken === 'string' && Boolean(payAdminToken));
@@ -3116,7 +3187,9 @@ function switchAdminTab(name, skipDirtyGuard) {
   if (payUnlockedWrap) {
     payUnlockedWrap.hidden = name !== 'payments' || !(typeof payAdminToken === 'string' && payAdminToken);
   }
-  document.querySelectorAll('.admin-tab.active').forEach(b => b.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  document.querySelectorAll('.admin-tab.active, .admin-subtab.active').forEach(b => {
+    if (typeof b.scrollIntoView === 'function') b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
   if (name === 'builder' && typeof initLayoutBuilder === 'function') {
     requestAnimationFrame(() => initLayoutBuilder());
   } else if (name === 'branding' && typeof refreshAdminBrandPreview === 'function') {
@@ -3132,10 +3205,13 @@ function switchAdminTab(name, skipDirtyGuard) {
     });
   } else if (name === 'vault' && typeof renderPhotoVaultAdmin === 'function') {
     requestAnimationFrame(() => renderPhotoVaultAdmin());
-  } else if (name === 'display' && typeof refreshPwaStatusUi === 'function') {
+  } else if (name === 'setup' && typeof refreshPwaStatusUi === 'function') {
     requestAnimationFrame(() => refreshPwaStatusUi());
-  } else if (name === 'theme' && typeof renderThemeStudio === 'function') {
-    requestAnimationFrame(() => renderThemeStudio());
+  } else if (name === 'theme') {
+    requestAnimationFrame(() => {
+      if (typeof renderThemeStudio === 'function') renderThemeStudio();
+      if (typeof previewCtaStyle === 'function') previewCtaStyle();
+    });
   }
 }
 
