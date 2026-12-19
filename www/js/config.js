@@ -842,6 +842,8 @@ let config = {
   externalCameraName: "",    // saved friendly name for label matching
   dslrAdapter: "canon_ccapi", // canon_ccapi | sony_remote | nikon_ptp | ptp_usb
   dslrEndpointUrl: "",       // e.g., http://192.168.1.2:8080 (Canon CCAPI)
+  ccapiSimulatorEnabled: false, // DEV-ONLY: disabled by default in production; never intercepts real camera requests
+  ccapiSimulatorFailureMode: "none", // none | camera_unavailable | connection_timeout | shutter_failure | transfer_failure | invalid_image | disconnect_during_capture
   externalCameraMirror: false, // external cameras default to unmirrored
   hdmiPairDslrShutter: false, // optional: pair HDMI preview with CCAPI original shutter
   photoFilter: "none",       // none | warm | cool | mono | vintage

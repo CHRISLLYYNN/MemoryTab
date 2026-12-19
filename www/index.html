@@ -842,7 +842,7 @@
           <div id="external-dslr-panel" hidden>
             <div class="form-group">
               <label for="cfg-dslr-adapter">DSLR / Mirrorless Protocol</label>
-              <select id="cfg-dslr-adapter">
+              <select id="cfg-dslr-adapter" onchange="if(window.MemoryTabExternalCamera)MemoryTabExternalCamera.syncAdminExternalCameraUI()">
                 <option value="canon_ccapi">Canon EOS — CCAPI (Implemented: Original JPEG + Shutter)</option>
                 <option value="sony_remote">Sony Alpha — Camera Remote SDK (Adapter required)</option>
                 <option value="nikon_ptp">Nikon Z / DSLR — PTP SDK (Adapter required)</option>
@@ -850,6 +850,29 @@
               </select>
             </div>
             <div class="form-group">
+              <label for="cfg-ccapi-simulator-enabled">Canon CCAPI Mode (Real vs Dev Simulator)</label>
+              <select id="cfg-ccapi-simulator-enabled" onchange="if(window.MemoryTabExternalCamera)MemoryTabExternalCamera.handleAdminSimulatorModeChange()">
+                <option value="real">Real Camera (Production Default — Physical Hardware)</option>
+                <option value="simulator">Canon CCAPI Simulator (Development Only)</option>
+              </select>
+              <p class="hint">Disabled by default in production. Real Camera mode never intercepts hardware CCAPI calls or masks real camera errors.</p>
+            </div>
+            <div id="ccapi-simulator-controls" hidden style="border: 1px dashed #d97706; background: rgba(245, 158, 11, 0.10); border-radius: 8px; padding: 10px; margin-bottom: 10px;">
+              <p class="hint" style="margin-bottom: 8px; color: #b45309;"><b>DEV SIMULATOR MODE:</b> Using virtual Canon EOS R6 Mark II (<code>http://canon-ccapi-sim.local:8080</code>) with 960×640 live view &amp; 4000×2667 full-resolution test JPEGs.</p>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label for="cfg-ccapi-sim-failure">Simulated Failure Scenario</label>
+                <select id="cfg-ccapi-sim-failure" onchange="if(window.MemoryTabExternalCamera)MemoryTabExternalCamera.handleAdminSimulatorFailureChange()">
+                  <option value="none">Normal Operation (All OK — 4000×2667 JPEG)</option>
+                  <option value="camera_unavailable">Camera Unavailable (Connection Error)</option>
+                  <option value="connection_timeout">Connection Timeout</option>
+                  <option value="shutter_failure">Shutter Failure (HTTP 503 Busy)</option>
+                  <option value="transfer_failure">JPEG Transfer Failure (HTTP 500)</option>
+                  <option value="invalid_image">Invalid / Corrupt Image Response</option>
+                  <option value="disconnect_during_capture">Disconnect During Capture</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group" id="external-dslr-endpoint-group">
               <label for="cfg-dslr-endpoint">Camera API Address (Canon CCAPI)</label>
               <input type="text" id="cfg-dslr-endpoint" placeholder="http://192.168.1.2:8080" autocomplete="off" />
               <p class="hint">Enable Camera Control API (CCAPI) on the Canon camera and enter the address shown on the camera screen. Note: animated GIF motion clips are not currently supported in DSLR mode.</p>
@@ -857,6 +880,7 @@
             <label class="check-row" style="margin-bottom: 10px;"><input type="checkbox" id="cfg-hdmi-pair-dslr" /> Pair HDMI live preview with Canon CCAPI shutter &amp; original JPEG transfer</label>
           </div>
           <label class="check-row" style="margin-bottom: 10px;"><input type="checkbox" id="cfg-external-mirror" /> Mirror external camera preview &amp; captures (off by default)</label>
+          <p id="external-camera-sim-banner" hidden class="hint" style="margin-bottom: 6px; padding: 6px 10px; border-radius: 6px; background: rgba(245, 158, 11, 0.16); border: 1px solid #d97706; color: #b45309; font-weight: 600;">⚠ DEV SIMULATOR ACTIVE — Simulated Canon CCAPI Camera (not physical hardware).</p>
           <p class="hint" style="margin-bottom: 4px;"><b>Status:</b> <span id="external-camera-status">Using built-in camera.</span></p>
           <p class="hint" style="margin-bottom: 10px;"><b>Resolution:</b> <span id="external-camera-resolution">—</span></p>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
@@ -2862,6 +2886,7 @@
   <script src="js/pwa.js"></script>
   <script src="vendor/licenseseat.min.js"></script>
   <script src="js/license.js"></script>
+  <script src="js/ccapi-simulator.js"></script>
   <script src="js/external-camera.js"></script>
   <script src="js/app.js"></script>
 <script>

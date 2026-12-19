@@ -135,6 +135,10 @@
   function releaseExternalFile(token) {
     if (!token) return;
     activeFileTokens.delete(token);
+    if (token.startsWith('sim-file-') && window.MemoryTabCcapiSimulator && typeof window.MemoryTabCcapiSimulator.releaseSimFile === 'function') {
+      try { window.MemoryTabCcapiSimulator.releaseSimFile(token); } catch {}
+      return;
+    }
     if (window.booth && typeof window.booth.releaseExternalCameraFile === 'function') {
       try {
         Promise.resolve(window.booth.releaseExternalCameraFile(token)).catch(() => {});
@@ -146,6 +150,10 @@
     const tokens = Array.from(activeFileTokens);
     activeFileTokens.clear();
     tokens.forEach((tok) => {
+      if (tok.startsWith('sim-file-') && window.MemoryTabCcapiSimulator && typeof window.MemoryTabCcapiSimulator.releaseSimFile === 'function') {
+        try { window.MemoryTabCcapiSimulator.releaseSimFile(tok); } catch {}
+        return;
+      }
       if (window.booth && typeof window.booth.releaseExternalCameraFile === 'function') {
         try {
           Promise.resolve(window.booth.releaseExternalCameraFile(tok)).catch(() => {});
@@ -209,7 +217,19 @@
     return (DSLR_ADAPTER_REGISTRY[id] || customAdapters[id]) ? id : 'canon_ccapi';
   }
 
+  function isCcapiSimulatorEnabled() {
+    const cfg = getConfigObj();
+    if (cfg.ccapiSimulatorEnabled !== true) return false;
+    if (!window.MemoryTabCcapiSimulator) return false;
+    if (getDslrAdapterId() !== 'canon_ccapi') return false;
+    const src = getCameraSource();
+    return src === CAMERA_SOURCES.DSLR || (src === CAMERA_SOURCES.HDMI_CAPTURE && Boolean(cfg.hdmiPairDslrShutter));
+  }
+
   function getCcapiBaseUrl() {
+    if (isCcapiSimulatorEnabled()) {
+      return window.MemoryTabCcapiSimulator.SIM_BASE_URL;
+    }
     const raw = String(getConfigObj().dslrEndpointUrl || '').trim();
     if (!raw) return '';
     return raw.replace(/\/+$/, '');
@@ -272,9 +292,6 @@
   // No direct browser fetch() is ever issued to the camera IP.
 
   async function ccapiRequest(url, opts) {
-    if (!hasNativeCcapiProxy()) {
-      throw new Error('Canon CCAPI requires the native MemoryTab iOS or Android app bridge (window.booth.ccapiRequest).');
-    }
     const o = opts || {};
     const method = (o.method || 'GET').toUpperCase();
     const responseType = o.responseType || 'json';
@@ -287,15 +304,32 @@
       }
     }
 
-    const res = await window.booth.ccapiRequest({
-      url,
-      method,
-      headers,
-      body,
-      timeoutMs: o.timeoutMs || 8000,
-      responseType,
-      scope: o.scope || 'control'
-    });
+    let res;
+    if (isCcapiSimulatorEnabled() && window.MemoryTabCcapiSimulator.isSimulatorUrl(url)) {
+      window.MemoryTabCcapiSimulator.setFailureMode(getConfigObj().ccapiSimulatorFailureMode || 'none');
+      res = await window.MemoryTabCcapiSimulator.handleRequest({
+        url,
+        method,
+        headers,
+        body,
+        timeoutMs: o.timeoutMs || 8000,
+        responseType,
+        scope: o.scope || 'control'
+      });
+    } else {
+      if (!hasNativeCcapiProxy()) {
+        throw new Error('Canon CCAPI requires the native MemoryTab iOS or Android app bridge (window.booth.ccapiRequest).');
+      }
+      res = await window.booth.ccapiRequest({
+        url,
+        method,
+        headers,
+        body,
+        timeoutMs: o.timeoutMs || 8000,
+        responseType,
+        scope: o.scope || 'control'
+      });
+    }
 
     if (!res || typeof res !== 'object') {
       throw new Error('Invalid response from native camera proxy.');
@@ -367,6 +401,7 @@
       throw new Error(formatCcapiHttpError(`Could not reach Canon CCAPI at ${baseUrl}`, info));
     }
 
+    const isSim = isCcapiSimulatorEnabled() && window.MemoryTabCcapiSimulator.isSimulatorUrl(baseUrl);
     state.ccapiBaseUrl = baseUrl;
     state.connected = true;
     state.activeProtocol = 'canon_ccapi';
@@ -378,9 +413,12 @@
       protocol: 'canon_ccapi',
       endpoint: baseUrl,
       firmware: info.json.firmwareversion || '',
-      ccapiVersion: state.ccapiVersion
+      ccapiVersion: state.ccapiVersion,
+      isSimulated: isSim
     };
-    state.statusMessage = `Connected to ${name} (CCAPI ${state.ccapiVersion}, original DSLR JPEG transfer ready; GIF motion clips disabled in DSLR mode).`;
+    state.statusMessage = isSim
+      ? `[DEV SIMULATOR] Connected to ${name} (CCAPI ${state.ccapiVersion}, simulated 4000×2667 JPEG; failure mode: ${getConfigObj().ccapiSimulatorFailureMode || 'none'}).`
+      : `Connected to ${name} (CCAPI ${state.ccapiVersion}, original DSLR JPEG transfer ready; GIF motion clips disabled in DSLR mode).`;
     return state.activeCamera;
   }
 
@@ -981,6 +1019,13 @@
         timestamp: new Date().toISOString()
       };
       return { canvas: decoded.canvas, meta: state.lastCaptureMeta, original };
+    } catch (err) {
+      if (isCcapiSimulatorEnabled() && window.MemoryTabCcapiSimulator && !window.MemoryTabCcapiSimulator.state.connected) {
+        state.connected = false;
+        state.activeCamera = null;
+        clearLiveViewDomState();
+      }
+      throw err;
     } finally {
       if (downloadedFileToken) {
         releaseExternalFile(downloadedFileToken);
@@ -1020,6 +1065,7 @@
       usbVideo: [],
       usbPtp: [],
       webDevices: [],
+      simDevices: [],
       platformNotes: ''
     };
 
@@ -1035,6 +1081,16 @@
       } catch (err) {
         out.platformNotes = err && err.message ? err.message : 'Native camera detection failed.';
       }
+    }
+
+    if (getConfigObj().ccapiSimulatorEnabled === true && window.MemoryTabCcapiSimulator) {
+      out.simDevices.push({
+        id: `canon_ccapi_sim:${window.MemoryTabCcapiSimulator.SIM_BASE_URL}`,
+        name: window.MemoryTabCcapiSimulator.SIM_MODEL,
+        source: CAMERA_SOURCES.DSLR,
+        endpoint: window.MemoryTabCcapiSimulator.SIM_BASE_URL,
+        detail: 'DEV ONLY — Simulated CCAPI camera (no physical Canon hardware required)'
+      });
     }
 
     out.webDevices = await enumerateWebVideoDevices();
@@ -1343,17 +1399,29 @@
     await stopCcapiLiveView();
     stopActiveExternalStream();
     clearRetainedPhotoReferences();
+    if (window.MemoryTabCcapiSimulator) {
+      window.MemoryTabCcapiSimulator.reset();
+    }
     state.connected = false;
     state.activeCamera = null;
     state.activeProtocol = '';
-    state.statusMessage = 'External camera disconnected.';
+    state.statusMessage = isCcapiSimulatorEnabled()
+      ? '[DEV SIMULATOR] Simulated camera disconnected.'
+      : 'External camera disconnected.';
   }
 
   // ---------- Admin UI Helpers ----------
 
   function syncAdminExternalCameraUI() {
+    const cfg = getConfigObj();
     const srcSel = document.getElementById('cfg-camera-source');
     const src = srcSel ? srcSel.value : getCameraSource();
+    const adapterSel = document.getElementById('cfg-dslr-adapter');
+    const adapterId = adapterSel ? adapterSel.value : getDslrAdapterId();
+    const simModeSel = document.getElementById('cfg-ccapi-simulator-enabled');
+    const simEnabled = simModeSel ? (simModeSel.value === 'simulator') : (cfg.ccapiSimulatorEnabled === true);
+    const simActive = simEnabled && adapterId === 'canon_ccapi' && (src === CAMERA_SOURCES.DSLR || (src === CAMERA_SOURCES.HDMI_CAPTURE && Boolean(cfg.hdmiPairDslrShutter)));
+
     const extPanel = document.getElementById('external-camera-panel');
     const dslrPanel = document.getElementById('external-dslr-panel');
     const hdmiNote = document.getElementById('external-hdmi-note');
@@ -1361,13 +1429,23 @@
     const statusEl = document.getElementById('external-camera-status');
     const resEl = document.getElementById('external-camera-resolution');
     const platformEl = document.getElementById('external-camera-platform-note');
+    const simControls = document.getElementById('ccapi-simulator-controls');
+    const simBanner = document.getElementById('external-camera-sim-banner');
+    const endpointGroup = document.getElementById('external-dslr-endpoint-group');
 
     if (extPanel) extPanel.hidden = (src === CAMERA_SOURCES.BUILTIN);
     if (dslrPanel) dslrPanel.hidden = (src !== CAMERA_SOURCES.DSLR && src !== CAMERA_SOURCES.HDMI_CAPTURE);
     if (hdmiNote) hdmiNote.hidden = (src !== CAMERA_SOURCES.HDMI_CAPTURE);
     if (uvcNote) uvcNote.hidden = (src !== CAMERA_SOURCES.UVC_WEBCAM);
+    if (simControls) simControls.hidden = !(simEnabled && adapterId === 'canon_ccapi');
+    if (simBanner) simBanner.hidden = !simActive;
+    if (endpointGroup) endpointGroup.hidden = simEnabled && adapterId === 'canon_ccapi';
 
-    if (statusEl) statusEl.textContent = state.statusMessage;
+    if (statusEl) {
+      statusEl.textContent = simActive && !String(state.statusMessage || '').includes('DEV SIMULATOR')
+        ? `[DEV SIMULATOR] ${state.statusMessage}`
+        : state.statusMessage;
+    }
     if (resEl) resEl.textContent = state.lastResolution || '—';
     if (platformEl) {
       const p = getPlatform();
@@ -1376,7 +1454,7 @@
       } else if (p === 'android') {
         platformEl.textContent = 'Android (Galaxy Tab A9+): Detects Camera2 external cameras, USB UVC webcams/HDMI capture cards, and USB PTP DSLRs. Canon CCAPI uses native HttpURLConnection proxy (animated GIF motion clips disabled in DSLR mode).';
       } else {
-        platformEl.textContent = 'Web preview: Supports browser videoinput selection. Canon CCAPI requires the native iOS or Android app bridge.';
+        platformEl.textContent = 'Web preview: Supports browser videoinput selection. Real Canon CCAPI hardware requires the native iOS/Android bridge; Development Simulator works directly in browser.';
       }
     }
   }
@@ -1387,6 +1465,9 @@
     listEl.innerHTML = '';
 
     const items = [];
+    (res.simDevices || []).forEach((d) => {
+      items.push({ badge: '[DEV SIMULATOR]', id: d.id, name: d.name, source: d.source || CAMERA_SOURCES.DSLR, detail: d.detail, isSimulated: true });
+    });
     (res.webDevices || []).forEach((d) => {
       items.push({ badge: '[Video Input]', id: d.id, name: d.label, source: d.sourceGuess, detail: 'WebRTC selectable', isNativeOnly: false });
     });
@@ -1423,16 +1504,26 @@
     const cfg = getConfigObj();
     cfg.externalCameraId = item.id;
     cfg.externalCameraName = item.name;
+    if (item.isSimulated) {
+      cfg.dslrAdapter = 'canon_ccapi';
+      cfg.ccapiSimulatorEnabled = true;
+      const adapterSel = document.getElementById('cfg-dslr-adapter');
+      if (adapterSel) adapterSel.value = 'canon_ccapi';
+      const simModeSel = document.getElementById('cfg-ccapi-simulator-enabled');
+      if (simModeSel) simModeSel.value = 'simulator';
+    }
     if (item.source && item.source !== CAMERA_SOURCES.BUILTIN) {
       cfg.cameraSource = item.source;
       const sel = document.getElementById('cfg-camera-source');
       if (sel) sel.value = item.source;
     }
     if (typeof saveConfig === 'function') saveConfig();
-    if (hasNativeExternalCameraBridge() && typeof window.booth.selectExternalCamera === 'function') {
+    if (!item.isSimulated && hasNativeExternalCameraBridge() && typeof window.booth.selectExternalCamera === 'function') {
       try { await window.booth.selectExternalCamera({ id: item.id, name: item.name, source: item.source }); } catch {}
     }
-    state.statusMessage = `Selected: ${item.name}. Tap Connect to verify.`;
+    state.statusMessage = item.isSimulated
+      ? `[DEV SIMULATOR] Selected ${item.name}. Tap Connect to verify.`
+      : `Selected: ${item.name}. Tap Connect to verify.`;
     syncAdminExternalCameraUI();
     if (typeof showToast === 'function') showToast(`Preferred camera saved: ${item.name}`);
   }
@@ -1446,6 +1537,39 @@
     syncAdminExternalCameraUI();
   }
 
+  async function handleAdminSimulatorModeChange() {
+    if (typeof stopAdminCamera === 'function') await stopAdminCamera();
+    await disconnectCamera();
+    const simSel = document.getElementById('cfg-ccapi-simulator-enabled');
+    const cfg = getConfigObj();
+    const enableSim = !!(simSel && simSel.value === 'simulator');
+    cfg.ccapiSimulatorEnabled = enableSim;
+    if (window.MemoryTabCcapiSimulator) {
+      window.MemoryTabCcapiSimulator.reset();
+      window.MemoryTabCcapiSimulator.setFailureMode(cfg.ccapiSimulatorFailureMode || 'none');
+    }
+    if (typeof saveConfig === 'function') saveConfig();
+    state.statusMessage = enableSim
+      ? '[DEV SIMULATOR] Simulator enabled (dev-only). Real Canon camera requests will NOT be sent until switched back to Real Camera.'
+      : 'Switched to Real Camera mode. Production hardware CCAPI active.';
+    syncAdminExternalCameraUI();
+  }
+
+  function handleAdminSimulatorFailureChange() {
+    const failSel = document.getElementById('cfg-ccapi-sim-failure');
+    const cfg = getConfigObj();
+    const mode = failSel ? (failSel.value || 'none') : 'none';
+    cfg.ccapiSimulatorFailureMode = mode;
+    if (window.MemoryTabCcapiSimulator) {
+      window.MemoryTabCcapiSimulator.setFailureMode(mode);
+    }
+    if (typeof saveConfig === 'function') saveConfig();
+    if (isCcapiSimulatorEnabled()) {
+      state.statusMessage = `[DEV SIMULATOR] Failure scenario set to: ${mode}`;
+      syncAdminExternalCameraUI();
+    }
+  }
+
   async function restoreDefaultCamera() {
     if (typeof stopAdminCamera === 'function') await stopAdminCamera();
     await disconnectCamera();
@@ -1453,8 +1577,14 @@
     cfg.cameraSource = CAMERA_SOURCES.BUILTIN;
     cfg.externalCameraId = '';
     cfg.externalCameraName = '';
+    cfg.ccapiSimulatorEnabled = false;
+    cfg.ccapiSimulatorFailureMode = 'none';
     const sel = document.getElementById('cfg-camera-source');
     if (sel) sel.value = CAMERA_SOURCES.BUILTIN;
+    const simSel = document.getElementById('cfg-ccapi-simulator-enabled');
+    if (simSel) simSel.value = 'real';
+    const failSel = document.getElementById('cfg-ccapi-sim-failure');
+    if (failSel) failSel.value = 'none';
     if (hasNativeExternalCameraBridge() && typeof window.booth.clearExternalCamera === 'function') {
       try { await window.booth.clearExternalCamera(); } catch {}
     }
@@ -1470,7 +1600,7 @@
     if (statusEl) statusEl.textContent = 'Scanning for external cameras…';
     const res = await detectCameras();
     renderDetectedCameraList(res);
-    const total = res.nativeExternal.length + res.usbVideo.length + res.usbPtp.length + res.webDevices.length;
+    const total = res.nativeExternal.length + res.usbVideo.length + res.usbPtp.length + res.webDevices.length + res.simDevices.length;
     state.statusMessage = `Detected ${total} camera device(s).` + (res.platformNotes ? ' ' + res.platformNotes : '');
     syncAdminExternalCameraUI();
   }
@@ -1483,18 +1613,24 @@
       const urlInput = document.getElementById('cfg-dslr-endpoint');
       const mirrorChk = document.getElementById('cfg-external-mirror');
       const hdmiPairChk = document.getElementById('cfg-hdmi-pair-dslr');
+      const simSel = document.getElementById('cfg-ccapi-simulator-enabled');
+      const failSel = document.getElementById('cfg-ccapi-sim-failure');
       if (srcSel) cfg.cameraSource = srcSel.value;
       if (adapterSel) cfg.dslrAdapter = adapterSel.value;
       if (urlInput) cfg.dslrEndpointUrl = urlInput.value.trim();
       if (mirrorChk) cfg.externalCameraMirror = mirrorChk.checked;
       if (hdmiPairChk) cfg.hdmiPairDslrShutter = hdmiPairChk.checked;
+      if (simSel) cfg.ccapiSimulatorEnabled = (simSel.value === 'simulator');
+      if (failSel) cfg.ccapiSimulatorFailureMode = failSel.value || 'none';
       if (typeof saveConfig === 'function') saveConfig();
 
       // Verify connection without leaving an unused MediaStream open.
       const adminPreviewRunning = !!(typeof adminCamStream !== 'undefined' && adminCamStream);
       await connectConfiguredCamera({ releaseAfterCheck: !adminPreviewRunning });
       syncAdminExternalCameraUI();
-      if (typeof showToast === 'function') showToast('External camera connected.');
+      if (typeof showToast === 'function') {
+        showToast(isCcapiSimulatorEnabled() ? '[DEV SIMULATOR] Canon CCAPI camera connected.' : 'External camera connected.');
+      }
     } catch (err) {
       state.statusMessage = 'Connect failed: ' + (err && err.message ? err.message : err);
       syncAdminExternalCameraUI();
@@ -1529,7 +1665,8 @@
         previewCanvas.height = res.canvas.height;
         previewCanvas.getContext('2d').drawImage(res.canvas, 0, 0);
       }
-      state.statusMessage = `Test capture OK — ${res.meta.label} (${res.meta.width}×${res.meta.height}).`;
+      const simTag = isCcapiSimulatorEnabled() ? '[DEV SIMULATOR] ' : '';
+      state.statusMessage = `${simTag}Test capture OK — ${res.meta.label} (${res.meta.width}×${res.meta.height}, from ${res.meta.originalWidth || res.meta.width}×${res.meta.originalHeight || res.meta.height}).`;
       syncAdminExternalCameraUI();
     } catch (err) {
       state.statusMessage = 'Test capture failed: ' + (err && err.message ? err.message : err);
@@ -1556,6 +1693,7 @@
     state,
     beginNewCameraSession,
     isSessionCurrent,
+    isCcapiSimulatorEnabled,
     clearRetainedPhotoReferences,
     getCameraSource,
     getPreferredCameraId,
@@ -1574,6 +1712,8 @@
     startCcapiLiveView,
     stopCcapiLiveView,
     handleAdminCameraSourceChange,
+    handleAdminSimulatorModeChange,
+    handleAdminSimulatorFailureChange,
     syncAdminExternalCameraUI,
     restoreDefaultCamera,
     adminDetectExternalCameras,

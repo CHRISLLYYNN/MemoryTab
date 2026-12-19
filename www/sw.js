@@ -31,6 +31,7 @@ const PRECACHE_URLS = [
   '/js/photo-vault.js',
   '/js/pwa.js',
   '/js/license.js',
+  '/js/ccapi-simulator.js',
   '/js/external-camera.js',
   '/js/app.js',
   '/js/start-video.js',

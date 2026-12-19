@@ -283,6 +283,8 @@ function loadConfig() {
     if (typeof config.celebrationName !== 'string') config.celebrationName = '';
     if (typeof config.celebrationAge !== 'string') config.celebrationAge = '';
     if (typeof config.startIllustrationData !== 'string') config.startIllustrationData = '';
+    config.ccapiSimulatorEnabled = config.ccapiSimulatorEnabled === true;
+    if (typeof config.ccapiSimulatorFailureMode !== 'string') config.ccapiSimulatorFailureMode = 'none';
     if (typeof ensureThemeConfigState === 'function') ensureThemeConfigState();
     if (typeof normalizeAllCustomLayouts === 'function') normalizeAllCustomLayouts();
     // the receipt header used to default to the studio name; move it to the new title
@@ -1469,6 +1471,8 @@ function syncAdminFields() {
   set('cfg-camera-source', config.cameraSource || 'builtin');
   set('cfg-dslr-adapter', config.dslrAdapter || 'canon_ccapi');
   set('cfg-dslr-endpoint', config.dslrEndpointUrl || '');
+  set('cfg-ccapi-simulator-enabled', config.ccapiSimulatorEnabled === true ? 'simulator' : 'real');
+  set('cfg-ccapi-sim-failure', config.ccapiSimulatorFailureMode || 'none');
   const extMirrorEl = document.getElementById('cfg-external-mirror');
   if (extMirrorEl) extMirrorEl.checked = Boolean(config.externalCameraMirror);
   const hdmiPairEl = document.getElementById('cfg-hdmi-pair-dslr');
@@ -1703,6 +1707,13 @@ async function saveAdminSettings() {
   if (dslrAdapterSel) config.dslrAdapter = dslrAdapterSel.value || 'canon_ccapi';
   const dslrEndpointEl = document.getElementById('cfg-dslr-endpoint');
   if (dslrEndpointEl) config.dslrEndpointUrl = dslrEndpointEl.value.trim();
+  const simModeSel = document.getElementById('cfg-ccapi-simulator-enabled');
+  if (simModeSel) config.ccapiSimulatorEnabled = (simModeSel.value === 'simulator');
+  const simFailSel = document.getElementById('cfg-ccapi-sim-failure');
+  if (simFailSel) config.ccapiSimulatorFailureMode = simFailSel.value || 'none';
+  if (window.MemoryTabCcapiSimulator && typeof window.MemoryTabCcapiSimulator.setFailureMode === 'function') {
+    window.MemoryTabCcapiSimulator.setFailureMode(config.ccapiSimulatorFailureMode);
+  }
   const extMirrorChk = document.getElementById('cfg-external-mirror');
   if (extMirrorChk) config.externalCameraMirror = extMirrorChk.checked;
   const hdmiPairChk = document.getElementById('cfg-hdmi-pair-dslr');
