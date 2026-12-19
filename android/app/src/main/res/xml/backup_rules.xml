@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Legacy Android 7-11 (API 24-30) selective backup rules.
+     Prevents license snapshots, device identity, printer pairings, and WebView
+     localStorage from transferring to another tablet while allowing standard
+     app data backups. Customer photos/exports in MediaStore (Pictures/MemoryTab
+     and Downloads/MemoryTab) are stored outside app-private data. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="memorytab_license_secure.xml" />
+    <exclude domain="sharedpref" path="encantar_prefs.xml" />
+    <exclude domain="root" path="app_webview" />
+</full-backup-content>

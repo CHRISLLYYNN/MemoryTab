@@ -130,6 +130,15 @@ object BlePolyfill {
       Object.defineProperty(navigator, 'bluetooth', {
         configurable: true,
         value: {
+          scanPrinters: function () {
+            return call('scanPrinters', {});
+          },
+          selectPrinter: function (info) {
+            return Promise.resolve(makeDevice({
+              id: info && info.id,
+              name: info && info.name
+            }));
+          },
           requestDevice: function () {
             return call('requestDevice', {}).then(makeDevice);
           },

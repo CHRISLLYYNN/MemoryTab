@@ -2,6 +2,7 @@ import UIKit
 import WebKit
 import Photos
 import AVFoundation
+import Security
 
 final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDelegate, UIPrintInteractionControllerDelegate {
 
@@ -125,6 +126,34 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
             UserDefaults.standard.removeObject(forKey: selphyPrinterURLKey)
             UserDefaults.standard.removeObject(forKey: "selphyPrinterID")
             cachedSelphyPrinter = nil
+            respond(id: id, ok: true, value: nil)
+
+        case "getLicenseDeviceId":
+            respond(id: id, ok: true, value: getOrCreateKeychainDeviceId())
+
+        case "getLicenseDeviceInfo":
+            let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+            let appBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+            respond(id: id, ok: true, value: [
+                "deviceId": getOrCreateKeychainDeviceId(),
+                "deviceName": UIDevice.current.name,
+                "model": UIDevice.current.model,
+                "systemName": UIDevice.current.systemName,
+                "systemVersion": UIDevice.current.systemVersion,
+                "appVersion": appVersion,
+                "appBuild": appBuild
+            ])
+
+        case "saveLicenseSnapshot":
+            let snapshot = payload["snapshot"] as? String ?? ""
+            let saved = saveKeychainString(snapshot, account: keychainLicenseSnapshotAccount)
+            respond(id: id, ok: saved, value: saved ? nil : "Could not save license snapshot to Keychain.")
+
+        case "loadLicenseSnapshot":
+            respond(id: id, ok: true, value: loadKeychainString(account: keychainLicenseSnapshotAccount) ?? "")
+
+        case "clearLicenseSnapshot":
+            deleteKeychainItem(account: keychainLicenseSnapshotAccount)
             respond(id: id, ok: true, value: nil)
 
         default:
@@ -440,6 +469,61 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         guard let comma = value.firstIndex(of: ",") else { return nil }
         let encoded = String(value[value.index(after: comma)...])
         return Data(base64Encoded: encoded)
+    }
+
+    // MARK: - Keychain (Persistent Licensing & Device ID)
+
+    private var keychainService: String {
+        Bundle.main.bundleIdentifier ?? "com.memorytab.photobooth"
+    }
+    private let keychainDeviceIdAccount = "memorytab.license.device_id"
+    private let keychainLicenseSnapshotAccount = "memorytab.license.snapshot"
+
+    private func getOrCreateKeychainDeviceId() -> String {
+        if let existing = loadKeychainString(account: keychainDeviceIdAccount), !existing.isEmpty {
+            return existing
+        }
+        let generated = UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
+        _ = saveKeychainString(generated, account: keychainDeviceIdAccount)
+        return generated
+    }
+
+    private func saveKeychainString(_ value: String, account: String) -> Bool {
+        guard let data = value.data(using: .utf8) else { return false }
+        let baseQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(baseQuery as CFDictionary)
+        var item = baseQuery
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(item as CFDictionary, nil)
+        return status == errSecSuccess
+    }
+
+    private func loadKeychainString(account: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private func deleteKeychainItem(account: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(query as CFDictionary)
     }
 }
 

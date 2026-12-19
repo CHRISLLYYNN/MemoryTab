@@ -50,6 +50,15 @@ object NativeBridge {
       };
       window.booth.startCamera = function () { return call('startCamera', {}); };
       window.booth.forgetPrinter = function () { return call('forgetPrinter', {}); };
+      window.booth.getLicenseDeviceId = function () { return call('getLicenseDeviceId', {}); };
+      window.booth.getLicenseDeviceInfo = function () { return call('getLicenseDeviceInfo', {}); };
+      window.booth.saveLicenseSnapshot = function (snapshot) {
+        return call('saveLicenseSnapshot', {
+          snapshot: typeof snapshot === 'string' ? snapshot : JSON.stringify(snapshot || {})
+        });
+      };
+      window.booth.loadLicenseSnapshot = function () { return call('loadLicenseSnapshot', {}); };
+      window.booth.clearLicenseSnapshot = function () { return call('clearLicenseSnapshot', {}); };
 
       // Route 4R window.print() jobs through Android's native PrintHelper
       var realPrint = window.print;

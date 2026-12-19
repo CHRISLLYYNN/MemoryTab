@@ -301,6 +301,7 @@
           </div>
         </div>
       </div>
+
       <div class="layout-carousel">
         <button id="layout-prev" class="carousel-arrow left" onclick="scrollLayouts(-1)" aria-label="Previous layouts">
           <svg class="carousel-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
@@ -2004,6 +2005,69 @@
         <div id="pv-admin-list" class="gb-admin-list"></div>
       </div>
 
+      <!-- LICENSE & DEVICE ACTIVATION -->
+      <div class="admin-card" id="license-admin-card" data-group="setup">
+        <div class="license-card-head">
+          <h3>🔑 License &amp; Device Activation</h3>
+          <span id="license-admin-badge" class="license-status-badge is-inactive">Not Activated</span>
+        </div>
+        <p class="hint">Personal Lifetime License bound to this device via LicenseSeat (1 seat per license, 30-day offline grace cap, 24h online check).</p>
+        <p id="license-admin-config-warning" class="license-config-warning" hidden></p>
+
+        <div class="license-meta-grid">
+          <div class="license-meta-item">
+            <span class="license-meta-label">License Key</span>
+            <strong id="license-admin-key-display" class="license-meta-val tabular-num">None</strong>
+          </div>
+          <div class="license-meta-item">
+            <span class="license-meta-label">Last Validated</span>
+            <strong id="license-admin-last-validated" class="license-meta-val">—</strong>
+          </div>
+          <div class="license-meta-item">
+            <span class="license-meta-label">Device Name</span>
+            <strong id="license-admin-device-name" class="license-meta-val">MemoryTab Booth</strong>
+          </div>
+          <div class="license-meta-item">
+            <span class="license-meta-label">Offline Grace Token</span>
+            <strong id="license-admin-offline-expiry" class="license-meta-val">30-day policy (inactive)</strong>
+          </div>
+        </div>
+
+        <div class="license-device-row">
+          <div class="license-device-id-wrap">
+            <span class="license-meta-label">Device UUID (Keychain)</span>
+            <code id="license-admin-device-id" class="license-device-code">—</code>
+          </div>
+          <button type="button" id="license-copy-device-btn" class="btn-secondary" onclick="copyLicenseDeviceId()">Copy ID</button>
+        </div>
+
+        <div id="license-admin-activate-panel" class="license-action-panel">
+          <div class="form-group">
+            <label for="license-admin-key-input">Enter License Key</label>
+            <input type="text" id="license-admin-key-input" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                   placeholder="MTAB-XXXX-XXXX-XXXX" onkeydown="if(event.key==='Enter')submitAdminLicenseActivation()" />
+          </div>
+          <button type="button" class="btn-primary" onclick="submitAdminLicenseActivation()">Activate License on This Device</button>
+        </div>
+
+        <div id="license-admin-active-panel" class="license-action-panel" hidden>
+          <div class="license-btn-row">
+            <button type="button" class="btn-secondary" onclick="validateMemoryTabLicenseNow()">Verify License Now</button>
+            <button type="button" class="btn-secondary" onclick="refreshMemoryTabOfflineTokenNow()">Sync Offline Token</button>
+            <button type="button" class="btn-danger" onclick="requestDeactivateMemoryTabLicense()">Deactivate Seat</button>
+          </div>
+          <div id="license-admin-deactivate-confirm" class="license-confirm-box" hidden>
+            <p class="hint">Release this device seat on LicenseSeat so this license can be activated on another iPad? This booth will return to activation lock.</p>
+            <div class="license-btn-row">
+              <button type="button" class="btn-danger" onclick="confirmDeactivateMemoryTabLicense()">Confirm Deactivate</button>
+              <button type="button" class="btn-secondary" onclick="cancelDeactivateMemoryTabLicense()">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <p id="license-admin-feedback" class="license-feedback" role="status" aria-live="polite"></p>
+      </div>
+
       <!-- SETUP WIZARD + WHITE-LABEL BRAND -->
       <div class="admin-card" data-group="setup">
         <h3>🚀 Booth Setup &amp; Brand</h3>
@@ -2362,6 +2426,40 @@
 
   <div id="print-image-target"></div>
 
+  <!-- License Activation Gate Modal (blocks booth sessions until licensed; permits Setup Wizard & Admin access) -->
+  <div id="license-gate-modal" class="modal-backdrop license-gate-backdrop" role="dialog" aria-modal="true" aria-labelledby="license-gate-title">
+    <div class="modal-card license-gate-card">
+      <div class="license-gate-head">
+        <span class="license-gate-eyebrow">MEMORYTAB PHOTOBOOTH</span>
+        <span id="license-gate-status" class="license-status-badge is-inactive">Activation Required</span>
+      </div>
+      <h3 id="license-gate-title">Activate Your Booth License</h3>
+      <p class="license-gate-sub">Enter your one-time MemoryTab license key to unlock this booth. Once activated, offline mode continues working for up to 30 days without internet.</p>
+
+      <p id="license-gate-config-note" class="license-config-warning" hidden></p>
+
+      <div class="form-group">
+        <label for="license-gate-key-input">License Key</label>
+        <input type="text" id="license-gate-key-input" autocomplete="off" autocapitalize="characters" spellcheck="false"
+               placeholder="MTAB-XXXX-XXXX-XXXX" onkeydown="if(event.key==='Enter')submitGateLicenseActivation()" />
+      </div>
+
+      <button type="button" id="license-gate-activate-btn" class="btn-primary license-gate-submit" onclick="submitGateLicenseActivation()">Activate License</button>
+
+      <p id="license-gate-error" class="license-feedback" role="status" aria-live="polite"></p>
+
+      <div class="license-gate-meta">
+        <span>Device ID</span>
+        <code id="license-gate-device-id" class="license-device-code">—</code>
+      </div>
+
+      <div class="license-gate-links">
+        <button type="button" class="btn-secondary" onclick="openSetupWizardFromLicenseGate()">🚀 First-Run Setup Wizard</button>
+        <button type="button" class="btn-secondary" onclick="openAdminFromLicenseGate()">⚙️ Admin · System Settings</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Admin sign-in dialog (replaces the browser prompt) -->
   <div id="admin-login" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="admin-login-title">
     <div class="modal-card">
@@ -2713,6 +2811,8 @@
   <script src="js/guestbook.js"></script>
   <script src="js/photo-vault.js"></script>
   <script src="js/pwa.js"></script>
+  <script src="vendor/licenseseat.min.js"></script>
+  <script src="js/license.js"></script>
   <script src="js/app.js"></script>
 <script>
 /* Hidden admin access: hold the title (header or the big MEMORY TAB title) for 2 seconds to open the password prompt.

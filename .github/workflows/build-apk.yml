@@ -2,6 +2,12 @@ name: Build Memory Tab Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      require_release_signing:
+        description: "Fail build if persistent Android keystore secrets are missing"
+        type: boolean
+        required: false
+        default: false
   push:
     branches: [main, master]
 
@@ -29,16 +35,50 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Build Debug and Release APKs
-        run: gradle -p android assembleDebug assembleRelease --no-daemon
+      - name: Check persistent signing secrets
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REQUIRE_RELEASE: ${{ github.event.inputs.require_release_signing || 'false' }}
+        run: |
+          MISSING=""
+          [ -z "$KEYSTORE_B64" ] && MISSING="$MISSING ANDROID_KEYSTORE_BASE64"
+          [ -z "$KEY_ALIAS" ] && MISSING="$MISSING ANDROID_KEY_ALIAS"
+          [ -z "$STORE_PASS" ] && MISSING="$MISSING ANDROID_KEYSTORE_PASSWORD"
+          [ -z "$KEY_PASS" ] && MISSING="$MISSING ANDROID_KEY_PASSWORD"
 
-      - name: Sign Release APK
+          if [ -z "$MISSING" ]; then
+            echo "has_release_key=true" >> "$GITHUB_OUTPUT"
+            echo "Persistent Android keystore secrets found. Will build signed release APK."
+          else
+            echo "has_release_key=false" >> "$GITHUB_OUTPUT"
+            if [ "$REQUIRE_RELEASE" = "true" ]; then
+              echo "::error::Missing required signing secrets:$MISSING"
+              exit 1
+            fi
+            echo "::warning::Missing persistent signing secrets:$MISSING. Skipping production release signing (never generating a random release key). Building TEST-ONLY debug APK."
+          fi
+
+      - name: Build Debug APK and run Android Lint
+        if: steps.signing.outputs.has_release_key != 'true'
+        run: |
+          gradle -p android assembleDebug lintDebug --no-daemon
+          mkdir -p out-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk out-apk/MemoryTab-debug-TEST-ONLY.apk
+
+      - name: Build and Sign Persistent Release APK
+        if: steps.signing.outputs.has_release_key == 'true'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -e
+          gradle -p android assembleDebug assembleRelease --no-daemon
           BUILD_TOOLS="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/35.0.0"
           UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
           SIGNED_APK="MemoryTab-release.apk"
@@ -46,44 +86,59 @@ jobs:
           mkdir -p out-apk
           cp android/app/build/outputs/apk/debug/app-debug.apk out-apk/MemoryTab-debug.apk
 
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > release.keystore
-            ALIAS="${KEY_ALIAS:-memorytab}"
-            SPASS="$STORE_PASS"
-            KPASS="${KEY_PASS:-$STORE_PASS}"
-          else
-            keytool -genkeypair -v \
-              -keystore release.keystore \
-              -alias memorytab \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass memorytab123 -keypass memorytab123 \
-              -dname "CN=Memory Tab, O=Memory Tab Photobooth, C=US"
-            ALIAS="memorytab"
-            SPASS="memorytab123"
-            KPASS="memorytab123"
-          fi
-
+          printf '%s' "$KEYSTORE_B64" | base64 -d > release.keystore
           "$BUILD_TOOLS/zipalign" -f -p 4 "$UNSIGNED_APK" aligned-release.apk
           "$BUILD_TOOLS/apksigner" sign \
             --ks release.keystore \
-            --ks-key-alias "$ALIAS" \
-            --ks-pass "pass:$SPASS" \
-            --key-pass "pass:$KPASS" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$STORE_PASS" \
+            --key-pass "pass:$KEY_PASS" \
             --out "out-apk/$SIGNED_APK" \
             aligned-release.apk
           "$BUILD_TOOLS/apksigner" verify "out-apk/$SIGNED_APK"
 
-      - name: Verify bundled web app and icon
+      - name: Verify bundled web assets, licensing files, and icon
+        env:
+          HAS_RELEASE: ${{ steps.signing.outputs.has_release_key }}
         run: |
+          set -e
           BUILD_TOOLS="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/35.0.0"
-          unzip -l out-apk/MemoryTab-release.apk | grep "assets/index.html"
-          unzip -l out-apk/MemoryTab-release.apk | grep "assets/js/layout-builder.js"
-          "$BUILD_TOOLS/aapt2" dump badging out-apk/MemoryTab-release.apk | grep -E "package:|application-label:|application-icon"
+          if [ "$HAS_RELEASE" = "true" ]; then
+            TARGET_APK="out-apk/MemoryTab-release.apk"
+          else
+            TARGET_APK="out-apk/MemoryTab-debug-TEST-ONLY.apk"
+          fi
+          echo "Verifying assets inside: $TARGET_APK"
+          for ASSET in \
+            "assets/index.html" \
+            "assets/js/license.js" \
+            "assets/vendor/licenseseat.min.js" \
+            "assets/js/layout-builder.js"; do
+            unzip -l "$TARGET_APK" | grep -F "$ASSET" >/dev/null || {
+              echo "::error::Missing required bundled asset: $ASSET"
+              exit 1
+            }
+            echo "  OK: $ASSET"
+          done
+          "$BUILD_TOOLS/aapt2" dump badging "$TARGET_APK" | grep -E "package:|application-label:|application-icon"
 
-      - name: Upload Android APKs
+      - name: Clean up temporary keystore file
+        if: always()
+        run: rm -f release.keystore aligned-release.apk
+
+      - name: Upload Signed Release Android APKs
+        if: steps.signing.outputs.has_release_key == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: MemoryTab-Android-APK
           path: |
             out-apk/MemoryTab-release.apk
             out-apk/MemoryTab-debug.apk
+
+      - name: Upload Test-Only Debug APK (no persistent signing key configured)
+        if: steps.signing.outputs.has_release_key != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MemoryTab-Android-TEST-ONLY-APK
+          path: |
+            out-apk/MemoryTab-debug-TEST-ONLY.apk

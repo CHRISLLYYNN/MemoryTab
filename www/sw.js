@@ -4,7 +4,7 @@
    images, and bundled fonts so the app boots and works offline.
    ========================================================= */
 
-const CACHE_NAME = 'memorytab-booth-v5';
+const CACHE_NAME = 'memorytab-booth-v6';
 
 const PRECACHE_URLS = [
   '/',
@@ -14,6 +14,7 @@ const PRECACHE_URLS = [
   '/css/styles.css',
   '/vendor/qrcode.min.js',
   '/vendor/jsQR.js',
+  '/vendor/licenseseat.min.js',
   '/js/config.js',
   '/js/theme.js',
   '/js/i18n.js',
@@ -29,6 +30,7 @@ const PRECACHE_URLS = [
   '/js/guestbook.js',
   '/js/photo-vault.js',
   '/js/pwa.js',
+  '/js/license.js',
   '/js/app.js',
   '/js/start-video.js',
   '/js/start-editorial.js',

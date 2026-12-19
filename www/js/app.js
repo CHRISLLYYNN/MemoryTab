@@ -482,7 +482,8 @@ function submitAdminLogin() {
   isAdminOpen = true;
   currentStep = 'admin';
   updateStepper('admin');
-  switchAdminTab((typeof activeAdminTab === 'string' && activeAdminTab) || document.querySelector('.admin-subtab.active')?.dataset.tab || 'printer');
+  const openLicenseTab = (typeof consumePendingAdminLicenseTab === 'function' && consumePendingAdminLicenseTab());
+  switchAdminTab(openLicenseTab ? 'setup' : ((typeof activeAdminTab === 'string' && activeAdminTab) || document.querySelector('.admin-subtab.active')?.dataset.tab || 'printer'));
   switchLayoutTab('color');
   stopWebcam();
   if (typeof cleanupGuestbookSession === 'function') cleanupGuestbookSession();
@@ -666,8 +667,11 @@ async function exportSettings() {
       heavy,
       stats: Object.assign({}, stats)
     };
-    // avoid duplicating heavy in config
+    // avoid duplicating heavy in config and exclude any licensing/device fields from backups
     HEAVY_CONFIG_KEYS.forEach(k => { payload.config[k] = ''; });
+    Object.keys(payload.config).forEach(k => {
+      if (/^(licenseseat_|memorytab_license)/i.test(k)) delete payload.config[k];
+    });
     const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
     downloadBlob(blob, `memorytab-backup-${new Date().toISOString().slice(0, 10)}.json`);
     showToast('Backup exported.');
@@ -685,8 +689,12 @@ async function importSettings(event) {
   try {
     const text = await file.text();
     const data = JSON.parse(text);
-    const incoming = data.config || data;
-    if (!incoming || typeof incoming !== 'object') throw new Error('Invalid backup file.');
+    const incomingRaw = data.config || data;
+    if (!incomingRaw || typeof incomingRaw !== 'object') throw new Error('Invalid backup file.');
+    const incoming = Object.assign({}, incomingRaw);
+    Object.keys(incoming).forEach(k => {
+      if (/^(licenseseat_|memorytab_license)/i.test(k)) delete incoming[k];
+    });
     const layouts = Object.assign({}, config.enabledLayouts, incoming.enabledLayouts || {});
     const templates4r = Object.assign({}, config.enabled4RTemplates);
     Object.keys(incoming.enabled4RTemplates || {}).forEach(id => {
@@ -3335,10 +3343,12 @@ function goToStartPage() {
   const qtyDisplay = document.getElementById('print-qty-display');
   if (qtyDisplay) qtyDisplay.innerText = 1;
   showStep('start');
+  if (typeof syncLicenseGateUI === 'function') syncLicenseGateUI();
 }
 
 // a guest taps the start screen
 function beginGuestSession() {
+  if (typeof enforceLicenseBeforeSession === 'function' && !enforceLicenseBeforeSession()) return;
   // wake the photo printer now, so it is ready when the photo is sent
   try { Promise.resolve(window.booth && window.booth.warmPrinter && window.booth.warmPrinter()).catch(() => {}); } catch (e) {}
   statBump('sessions');
@@ -5865,6 +5875,7 @@ window.onload = async () => {
   renderCanvas();
   // First launch: guide the buyer through branding, security and delivery.
   if (config.setupComplete !== true) openSetupWizard(true);
+  if (typeof initMemoryTabLicense === 'function') await initMemoryTabLicense();
 };
 
 function adjustPrintQty(change) {
@@ -5910,6 +5921,7 @@ function closeSetupWizard() {
   const wizard = document.getElementById('setup-wizard');
   if (wizard) wizard.classList.remove('active');
   document.body.classList.remove('setup-open');
+  if (typeof syncLicenseGateUI === 'function') syncLicenseGateUI();
 }
 
 function skipSetupWizard() {

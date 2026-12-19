@@ -44,6 +44,9 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var bleBridge: BleBridge
+    private lateinit var licenseStore: LicenseStore
+    private var appVersionName: String = "1.4"
+    private var appBuildNumber: String = "1"
 
     private var pendingPermCallback: ((Boolean) -> Unit)? = null
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
@@ -79,6 +82,7 @@ class MainActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveMode()
 
+        licenseStore = LicenseStore(this)
         bleBridge = BleBridge(this) { perms, cb ->
             requestPermissionsSequential(perms, cb)
         }
@@ -115,14 +119,20 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             null
         }
-        val appVersion = pkgInfo?.versionName ?: "1.4"
-        val appBuild = if (pkgInfo != null) {
+        appVersionName = pkgInfo?.versionName ?: "1.4"
+        appBuildNumber = if (pkgInfo != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkgInfo.longVersionCode.toString()
             else @Suppress("DEPRECATION") pkgInfo.versionCode.toString()
         } else "1"
 
-        val nativeInfoScript =
-            "window.boothNativeInfo = { platform: 'android', systemVersion: '${Build.VERSION.RELEASE}', appVersion: '$appVersion', appBuild: '$appBuild', isNative: true };"
+        val nativeInfoJson = JSONObject()
+            .put("platform", "android")
+            .put("model", Build.MODEL ?: "")
+            .put("systemVersion", Build.VERSION.RELEASE ?: "")
+            .put("appVersion", appVersionName)
+            .put("appBuild", appBuildNumber)
+            .put("isNative", true)
+        val nativeInfoScript = "window.boothNativeInfo = $nativeInfoJson;"
         val startupScript = "$nativeInfoScript\n${BlePolyfill.source}\n${NativeBridge.source}"
 
         webView.addJavascriptInterface(AndroidBoothInterface(), "_androidBooth")
@@ -315,6 +325,33 @@ class MainActivity : AppCompatActivity() {
                     .remove("encantarPrinterAddress")
                     .remove("encantarPrinterName")
                     .apply()
+                respondNative(id, true, null)
+            }
+
+            "getLicenseDeviceId" -> {
+                respondNative(id, true, licenseStore.getDeviceId())
+            }
+
+            "getLicenseDeviceInfo" -> {
+                respondNative(id, true, licenseStore.getDeviceInfo(appVersionName, appBuildNumber))
+            }
+
+            "saveLicenseSnapshot" -> {
+                val snapshot = payload.optString("snapshot", "")
+                val saved = licenseStore.saveSnapshot(snapshot)
+                respondNative(
+                    id,
+                    saved,
+                    if (saved) null else "Could not save license snapshot securely."
+                )
+            }
+
+            "loadLicenseSnapshot" -> {
+                respondNative(id, true, licenseStore.loadSnapshot())
+            }
+
+            "clearLicenseSnapshot" -> {
+                licenseStore.clearSnapshot()
                 respondNative(id, true, null)
             }
 
