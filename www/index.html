@@ -807,6 +807,12 @@
           </select>
           <p class="hint">Epson EcoTank L8050 prints directly onto borderless 4 × 6 (10 × 15 cm) glossy photo paper with no tear-off tabs. Use True Borderless 4 × 6 for edge-to-edge output.</p>
         </div>
+        <div class="form-group" id="android-photo4r-discovery-box" hidden>
+          <label>USB &amp; Wi-Fi 4 × 6 Printer Discovery (Android)</label>
+          <button type="button" class="btn-secondary" style="width: 100%; padding: 10px;" onclick="discoverAndroid4RPrinters()">🔍 Scan USB &amp; Wi-Fi 4 × 6 Printers</button>
+          <div id="android-photo4r-list" style="margin-top: 6px;"></div>
+          <p class="hint" style="margin-top: 6px;">Connect a 4 × 6 color printer via USB-C/OTG cable or the same Wi-Fi network. For USB or non-AirPrint models, ensure a matching Android Print Service (e.g., Mopria, Canon Print Service, or Epson Print Enabler) is installed.</p>
+        </div>
         <div class="form-group">
           <button type="button" class="btn-secondary" style="width: 100%; padding: 10px;" onclick="testAirPrint()">🖨️ Send 4 × 6 Test Print</button>
           <button type="button" class="btn-secondary" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="shareTest4RPrint()">📤 Share 4 × 6 Test to Printer App</button>
@@ -820,6 +826,49 @@
       <div class="admin-card" data-group="printer">
         <h3>📷 Camera</h3>
         <p class="hint">The iPad's front camera is an ultra-wide lens, so it fits in a lot of background. Zoom in to crop to the middle so guests fill the frame. Start the preview and slide until it looks right, then save.</p>
+        <div class="form-group">
+          <label for="cfg-camera-source">Camera Source</label>
+          <select id="cfg-camera-source" onchange="if(window.MemoryTabExternalCamera)MemoryTabExternalCamera.handleAdminCameraSourceChange()">
+            <option value="builtin">Built-in tablet camera (default)</option>
+            <option value="dslr_mirrorless">DSLR / Mirrorless (Canon CCAPI / Adapter)</option>
+            <option value="uvc_webcam">USB-C UVC Webcam</option>
+            <option value="hdmi_capture">HDMI Capture Card (UVC)</option>
+          </select>
+          <p class="hint" id="external-camera-platform-note"></p>
+        </div>
+        <div id="external-camera-panel" hidden style="border: 1px solid rgba(128,128,128,0.28); border-radius: 10px; padding: 12px; margin-bottom: 14px;">
+          <p class="hint" id="external-uvc-note" hidden><b>USB-C UVC Webcam:</b> Captures highest supported still resolution (via ImageCapture when available, otherwise max video frame, capped at 2600 px for print memory safety). Distinct from original DSLR files.</p>
+          <p class="hint" id="external-hdmi-note" hidden><b>HDMI Capture Card:</b> Displays live video feed. Frames captured from HDMI are <b>video frames</b>, not original DSLR stills — unless you pair a Canon CCAPI remote shutter below.</p>
+          <div id="external-dslr-panel" hidden>
+            <div class="form-group">
+              <label for="cfg-dslr-adapter">DSLR / Mirrorless Protocol</label>
+              <select id="cfg-dslr-adapter">
+                <option value="canon_ccapi">Canon EOS — CCAPI (Implemented: Original JPEG + Shutter)</option>
+                <option value="sony_remote">Sony Alpha — Camera Remote SDK (Adapter required)</option>
+                <option value="nikon_ptp">Nikon Z / DSLR — PTP SDK (Adapter required)</option>
+                <option value="ptp_usb">USB PTP Camera — Detection Only</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="cfg-dslr-endpoint">Camera API Address (Canon CCAPI)</label>
+              <input type="text" id="cfg-dslr-endpoint" placeholder="http://192.168.1.2:8080" autocomplete="off" />
+              <p class="hint">Enable Camera Control API (CCAPI) on the Canon camera and enter the address shown on the camera screen. Note: animated GIF motion clips are not currently supported in DSLR mode.</p>
+            </div>
+            <label class="check-row" style="margin-bottom: 10px;"><input type="checkbox" id="cfg-hdmi-pair-dslr" /> Pair HDMI live preview with Canon CCAPI shutter &amp; original JPEG transfer</label>
+          </div>
+          <label class="check-row" style="margin-bottom: 10px;"><input type="checkbox" id="cfg-external-mirror" /> Mirror external camera preview &amp; captures (off by default)</label>
+          <p class="hint" style="margin-bottom: 4px;"><b>Status:</b> <span id="external-camera-status">Using built-in camera.</span></p>
+          <p class="hint" style="margin-bottom: 10px;"><b>Resolution:</b> <span id="external-camera-resolution">—</span></p>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <button type="button" class="btn-secondary" style="padding: 10px;" onclick="MemoryTabExternalCamera.adminDetectExternalCameras()">🔍 Detect Camera</button>
+            <button type="button" class="btn-secondary" style="padding: 10px;" onclick="MemoryTabExternalCamera.adminConnectExternalCamera()">🔌 Connect</button>
+            <button type="button" class="btn-secondary" style="padding: 10px;" onclick="MemoryTabExternalCamera.adminDisconnectExternalCamera()">⏏ Disconnect</button>
+            <button type="button" class="btn-secondary" style="padding: 10px;" onclick="MemoryTabExternalCamera.adminTestExternalCapture()">📸 Test Capture</button>
+          </div>
+          <button type="button" class="btn-secondary" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="MemoryTabExternalCamera.restoreDefaultCamera()">↩ Restore Default Built-in Camera</button>
+          <div id="external-camera-device-list" style="margin-top: 8px;"></div>
+          <canvas id="external-camera-test-canvas" hidden style="width: 100%; height: auto; margin-top: 10px; border-radius: 8px; border: 1px solid rgba(128,128,128,0.28);"></canvas>
+        </div>
         <div class="form-group">
           <label>Camera zoom: <b id="lbl-camera-zoom">1.5</b>×</label>
           <input type="range" id="cfg-camera-zoom" min="1" max="3" step="0.1" value="1.5" oninput="updateCameraZoomPreview()" />
@@ -2813,6 +2862,7 @@
   <script src="js/pwa.js"></script>
   <script src="vendor/licenseseat.min.js"></script>
   <script src="js/license.js"></script>
+  <script src="js/external-camera.js"></script>
   <script src="js/app.js"></script>
 <script>
 /* Hidden admin access: hold the title (header or the big MEMORY TAB title) for 2 seconds to open the password prompt.

@@ -32,21 +32,24 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.print.PrintHelper
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var bleBridge: BleBridge
     private lateinit var licenseStore: LicenseStore
+    private lateinit var photo4RPrinterManager: Photo4RPrinterManager
+    private lateinit var externalCameraManager: ExternalCameraManager
     private var appVersionName: String = "1.4"
     private var appBuildNumber: String = "1"
+    private val activityAlive = AtomicBoolean(true)
 
     private var pendingPermCallback: ((Boolean) -> Unit)? = null
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
@@ -83,6 +86,8 @@ class MainActivity : AppCompatActivity() {
         applyImmersiveMode()
 
         licenseStore = LicenseStore(this)
+        photo4RPrinterManager = Photo4RPrinterManager(this)
+        externalCameraManager = ExternalCameraManager(this)
         bleBridge = BleBridge(this) { perms, cb ->
             requestPermissionsSequential(perms, cb)
         }
@@ -150,6 +155,7 @@ class MainActivity : AppCompatActivity() {
                 view: WebView,
                 request: WebResourceRequest
             ): WebResourceResponse? {
+                externalCameraManager.interceptTempFileRequest(request.url)?.let { return it }
                 return assetLoader.shouldInterceptRequest(request.url)
             }
 
@@ -222,6 +228,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        activityAlive.set(false)
+        externalCameraManager.cleanup()
+        photo4RPrinterManager.cleanup()
         bleBridge.cleanup()
         webView.destroy()
         super.onDestroy()
@@ -268,6 +277,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun postNative(jsonString: String) {
+            if (!activityAlive.get()) return
             val obj = try {
                 JSONObject(jsonString)
             } catch (_: Exception) {
@@ -279,6 +289,7 @@ class MainActivity : AppCompatActivity() {
             if (id.isEmpty() || cmd.isEmpty()) return
 
             runOnUiThread {
+                if (!activityAlive.get() || isDestroyed || isFinishing) return@runOnUiThread
                 handleNativeCommand(id, cmd, payload)
             }
         }
@@ -355,6 +366,62 @@ class MainActivity : AppCompatActivity() {
                 respondNative(id, true, null)
             }
 
+            "discoverPhoto4RPrinters" -> {
+                photo4RPrinterManager.discoverPrinters { result ->
+                    respondNative(id, true, result)
+                }
+            }
+
+            "selectPhoto4RPrinter" -> {
+                photo4RPrinterManager.selectPrinter(payload) { ok, value ->
+                    respondNative(id, ok, value)
+                }
+            }
+
+            "getPhoto4RPrinterStatus" -> {
+                respondNative(id, true, photo4RPrinterManager.getStatus())
+            }
+
+            "forgetPhoto4RPrinter" -> {
+                photo4RPrinterManager.forgetSavedPrinter()
+                respondNative(id, true, photo4RPrinterManager.getStatus())
+            }
+
+            "detectExternalCameras" -> {
+                respondNative(id, true, externalCameraManager.detectExternalCameras())
+            }
+
+            "selectExternalCamera" -> {
+                externalCameraManager.selectCamera(payload) { ok, value ->
+                    respondNative(id, ok, value)
+                }
+            }
+
+            "clearExternalCamera" -> {
+                externalCameraManager.clearSavedCamera()
+                respondNative(id, true, externalCameraManager.getSavedCamera())
+            }
+
+            "getSavedExternalCamera" -> {
+                respondNative(id, true, externalCameraManager.getSavedCamera())
+            }
+
+            "ccapiRequest" -> {
+                externalCameraManager.ccapiRequest(payload) { ok, value ->
+                    respondNative(id, ok, value)
+                }
+            }
+
+            "releaseExternalCameraFile" -> {
+                externalCameraManager.releaseTempFile(payload.optString("token", ""))
+                respondNative(id, true, null)
+            }
+
+            "cancelCcapiRequests" -> {
+                externalCameraManager.cancelCcapiRequests(payload.optString("scope", ""))
+                respondNative(id, true, null)
+            }
+
             else -> respondNative(id, false, "Unknown native command: $cmd")
         }
     }
@@ -370,22 +437,8 @@ class MainActivity : AppCompatActivity() {
             respondNative(id, false, "Could not decode the print image.")
             return
         }
-        try {
-            val helper = PrintHelper(this)
-            helper.scaleMode = PrintHelper.SCALE_MODE_FIT
-            helper.colorMode = PrintHelper.COLOR_MODE_COLOR
-            helper.orientation = if (widthMm > heightMm) {
-                PrintHelper.ORIENTATION_LANDSCAPE
-            } else {
-                PrintHelper.ORIENTATION_PORTRAIT
-            }
-            helper.printBitmap("MemoryTab 4x6", bitmap) {
-                runOnUiThread {
-                    respondNative(id, true, null)
-                }
-            }
-        } catch (e: Exception) {
-            respondNative(id, false, e.localizedMessage ?: "Print failed.")
+        photo4RPrinterManager.printBitmap4R(bitmap, widthMm, heightMm) { ok, message ->
+            respondNative(id, ok, message)
         }
     }
 
@@ -498,12 +551,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun respondNative(id: String, ok: Boolean, value: Any?) {
+        if (!activityAlive.get() || isDestroyed || isFinishing) return
         val detail = JSONObject()
             .put("id", id)
             .put("ok", ok)
             .put("value", value ?: JSONObject.NULL)
         val script = "window.dispatchEvent(new CustomEvent('boothNativeResponse', {detail: $detail}));"
         webView.post {
+            if (!activityAlive.get() || isDestroyed || isFinishing) return@post
             webView.evaluateJavascript(script, null)
         }
     }

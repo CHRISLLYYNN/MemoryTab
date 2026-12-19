@@ -49,11 +49,33 @@ final class LocalServer {
         let lines = request.components(separatedBy: "\r\n")
         let parts = (lines.first ?? "").components(separatedBy: " ")
         let rawPath = parts.count > 1 ? parts[1] : "/"
-        var path = rawPath.components(separatedBy: "?").first ?? "/"
-        if path == "/" { path = "/index.html" }
+        let path = rawPath.components(separatedBy: "?").first ?? "/"
+
+        // Controlled, streaming temporary-file route for external camera JPEGs (zero full-file RAM buffering).
+        if path.hasPrefix("/__extcam_tmp/") {
+            let token = String(path.dropFirst("/__extcam_tmp/".count))
+            guard let entry = ExternalCameraManager.shared.tempFileInfo(forToken: token),
+                  let handle = try? FileHandle(forReadingFrom: entry.url) else {
+                let notFound = Data("HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 9\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nNot found".utf8)
+                connection.send(content: notFound, completion: .contentProcessed { _ in connection.cancel() })
+                return
+            }
+            let header = "HTTP/1.1 200 OK\r\nContent-Type: \(entry.mimeType)\r\nContent-Length: \(entry.byteLength)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+            connection.send(content: Data(header.utf8), completion: .contentProcessed { [weak self] error in
+                if error != nil {
+                    try? handle.close()
+                    connection.cancel()
+                    return
+                }
+                self?.streamFile(handle: handle, on: connection)
+            })
+            return
+        }
+
+        let resolvedPath = (path == "/") ? "/index.html" : path
 
         // No path traversal: strip .. and resolve inside the bundled www folder.
-        let clean = path.replacingOccurrences(of: "..", with: "")
+        let clean = resolvedPath.replacingOccurrences(of: "..", with: "")
         let fileURL = root.appendingPathComponent(String(clean.dropFirst()))
 
         var status = "HTTP/1.1 200 OK"
@@ -69,6 +91,24 @@ final class LocalServer {
         var response = Data(header.utf8)
         response.append(body)
         connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+    }
+
+    private func streamFile(handle: FileHandle, on connection: NWConnection) {
+        let chunkSize = 131072 // 128 KB chunks
+        let chunk = (try? handle.read(upToCount: chunkSize)) ?? Data()
+        if chunk.isEmpty {
+            try? handle.close()
+            connection.cancel()
+            return
+        }
+        connection.send(content: chunk, completion: .contentProcessed { [weak self] error in
+            if error != nil {
+                try? handle.close()
+                connection.cancel()
+                return
+            }
+            self?.streamFile(handle: handle, on: connection)
+        })
     }
 
     private func contentType(for ext: String) -> String {

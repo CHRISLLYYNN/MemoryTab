@@ -59,6 +59,19 @@ object NativeBridge {
       };
       window.booth.loadLicenseSnapshot = function () { return call('loadLicenseSnapshot', {}); };
       window.booth.clearLicenseSnapshot = function () { return call('clearLicenseSnapshot', {}); };
+      // Dedicated 4R color photo printer management (USB & Wi-Fi only; separate from BLE receipt printing)
+      window.booth.discoverPhoto4RPrinters = function () { return call('discoverPhoto4RPrinters', {}); };
+      window.booth.selectPhoto4RPrinter = function (printer) { return call('selectPhoto4RPrinter', printer || {}); };
+      window.booth.getPhoto4RPrinterStatus = function () { return call('getPhoto4RPrinterStatus', {}); };
+      window.booth.forgetPhoto4RPrinter = function () { return call('forgetPhoto4RPrinter', {}); };
+      // Independent external camera bridge (isolated from 4R printing, BLE receipts, and licensing)
+      window.booth.detectExternalCameras = function () { return call('detectExternalCameras', {}); };
+      window.booth.selectExternalCamera = function (camera) { return call('selectExternalCamera', camera || {}); };
+      window.booth.clearExternalCamera = function () { return call('clearExternalCamera', {}); };
+      window.booth.getSavedExternalCamera = function () { return call('getSavedExternalCamera', {}); };
+      window.booth.ccapiRequest = function (req) { return call('ccapiRequest', req || {}); };
+      window.booth.releaseExternalCameraFile = function (token) { return call('releaseExternalCameraFile', { token: token || '' }); };
+      window.booth.cancelCcapiRequests = function (scope) { return call('cancelCcapiRequests', { scope: scope || '' }); };
 
       // Route 4R window.print() jobs through Android's native PrintHelper
       var realPrint = window.print;

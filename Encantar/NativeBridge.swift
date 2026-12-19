@@ -47,6 +47,14 @@ enum NativeBridge {
       };
       window.booth.loadLicenseSnapshot = function () { return call('loadLicenseSnapshot', {}); };
       window.booth.clearLicenseSnapshot = function () { return call('clearLicenseSnapshot', {}); };
+      // Independent external camera bridge (isolated from printing and licensing)
+      window.booth.detectExternalCameras = function () { return call('detectExternalCameras', {}); };
+      window.booth.selectExternalCamera = function (camera) { return call('selectExternalCamera', camera || {}); };
+      window.booth.clearExternalCamera = function () { return call('clearExternalCamera', {}); };
+      window.booth.getSavedExternalCamera = function () { return call('getSavedExternalCamera', {}); };
+      window.booth.ccapiRequest = function (req) { return call('ccapiRequest', req || {}); };
+      window.booth.releaseExternalCameraFile = function (token) { return call('releaseExternalCameraFile', { token: token || '' }); };
+      window.booth.cancelCcapiRequests = function (scope) { return call('cancelCcapiRequests', { scope: scope || '' }); };
 
       // The web app calls window.print() for 4R jobs. Route those to AirPrint/native print.
       // Do NOT route thermal receipts here: Vozy/ESC-POS thermal printers need BLE ESC/POS bytes.

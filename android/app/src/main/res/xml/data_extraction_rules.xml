@@ -7,11 +7,15 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="memorytab_license_secure.xml" />
+        <exclude domain="sharedpref" path="memorytab_photo4r_printer_prefs.xml" />
+        <exclude domain="sharedpref" path="memorytab_external_camera_prefs.xml" />
         <exclude domain="sharedpref" path="encantar_prefs.xml" />
         <exclude domain="root" path="app_webview" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="memorytab_license_secure.xml" />
+        <exclude domain="sharedpref" path="memorytab_photo4r_printer_prefs.xml" />
+        <exclude domain="sharedpref" path="memorytab_external_camera_prefs.xml" />
         <exclude domain="sharedpref" path="encantar_prefs.xml" />
         <exclude domain="root" path="app_webview" />
     </device-transfer>

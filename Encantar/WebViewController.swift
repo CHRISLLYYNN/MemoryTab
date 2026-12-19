@@ -13,6 +13,10 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     private var activePrinterPicker: UIPrinterPickerController?
     private let selphyPrinterURLKey = "selphyPrinterURL"
 
+    deinit {
+        ExternalCameraManager.shared.cleanup()
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
@@ -156,12 +160,41 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
             deleteKeychainItem(account: keychainLicenseSnapshotAccount)
             respond(id: id, ok: true, value: nil)
 
+        case "detectExternalCameras":
+            respond(id: id, ok: true, value: ExternalCameraManager.shared.detectExternalCameras())
+
+        case "selectExternalCamera":
+            respond(id: id, ok: true, value: ExternalCameraManager.shared.selectCamera(payload))
+
+        case "clearExternalCamera":
+            ExternalCameraManager.shared.clearSavedCamera()
+            respond(id: id, ok: true, value: ExternalCameraManager.shared.getSavedCamera())
+
+        case "getSavedExternalCamera":
+            respond(id: id, ok: true, value: ExternalCameraManager.shared.getSavedCamera())
+
+        case "ccapiRequest":
+            ExternalCameraManager.shared.ccapiRequest(payload) { [weak self] ok, value in
+                self?.respond(id: id, ok: ok, value: value)
+            }
+
+        case "releaseExternalCameraFile":
+            let token = payload["token"] as? String ?? ""
+            ExternalCameraManager.shared.releaseTempFile(token: token)
+            respond(id: id, ok: true, value: nil)
+
+        case "cancelCcapiRequests":
+            let scope = payload["scope"] as? String ?? ""
+            ExternalCameraManager.shared.cancelCcapiRequests(scope: scope)
+            respond(id: id, ok: true, value: nil)
+
         default:
             respond(id: id, ok: false, value: "Unknown command")
         }
     }
 
     private func respond(id: String, ok: Bool, value: Any?) {
+        guard let webView = self.webView else { return }
         let detail: [String: Any] = [
             "id": id,
             "ok": ok,

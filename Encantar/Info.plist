@@ -75,7 +75,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Photos and GIFs are saved to your photo library when you tap Save.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Used only to serve the bundled photobooth pages to this app and to support AirPrint printer discovery.</string>
+	<string>Used to serve the bundled photobooth pages to this app, discover AirPrint printers, and connect to supported local Wi-Fi cameras (such as Canon CCAPI).</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

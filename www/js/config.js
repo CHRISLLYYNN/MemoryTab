@@ -837,6 +837,13 @@ let config = {
   cameraZoom: 1.5,           // 1 = full wide view; higher crops into the middle (the iPad front camera is ultra-wide)
   cameraRotation: "auto",    // auto | 0 | 90 | -90 | 180 — corrects iPadOS 26 sideways camera bug
   cameraFacing: "user",      // user (front) | environment (rear)
+  cameraSource: "builtin",   // builtin | dslr_mirrorless | uvc_webcam | hdmi_capture
+  externalCameraId: "",      // saved WebRTC deviceId or native diagnostic ID
+  externalCameraName: "",    // saved friendly name for label matching
+  dslrAdapter: "canon_ccapi", // canon_ccapi | sony_remote | nikon_ptp | ptp_usb
+  dslrEndpointUrl: "",       // e.g., http://192.168.1.2:8080 (Canon CCAPI)
+  externalCameraMirror: false, // external cameras default to unmirrored
+  hdmiPairDslrShutter: false, // optional: pair HDMI preview with CCAPI original shutter
   photoFilter: "none",       // none | warm | cool | mono | vintage
   idleResetSeconds: 40,      // return to start after this long with no touch (0 = off); paused during shoots and prints
   qrReturnSeconds: 60,       // auto-return from QR screen after this many seconds (0 = stay until Done)

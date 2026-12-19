@@ -4,7 +4,7 @@
    images, and bundled fonts so the app boots and works offline.
    ========================================================= */
 
-const CACHE_NAME = 'memorytab-booth-v6';
+const CACHE_NAME = 'memorytab-booth-v7';
 
 const PRECACHE_URLS = [
   '/',
@@ -31,6 +31,7 @@ const PRECACHE_URLS = [
   '/js/photo-vault.js',
   '/js/pwa.js',
   '/js/license.js',
+  '/js/external-camera.js',
   '/js/app.js',
   '/js/start-video.js',
   '/js/start-editorial.js',
@@ -162,6 +163,7 @@ self.addEventListener('fetch', (event) => {
   // Only handle same-origin http/https requests; never intercept API calls or external uploads.
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/__extcam_tmp/')) return;
   if (url.pathname === '/sw.js') return;
 
   if (req.mode === 'navigate') {

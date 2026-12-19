@@ -1466,6 +1466,16 @@ function syncAdminFields() {
   set('cfg-roll-length', config.rollLengthM);
   set('cfg-camera-zoom', config.cameraZoom);
   set('cfg-camera-rotation', config.cameraRotation || 'auto');
+  set('cfg-camera-source', config.cameraSource || 'builtin');
+  set('cfg-dslr-adapter', config.dslrAdapter || 'canon_ccapi');
+  set('cfg-dslr-endpoint', config.dslrEndpointUrl || '');
+  const extMirrorEl = document.getElementById('cfg-external-mirror');
+  if (extMirrorEl) extMirrorEl.checked = Boolean(config.externalCameraMirror);
+  const hdmiPairEl = document.getElementById('cfg-hdmi-pair-dslr');
+  if (hdmiPairEl) hdmiPairEl.checked = Boolean(config.hdmiPairDslrShutter);
+  if (window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.syncAdminExternalCameraUI === 'function') {
+    window.MemoryTabExternalCamera.syncAdminExternalCameraUI();
+  }
   set('cfg-countdown-4r', config.countdown4r ?? config.countdown ?? 5);
   set('cfg-countdown-receipt', config.countdownReceipt ?? config.countdown ?? 5);
   updateCameraZoomPreview();
@@ -1687,6 +1697,19 @@ async function saveAdminSettings() {
   config.cameraZoom = Math.min(3, Math.max(1, parseFloat(document.getElementById('cfg-camera-zoom').value) || 1));
   const rotationSelect = document.getElementById('cfg-camera-rotation');
   config.cameraRotation = rotationSelect ? rotationSelect.value : (config.cameraRotation || 'auto');
+  const camSrcSel = document.getElementById('cfg-camera-source');
+  if (camSrcSel) config.cameraSource = camSrcSel.value || 'builtin';
+  const dslrAdapterSel = document.getElementById('cfg-dslr-adapter');
+  if (dslrAdapterSel) config.dslrAdapter = dslrAdapterSel.value || 'canon_ccapi';
+  const dslrEndpointEl = document.getElementById('cfg-dslr-endpoint');
+  if (dslrEndpointEl) config.dslrEndpointUrl = dslrEndpointEl.value.trim();
+  const extMirrorChk = document.getElementById('cfg-external-mirror');
+  if (extMirrorChk) config.externalCameraMirror = extMirrorChk.checked;
+  const hdmiPairChk = document.getElementById('cfg-hdmi-pair-dslr');
+  if (hdmiPairChk) config.hdmiPairDslrShutter = hdmiPairChk.checked;
+  if (window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.syncAdminExternalCameraUI === 'function') {
+    window.MemoryTabExternalCamera.syncAdminExternalCameraUI();
+  }
   const cd4rEl = document.getElementById('cfg-countdown-4r');
   if (cd4rEl) {
     const n = parseInt(cd4rEl.value, 10);
@@ -3326,6 +3349,9 @@ function goToStartPage() {
   if (typeof syncPublicPaymentConfig === 'function') syncPublicPaymentConfig();
   resetRetakeState();
   stopWebcam();
+  if (window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.clearRetainedPhotoReferences === 'function') {
+    window.MemoryTabExternalCamera.clearRetainedPhotoReferences();
+  }
   capturedPhotos = [];
   clearGuestStickers(true);
   resetGuestPhotoPolish(true);
@@ -3349,6 +3375,9 @@ function goToStartPage() {
 // a guest taps the start screen
 function beginGuestSession() {
   if (typeof enforceLicenseBeforeSession === 'function' && !enforceLicenseBeforeSession()) return;
+  if (window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.clearRetainedPhotoReferences === 'function') {
+    window.MemoryTabExternalCamera.clearRetainedPhotoReferences();
+  }
   // wake the photo printer now, so it is ready when the photo is sent
   try { Promise.resolve(window.booth && window.booth.warmPrinter && window.booth.warmPrinter()).catch(() => {}); } catch (e) {}
   statBump('sessions');
@@ -3683,6 +3712,12 @@ function goToQrPage() {
 
 // Opens the front camera as a 4:3 picture and, where the browser supports it, lets the camera zoom itself
 async function openCameraStream(zoom) {
+  if (window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.isExternalSourceActive === 'function' && window.MemoryTabExternalCamera.isExternalSourceActive()) {
+    const extSource = window.MemoryTabExternalCamera.getCameraSource();
+    if (extSource === 'uvc_webcam' || extSource === 'hdmi_capture') {
+      return window.MemoryTabExternalCamera.openExternalVideoStream(extSource, window.MemoryTabExternalCamera.getPreferredCameraId());
+    }
+  }
   // In the native iOS build, ask iOS for camera permission first. This shows the
   // system prompt and creates the Camera toggle in Settings. In Safari this is a no-op.
   if (window.booth && window.booth.startCamera) {
@@ -3727,7 +3762,10 @@ function softZoom() {
 
 function applyVideoZoom(el, z) {
   if (!el) return;
-  el.style.transform = `scaleX(-1) scale(${z})`;
+  const mirror = (window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.shouldMirrorCurrentSource === 'function')
+    ? window.MemoryTabExternalCamera.shouldMirrorCurrentSource()
+    : true;
+  el.style.transform = mirror ? `scaleX(-1) scale(${z})` : `scale(${z})`;
 }
 
 /* ---------------------------------------------------------
@@ -3785,8 +3823,13 @@ function drawCameraFrameToContext(ctx, outW, outH, sourceVideo, zoom) {
   else if (sw / sh < outAspect) { const nh = sw / outAspect; sy += (sh - nh) / 2; sh = nh; }
 
   ctx.save();
-  ctx.translate(outW, 0);
-  ctx.scale(-1, 1); // front camera is mirrored
+  const mirror = (window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.shouldMirrorCurrentSource === 'function')
+    ? window.MemoryTabExternalCamera.shouldMirrorCurrentSource()
+    : true;
+  if (mirror) {
+    ctx.translate(outW, 0);
+    ctx.scale(-1, 1); // front camera is mirrored
+  }
   ctx.scale(outW / sw, outH / sh);
   ctx.translate(-sx, -sy);
   ctx.translate(cw / 2, ch / 2);
@@ -3856,9 +3899,51 @@ function applyCameraRotation() {
   }
 }
 
+let guestCamOpToken = 0;
+let adminCamOpToken = 0;
+
 async function startWebcam() {
+  const opToken = ++guestCamOpToken;
   try {
+    if (window.MemoryTabExternalCamera) {
+      if (typeof window.MemoryTabExternalCamera.stopCcapiLiveView === 'function') {
+        await window.MemoryTabExternalCamera.stopCcapiLiveView();
+      }
+      if (typeof window.MemoryTabExternalCamera.stopActiveExternalStream === 'function') {
+        window.MemoryTabExternalCamera.stopActiveExternalStream();
+      }
+    }
+    if (opToken !== guestCamOpToken || currentStep !== 'capture' || isAdminOpen) return;
+
+    if (window.MemoryTabExternalCamera && window.MemoryTabExternalCamera.getCameraSource() === 'dslr_mirrorless') {
+      await window.MemoryTabExternalCamera.connectConfiguredCamera();
+      if (opToken !== guestCamOpToken || currentStep !== 'capture' || isAdminOpen) {
+        await window.MemoryTabExternalCamera.disconnectCamera();
+        return;
+      }
+      cameraHwZoom = 1;
+      await window.MemoryTabExternalCamera.startCcapiLiveView('camera-preview');
+      if (opToken !== guestCamOpToken || currentStep !== 'capture' || isAdminOpen) {
+        await window.MemoryTabExternalCamera.stopCcapiLiveView();
+        return;
+      }
+      const wrapper = document.getElementById('capture-video-wrapper');
+      if (wrapper) wrapper.classList.add('cam-live');
+      const startBtn = document.getElementById('start-btn');
+      if (startBtn) startBtn.disabled = false;
+      return;
+    }
+
     const r = await openCameraStream(config.cameraZoom || 1);
+    if (opToken !== guestCamOpToken || currentStep !== 'capture' || isAdminOpen) {
+      if (r && r.stream) {
+        try { r.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+      }
+      if (window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.stopActiveExternalStream === 'function') {
+        window.MemoryTabExternalCamera.stopActiveExternalStream();
+      }
+      return;
+    }
     webcamStream = r.stream;
     cameraHwZoom = r.hw;
     video.srcObject = r.stream;
@@ -3869,6 +3954,7 @@ async function startWebcam() {
     if (startBtn) startBtn.disabled = false;
     applyCameraRotation();
   } catch (err) {
+    if (opToken !== guestCamOpToken || currentStep !== 'capture' || isAdminOpen) return;
     const hint = document.getElementById('camera-placeholder');
     if (hint) {
       hint.querySelector('strong').innerText = 'Camera unavailable';
@@ -3884,22 +3970,76 @@ async function startWebcam() {
 
 // admin: live camera preview so the zoom can be tuned by eye
 async function toggleAdminCamera() {
-  if (adminCamStream) { stopAdminCamera(); return; }
+  const ccapiLive = !!(window.MemoryTabExternalCamera && window.MemoryTabExternalCamera.state && window.MemoryTabExternalCamera.state.dslrLiveViewRunning);
+  if (adminCamStream || ccapiLive) { await stopAdminCamera(); return; }
+  const opToken = ++adminCamOpToken;
   try {
+    if (window.MemoryTabExternalCamera && window.MemoryTabExternalCamera.isExternalSourceActive()) {
+      const extSrc = window.MemoryTabExternalCamera.getCameraSource();
+      if (extSrc === 'dslr_mirrorless') {
+        await window.MemoryTabExternalCamera.connectConfiguredCamera();
+        if (opToken !== adminCamOpToken || !isAdminOpen || activeAdminTab !== 'printer') {
+          await window.MemoryTabExternalCamera.disconnectCamera();
+          return;
+        }
+        document.getElementById('admin-cam-btn').innerText = '⏹ Stop camera preview';
+        window.MemoryTabExternalCamera.syncAdminExternalCameraUI();
+        await window.MemoryTabExternalCamera.startCcapiLiveView('admin-cam-preview');
+        if (opToken !== adminCamOpToken || !isAdminOpen || activeAdminTab !== 'printer') {
+          await stopAdminCamera();
+          return;
+        }
+        return;
+      }
+      const extRes = await window.MemoryTabExternalCamera.openExternalVideoStream(extSrc, window.MemoryTabExternalCamera.getPreferredCameraId());
+      if (opToken !== adminCamOpToken || !isAdminOpen || activeAdminTab !== 'printer') {
+        if (extRes && extRes.stream) {
+          try { extRes.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+        }
+        window.MemoryTabExternalCamera.stopActiveExternalStream();
+        return;
+      }
+      adminCamStream = extRes.stream;
+      document.getElementById('admin-cam').srcObject = adminCamStream;
+      document.getElementById('admin-cam-btn').innerText = '⏹ Stop camera preview';
+      updateCameraZoomPreview();
+      applyCameraRotation();
+      window.MemoryTabExternalCamera.syncAdminExternalCameraUI();
+      return;
+    }
     if (window.booth && window.booth.startCamera) {
       try { await window.booth.startCamera(); } catch (e) { /* getUserMedia below reports the error */ }
     }
-    adminCamStream = await navigator.mediaDevices.getUserMedia({
+    if (opToken !== adminCamOpToken || !isAdminOpen || activeAdminTab !== 'printer') return;
+    const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false
     });
+    if (opToken !== adminCamOpToken || !isAdminOpen || activeAdminTab !== 'printer') {
+      try { stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+      return;
+    }
+    adminCamStream = stream;
     document.getElementById('admin-cam').srcObject = adminCamStream;
     document.getElementById('admin-cam-btn').innerText = '⏹ Stop camera preview';
     updateCameraZoomPreview();
     applyCameraRotation();
-  } catch (e) { alert("Camera error: " + e.message); }
+  } catch (e) {
+    if (opToken !== adminCamOpToken || !isAdminOpen) return;
+    alert("Camera error: " + e.message);
+  }
 }
 
 function stopAdminCamera() {
+  adminCamOpToken++;
+  let stopPromise = Promise.resolve();
+  if (window.MemoryTabExternalCamera) {
+    if (typeof window.MemoryTabExternalCamera.stopCcapiLiveView === 'function') {
+      stopPromise = Promise.resolve(window.MemoryTabExternalCamera.stopCcapiLiveView()).catch(() => {});
+    }
+    if (typeof window.MemoryTabExternalCamera.stopActiveExternalStream === 'function') {
+      window.MemoryTabExternalCamera.stopActiveExternalStream();
+    }
+  }
   if (adminCamStream) {
     adminCamStream.getTracks().forEach(t => t.stop());
     adminCamStream = null;
@@ -3909,6 +4049,7 @@ function stopAdminCamera() {
   if (v) v.srcObject = null;
   const btn = document.getElementById('admin-cam-btn');
   if (btn) btn.innerText = '📷 Start camera preview';
+  return stopPromise;
 }
 
 function updateCameraZoomPreview() {
@@ -3919,6 +4060,16 @@ function updateCameraZoomPreview() {
 }
 
 function stopWebcam() {
+  guestCamOpToken++;
+  let stopPromise = Promise.resolve();
+  if (window.MemoryTabExternalCamera) {
+    if (typeof window.MemoryTabExternalCamera.stopCcapiLiveView === 'function') {
+      stopPromise = Promise.resolve(window.MemoryTabExternalCamera.stopCcapiLiveView()).catch(() => {});
+    }
+    if (typeof window.MemoryTabExternalCamera.stopActiveExternalStream === 'function') {
+      window.MemoryTabExternalCamera.stopActiveExternalStream();
+    }
+  }
   if (webcamStream) {
     webcamStream.getTracks().forEach(track => track.stop());
     webcamStream = null;
@@ -3932,6 +4083,7 @@ function stopWebcam() {
     countdownEl.classList.remove('active');
     countdownEl.innerText = '';
   }
+  return stopPromise;
 }
 
 function getShutterSeconds() {
@@ -3959,7 +4111,19 @@ async function runSingleRetake() {
     if (currentStep !== 'capture' || retakeIndex !== index) return;
     triggerFlash();
     playShutterSound();
-    const shot = captureFrame();
+    let shot;
+    if (window.MemoryTabExternalCamera && window.MemoryTabExternalCamera.isExternalSourceActive()) {
+      try {
+        const extShot = await window.MemoryTabExternalCamera.capturePhotoboothShot(video);
+        shot = extShot && extShot.canvas ? extShot.canvas : captureFrame();
+      } catch (extErr) {
+        progress.innerText = 'External camera capture failed.';
+        alert('External camera error: ' + (extErr && extErr.message ? extErr.message : extErr));
+        return;
+      }
+    } else {
+      shot = captureFrame();
+    }
     const clip = await captureMotionFrames(MOTION_CLIP_MS);
     if (currentStep !== 'capture' || retakeIndex !== index) return;
     capturedPhotos[index] = shot;
@@ -4004,7 +4168,22 @@ async function startPhotoSession() {
       if (currentStep !== 'capture') return; // user left the page mid-session
       triggerFlash();
       playShutterSound();
-      capturedPhotos.push(captureFrame());
+      if (window.MemoryTabExternalCamera && window.MemoryTabExternalCamera.isExternalSourceActive()) {
+        try {
+          const extShot = await window.MemoryTabExternalCamera.capturePhotoboothShot(video);
+          capturedPhotos.push(extShot && extShot.canvas ? extShot.canvas : captureFrame());
+        } catch (extErr) {
+          capturedPhotos = [];
+          resetSessionAssets();
+          motionFrames = [];
+          renderCaptureDots(count, 0);
+          progress.innerText = 'External camera capture failed. Session cleared — tap Start to retry.';
+          alert('External camera error: ' + (extErr && extErr.message ? extErr.message : extErr) + '\n\nPartial photos were cleared. Please check the camera and try again.');
+          return;
+        }
+      } else {
+        capturedPhotos.push(captureFrame());
+      }
       renderCaptureDots(count, i + 1);
       const clip = await captureMotionFrames(MOTION_CLIP_MS);
       if (currentStep !== 'capture') return;
@@ -5435,16 +5614,105 @@ function browserPrint(canvasBooth, photoMode) {
 
 /* ---------- 4 × 6 AirPrint & Epson L8050 admin helpers ---------- */
 
-// Tells the host whether AirPrint is available in this build.
+function hasAndroid4RPrinterBridge() {
+  return !!(window.booth && typeof window.booth.discoverPhoto4RPrinters === 'function');
+}
+
+// Tells the host whether AirPrint (iOS) or USB/Wi-Fi 4R Print Service (Android) is available.
 function refreshSelphyStatus() {
   const el = document.getElementById('admin-selphy-status');
+  const connEl = document.getElementById('admin-photo-printer-conn');
+  const androidBox = document.getElementById('android-photo4r-discovery-box');
+  if (androidBox) androidBox.hidden = !hasAndroid4RPrinterBridge();
   if (!el) return;
   const native = !!(window.booth && typeof window.booth.print === 'function');
   const label = getPhotoPrinterLabel();
   el.style.color = 'var(--text-muted)';
+
+  if (hasAndroid4RPrinterBridge()) {
+    if (connEl) connEl.textContent = 'USB & Wi-Fi (4 × 6 Borderless) · Android Print Service';
+    el.innerText = `${label} · Ready for USB or Wi-Fi 4 × 6 color printing.`;
+    if (typeof window.booth.getPhoto4RPrinterStatus === 'function') {
+      window.booth.getPhoto4RPrinterStatus().then((st) => {
+        if (!st || !el) return;
+        const saved = st.saved;
+        if (saved && saved.name) {
+          const modeLabel = saved.type === 'usb' ? 'USB' : (saved.type === 'wifi' ? 'Wi-Fi' : 'Print Service');
+          const usbWarn = (saved.type === 'usb' && saved.attached === false) ? ' (cable disconnected)' : '';
+          el.style.color = usbWarn ? '#ff4757' : '#2ed573';
+          el.innerText = `Saved 4 × 6 (${modeLabel}): ${saved.name}${usbWarn}`;
+        } else {
+          const usbNote = st.usbAttachedCount > 0 ? ` · ${st.usbAttachedCount} USB printer detected` : '';
+          el.style.color = 'var(--text-muted)';
+          el.innerText = `${label} · No saved 4 × 6 printer yet${usbNote}.`;
+        }
+      }).catch(() => {});
+    }
+    return;
+  }
+
   el.innerText = native
     ? `${label} · AirPrint ready (or use Share to Printer App fallback).`
     : `${label} · Browser print dialog in preview; iPadOS uses AirPrint + Share Sheet.`;
+}
+
+async function discoverAndroid4RPrinters() {
+  const list = document.getElementById('android-photo4r-list');
+  const status = document.getElementById('admin-selphy-status');
+  if (!list || !hasAndroid4RPrinterBridge()) return;
+  list.innerHTML = '<p class="hint">Scanning USB &amp; Wi-Fi for 4 × 6 color printers…</p>';
+  try {
+    const res = await window.booth.discoverPhoto4RPrinters();
+    const usb = (res && Array.isArray(res.usb)) ? res.usb : [];
+    const wifi = (res && Array.isArray(res.wifi)) ? res.wifi : [];
+    list.innerHTML = '';
+
+    const addOption = (item, badge) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-secondary';
+      btn.style.cssText = 'width:100%; padding:10px; margin-top:6px; text-align:left;';
+      btn.textContent = `${badge} ${item.name}`;
+      btn.onclick = () => selectAndroid4RPrinter(item);
+      list.appendChild(btn);
+    };
+
+    usb.forEach((p) => addOption(p, '🔌 [USB]'));
+    wifi.forEach((p) => addOption(p, '📶 [Wi-Fi]'));
+    addOption({ type: 'system', id: 'android_print_manager', name: 'Android Print Service (choose in print dialog)' }, '🖨️ [System]');
+
+    if (!usb.length && !wifi.length) {
+      const note = document.createElement('p');
+      note.className = 'hint';
+      note.style.marginTop = '6px';
+      note.textContent = 'No direct USB or IPP Wi-Fi printers found. Use Android Print Service above or install Mopria / Canon / Epson Print Service.';
+      list.appendChild(note);
+    }
+    if (status) {
+      status.style.color = 'var(--text-muted)';
+      status.innerText = `Found ${usb.length} USB and ${wifi.length} Wi-Fi 4 × 6 printer(s).`;
+    }
+  } catch (e) {
+    list.innerHTML = '';
+    const err = document.createElement('p');
+    err.className = 'hint';
+    err.textContent = 'Scan failed: ' + (e && e.message ? e.message : 'Printer scan error');
+    list.appendChild(err);
+  }
+}
+
+async function selectAndroid4RPrinter(item) {
+  const status = document.getElementById('admin-selphy-status');
+  const setStatus = (text, color) => { if (status) { status.style.color = color; status.innerText = text; } };
+  if (!window.booth || typeof window.booth.selectPhoto4RPrinter !== 'function') return;
+  try {
+    setStatus(`Saving ${item.name}…`, 'var(--text-muted)');
+    await window.booth.selectPhoto4RPrinter(item);
+    refreshSelphyStatus();
+    if (typeof showToast === 'function') showToast(`4 × 6 printer saved: ${item.name}`);
+  } catch (e) {
+    setStatus('Could not select 4 × 6 printer: ' + (e && e.message ? e.message : e), '#ff4757');
+  }
 }
 
 function build4RTestSheetCanvas() {
@@ -5533,10 +5801,19 @@ function shareTest4RPrint() {
   });
 }
 
-// Clears the remembered AirPrint printer so the next job asks which printer to use.
+// Clears the remembered 4R color photo printer (never affects the BLE receipt printer).
 async function forgetSelphy() {
   const status = document.getElementById('admin-selphy-status');
   const setStatus = (text, color) => { if (status) { status.style.color = color; status.innerText = text; } };
+  if (window.booth && typeof window.booth.forgetPhoto4RPrinter === 'function') {
+    try {
+      await window.booth.forgetPhoto4RPrinter();
+      setStatus('Saved 4 × 6 printer cleared. Receipt printer settings were not changed.', '#2ed573');
+    } catch (e) {
+      setStatus('Could not clear the saved 4 × 6 printer.', '#ff4757');
+    }
+    return;
+  }
   if (!window.booth || typeof window.booth.forgetPrinter !== 'function') {
     setStatus('Saved AirPrint printers can only be cleared inside the built iPad app.', 'var(--text-muted)');
     return;
