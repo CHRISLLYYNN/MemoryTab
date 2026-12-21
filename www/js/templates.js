@@ -1,5 +1,5 @@
 /* =========================================================
-   LAYOUTS  (28 options) - everything is drawn on one canvas
+   LAYOUTS  (40 options) - everything is drawn on one canvas
    ========================================================= */
 
 const FRAME_STYLES = {
@@ -81,7 +81,8 @@ function loadBrandLogo(onReady) {
 }
 
 const THERMAL_CREST_LAYOUTS = new Set([
-  'classic', 'grid', 'scrapbook', 'polaroid', 'heart', 'diary', 'stamps', 'memory'
+  'classic', 'grid', 'scrapbook', 'polaroid', 'heart', 'diary', 'stamps', 'memory',
+  'minimal_romance', 'vintage_memories', 'modern_wedding', 'birthday_diary', 'photo_diary', 'soft_pastel'
 ]);
 
 const THERMAL_CORNER_ANCHORS = {
@@ -104,7 +105,13 @@ const THERMAL_CORNER_ANCHORS = {
   postcard:    { dx: 66, dy: 92 },
   magazine:    { dx: 64, dy: 78 },
   arcade:      { dx: 64, dy: 86 },
-  insta:       { dx: 64, dy: 96 }
+  insta:       { dx: 64, dy: 96 },
+  korean_editorial:     { dx: 62, dy: 68 },
+  film_archive:         { dx: 62, dy: 68 },
+  black_label:          { dx: 64, dy: 178 },
+  summer_journal:       { dx: 62, dy: 68 },
+  memory_archive:       { dx: 62, dy: 68 },
+  signature_collection: { dx: 62, dy: 68 }
 };
 
 function resolveBrandPlacement(layoutId, mode) {
@@ -2688,6 +2695,1391 @@ function renderPhotocardTemplate(ctx, width) {
 }
 
 /* =========================================================
+   EDITORIAL RECEIPT COLLECTION (12 templates, 576 × 1100)
+   High-contrast typography & thermal-friendly light grounds
+   ========================================================= */
+
+function edWord(key, fallback) {
+  return (typeof word4r === 'function') ? String(word4r(key, fallback) || fallback) : fallback;
+}
+
+function edEventTitle() {
+  return String((typeof evName === 'function' ? evName() : '') || 'Memory Tab').trim();
+}
+
+function edStudioName() {
+  return String((typeof mtStudioBrand === 'function' ? mtStudioBrand() : '') || 'Memory Tab').trim();
+}
+
+function edDateDot() {
+  const d = evDateObj();
+  const auto = d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
+  return evDateText(auto);
+}
+
+function edDateLong() {
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const d = evDateObj();
+  return evDateText(months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear());
+}
+
+function edTimeLabel() {
+  const d = new Date();
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+function edFooterText(fallback) {
+  const custom = (typeof config !== 'undefined' && config.receiptFooterText)
+    ? String(config.receiptFooterText).split(/\r?\n/)[0].trim()
+    : '';
+  const defaultMsg = 'Thank you for visiting! Keep this memory forever.';
+  return (custom && custom !== defaultMsg) ? custom : fallback;
+}
+
+function edMeasureTracked(ctx, text, tracking) {
+  const s = String(text || '');
+  if (!s.length) return 0;
+  let w = 0;
+  for (let i = 0; i < s.length; i++) {
+    w += ctx.measureText(s[i]).width;
+    if (i < s.length - 1) w += tracking;
+  }
+  return w;
+}
+
+function edTrackText(ctx, text, x, y, tracking, align) {
+  const s = String(text || '');
+  if (!s.length) return;
+  const total = edMeasureTracked(ctx, s, tracking);
+  let curX = x;
+  if (align === 'center') curX = x - total / 2;
+  else if (align === 'right') curX = x - total;
+  const prevAlign = ctx.textAlign;
+  ctx.textAlign = 'left';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    ctx.fillText(ch, curX, y);
+    curX += ctx.measureText(ch).width + tracking;
+  }
+  ctx.textAlign = prevAlign;
+}
+
+function edFitText(ctx, text, fontFn, maxSize, minSize, maxW) {
+  let s = maxSize;
+  ctx.font = fontFn(s);
+  while (s > minSize && ctx.measureText(text).width > maxW) {
+    s -= 1;
+    ctx.font = fontFn(s);
+  }
+  return s;
+}
+
+function edFitTracked(ctx, text, fontFn, maxSize, minSize, tracking, maxW) {
+  let s = maxSize;
+  ctx.font = fontFn(s);
+  while (s > minSize && edMeasureTracked(ctx, text, tracking) > maxW) {
+    s -= 1;
+    ctx.font = fontFn(s);
+  }
+  return s;
+}
+
+function edRoundPath(ctx, x, y, w, h, r) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+}
+
+function edPhoto(ctx, img, x, y, w, h, opts) {
+  opts = opts || {};
+  const r = opts.radius || 0;
+  const mat = opts.mat || 0;
+  const border = opts.border || null;
+  const lw = opts.lineWidth || 1.2;
+
+  ctx.save();
+  if (opts.shadowOffset && opts.shadowColor) {
+    ctx.fillStyle = opts.shadowColor;
+    edRoundPath(ctx, x - mat + opts.shadowOffset, y - mat + opts.shadowOffset, w + mat * 2, h + mat * 2, r);
+    ctx.fill();
+  }
+  if (mat > 0) {
+    ctx.fillStyle = opts.matColor || '#ffffff';
+    edRoundPath(ctx, x - mat, y - mat, w + mat * 2, h + mat * 2, r);
+    ctx.fill();
+  }
+  ctx.save();
+  edRoundPath(ctx, x, y, w, h, Math.max(0, r - mat * 0.5));
+  ctx.clip();
+  drawImageCover(ctx, img, x, y, w, h);
+  ctx.restore();
+
+  if (border) {
+    ctx.strokeStyle = border;
+    ctx.lineWidth = lw;
+    edRoundPath(ctx, x - mat, y - mat, w + mat * 2, h + mat * 2, r);
+    ctx.stroke();
+  }
+  if (opts.innerBorder) {
+    ctx.strokeStyle = opts.innerBorder;
+    ctx.lineWidth = opts.innerWidth || 1;
+    edRoundPath(ctx, x, y, w, h, Math.max(0, r - mat * 0.5));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function edCornerTicks(ctx, x, y, w, h, len, color, lw) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw || 1.2;
+  ctx.beginPath();
+  // TL
+  ctx.moveTo(x, y + len); ctx.lineTo(x, y); ctx.lineTo(x + len, y);
+  // TR
+  ctx.moveTo(x + w - len, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + len);
+  // BL
+  ctx.moveTo(x, y + h - len); ctx.lineTo(x, y + h); ctx.lineTo(x + len, y + h);
+  // BR
+  ctx.moveTo(x + w - len, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - len);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function edBotanicalSprig(ctx, cx, cy, scale, angle, flip, color) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle || 0);
+  ctx.scale((flip ? -1 : 1) * scale, scale);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.3;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Slender curving stem
+  ctx.beginPath();
+  ctx.moveTo(-42, 6);
+  ctx.quadraticCurveTo(-4, -2, 42, -5);
+  ctx.stroke();
+
+  // Outline leaves along stem (crisp minimalist botanical style)
+  const leaves = [
+    [-26, 2, -0.8, 12, 5],
+    [-18, 1, 0.9, 12, 5],
+    [-6, -1, -0.7, 13, 5.2],
+    [2, -2, 0.85, 13, 5.2],
+    [15, -3, -0.65, 12, 4.8],
+    [22, -4, 0.78, 11, 4.5],
+    [34, -5, -0.15, 10, 4.2]
+  ];
+  for (let i = 0; i < leaves.length; i++) {
+    const [lx, ly, la, lw, lh] = leaves[i];
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(la);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(lw * 0.5, -lh, lw, 0);
+    ctx.quadraticCurveTo(lw * 0.5, lh, 0, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function edMiniBarcode(ctx, x, y, w, h, color) {
+  ctx.save();
+  ctx.fillStyle = color;
+  const pattern = [2, 1, 3, 2, 1, 1, 4, 1, 2, 2, 1, 3, 1, 2, 4, 1, 1, 2, 3, 1, 2, 1, 3, 2, 2, 1, 4, 2, 1, 1, 2, 3, 1, 2, 1, 3];
+  let cx = x;
+  const end = x + w;
+  for (let i = 0; cx < end - 2; i++) {
+    const bw = pattern[i % pattern.length];
+    if (i % 2 === 0 && cx + bw <= end) {
+      ctx.fillRect(cx, y, bw, h);
+    }
+    cx += bw + (i % 2 === 0 ? 1.5 : 2);
+  }
+  ctx.restore();
+}
+
+function edWrapCenter(ctx, text, cx, y, maxW, lineH, maxLines) {
+  const lines = wrapTextLines(ctx, text, maxW);
+  const count = maxLines ? Math.min(lines.length, maxLines) : lines.length;
+  ctx.textAlign = 'center';
+  for (let i = 0; i < count; i++) {
+    ctx.fillText(lines[i], cx, y + i * lineH);
+  }
+  return count;
+}
+
+/* ---------- 29. Korean Editorial (3 photos) ---------- */
+function renderKoreanEditorialTemplate(ctx, width) {
+  const bg = '#faf9f7', ink = '#191816', muted = '#524e48', rule = '#2d2a26';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, 1100);
+  ctx.fillStyle = ink;
+  ctx.strokeStyle = ink;
+  ctx.textBaseline = 'alphabetic';
+
+  const pad = 36, innerW = width - pad * 2;
+  const tag = edWord('rcEdTag', 'SEOUL EDITION').toUpperCase();
+  const issue = edWord('rcEdNo', 'NO. 0424').toUpperCase();
+  const title = edEventTitle();
+  const dateStr = edDateDot();
+  const caption = edFooterText(edWord('rcEdCaption', 'Quiet moments, kept in print.'));
+
+  // Top micro index bar
+  ctx.font = "500 12px 'Noto Sans', sans-serif";
+  edTrackText(ctx, tag, pad, 50, 2.2, 'left');
+  edTrackText(ctx, issue, width - pad, 50, 2.0, 'right');
+
+  ctx.strokeStyle = rule;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(pad, 64); ctx.lineTo(width - pad, 64);
+  ctx.stroke();
+
+  // Left-aligned serif masthead
+  const tSize = edFitText(ctx, title, s => `700 ${s}px 'Cormorant Garamond', serif`, 48, 30, innerW - 120);
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'left';
+  ctx.font = `700 ${tSize}px 'Cormorant Garamond', serif`;
+  ctx.fillText(title, pad, 122);
+
+  // Date aligned flush right on baseline
+  ctx.fillStyle = muted;
+  ctx.font = "500 13px 'Noto Sans', sans-serif";
+  edTrackText(ctx, dateStr, width - pad, 120, 1.4, 'right');
+
+  // Understated editorial sub-bar
+  ctx.fillStyle = muted;
+  ctx.font = "italic 400 18px 'Cormorant Garamond', serif";
+  ctx.textAlign = 'left';
+  ctx.fillText(edStudioName() + '  —  Photobooth Series', pad, 152);
+
+  ctx.strokeStyle = rule;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad, 170); ctx.lineTo(width - pad, 170);
+  ctx.stroke();
+
+  // Asymmetric 3-photo gallery: 1 hero wide + 2 vertical portraits
+  const gap = 16;
+  const heroH = 316;
+  edPhoto(ctx, capturedPhotos[0], pad, 198, innerW, heroH, { border: '#2d2a26', lineWidth: 1.2 });
+
+  const portW = Math.floor((innerW - gap) / 2);
+  const portH = 326;
+  const portY = 198 + heroH + 20;
+  edPhoto(ctx, capturedPhotos[1], pad, portY, portW, portH, { border: '#2d2a26', lineWidth: 1.2 });
+  edPhoto(ctx, capturedPhotos[2], pad + portW + gap, portY, portW, portH, { border: '#2d2a26', lineWidth: 1.2 });
+
+  // Quiet frame index marks
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'Noto Sans', sans-serif";
+  edTrackText(ctx, '01 / HERO', pad, portY - 6, 1.4, 'left');
+  edTrackText(ctx, '02', pad, portY + portH + 20, 1.8, 'left');
+  edTrackText(ctx, '03', pad + portW + gap, portY + portH + 20, 1.8, 'left');
+  edTrackText(ctx, 'FRAMES 01–03', width - pad, portY + portH + 20, 1.6, 'right');
+
+  // Closing hairline & italic serif caption
+  ctx.strokeStyle = rule;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad, 924); ctx.lineTo(width - pad, 924);
+  ctx.stroke();
+
+  ctx.fillStyle = ink;
+  ctx.font = "italic 400 22px 'Cormorant Garamond', serif";
+  edWrapCenter(ctx, caption, width / 2, 964, innerW - 90, 26, 2);
+
+  // Left-shifted bottom colophon to stay clear of optional corner seal
+  ctx.fillStyle = muted;
+  ctx.font = "600 12px 'Noto Sans', sans-serif";
+  edTrackText(ctx, edStudioName().toUpperCase(), pad, 1044, 2.2, 'left');
+  ctx.font = "400 12px 'Noto Sans', sans-serif";
+  edTrackText(ctx, dateStr, pad, 1064, 1.6, 'left');
+}
+
+/* ---------- 30. Minimal Romance (2 photos) ---------- */
+function renderMinimalRomanceTemplate(ctx, width) {
+  const bg = '#fcfaf7', ink = '#211e1b', muted = '#57524c', border = '#38332e';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, 1100);
+  ctx.textBaseline = 'alphabetic';
+
+  const outerX = 28, outerY = 28, outerW = width - 56, outerH = 1044;
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1.1;
+  ctx.strokeRect(outerX, outerY, outerW, outerH);
+  edCornerTicks(ctx, outerX + 10, outerY + 10, outerW - 20, outerH - 20, 14, ink, 1.4);
+
+  const eyebrow = edWord('rcRomEyebrow', 'TWO FRAMES, ONE MEMORY').toUpperCase();
+  const title = edEventTitle();
+  const scriptWord = edWord('rcRomScript', 'forever');
+  const footer = edFooterText(edDateLong());
+
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'DM Sans', sans-serif";
+  edTrackText(ctx, eyebrow, width / 2, 82, 2.6, 'center');
+
+  const tSize = edFitText(ctx, title, s => `600 ${s}px 'Cormorant Garamond', serif`, 44, 28, outerW - 84);
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'center';
+  ctx.font = `600 ${tSize}px 'Cormorant Garamond', serif`;
+  ctx.fillText(title, width / 2, 134);
+
+  // Delicate diamond rule divider
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(width / 2 - 96, 158); ctx.lineTo(width / 2 - 14, 158);
+  ctx.moveTo(width / 2 + 14, 158); ctx.lineTo(width / 2 + 96, 158);
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(width / 2, 158);
+  ctx.rotate(Math.PI / 4);
+  ctx.strokeRect(-4, -4, 8, 8);
+  ctx.restore();
+
+  // 2 poised portrait frames with crisp white matting
+  const pw = 436, ph = 304, px = Math.round((width - pw) / 2);
+  edPhoto(ctx, capturedPhotos[0], px, 198, pw, ph, { mat: 8, matColor: '#ffffff', border: '#2e2a26', lineWidth: 1.1 });
+  ctx.fillStyle = muted;
+  ctx.font = "italic 400 15px 'Cormorant Garamond', serif";
+  ctx.textAlign = 'right';
+  ctx.fillText('No. 01', px + pw + 8, 528);
+
+  edPhoto(ctx, capturedPhotos[1], px, 550, pw, ph, { mat: 8, matColor: '#ffffff', border: '#2e2a26', lineWidth: 1.1 });
+  ctx.fillStyle = muted;
+  ctx.font = "italic 400 15px 'Cormorant Garamond', serif";
+  ctx.textAlign = 'right';
+  ctx.fillText('No. 02', px + pw + 8, 880);
+
+  // Restrained handwritten signature accent (Alex Brush used sparingly)
+  ctx.fillStyle = ink;
+  cursiveTitle(ctx, scriptWord, width / 2, 948, 42, 260);
+
+  ctx.fillStyle = muted;
+  ctx.font = "400 13px 'DM Sans', sans-serif";
+  edTrackText(ctx, edDateDot(), width / 2, 984, 2.2, 'center');
+
+  ctx.fillStyle = ink;
+  ctx.font = "italic 400 17px 'Cormorant Garamond', serif";
+  edWrapCenter(ctx, footer, width / 2, 1018, outerW - 96, 22, 1);
+
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'DM Sans', sans-serif";
+  edTrackText(ctx, edStudioName().toUpperCase(), width / 2, 1048, 2.2, 'center');
+}
+
+/* ---------- 31. Film Archive (4 photos) ---------- */
+function renderFilmArchiveTemplate(ctx, width) {
+  const bg = '#fbfbfa', ink = '#141413', muted = '#4f4c47', strip = '#1a1917';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, 1100);
+  ctx.textBaseline = 'alphabetic';
+
+  const pad = 28, innerW = width - pad * 2;
+  const stock = edWord('rcFilmLabel', '35MM · ISO 400').toUpperCase();
+  const roll = edWord('rcFilmRoll', 'MT-0424').toUpperCase();
+  const note = edWord('rcFilmNote', 'FINE GRAIN MONOCHROME ARCHIVE').toUpperCase();
+  const title = edEventTitle();
+
+  // Editorial contact-sheet header
+  ctx.fillStyle = ink;
+  ctx.font = "700 13px 'DM Sans', sans-serif";
+  edTrackText(ctx, 'FILM ARCHIVE', pad, 50, 2.8, 'left');
+  ctx.fillStyle = muted;
+  ctx.font = "700 12px 'Courier Prime', monospace";
+  edTrackText(ctx, stock, width - pad, 50, 1.0, 'right');
+
+  ctx.fillStyle = ink;
+  ctx.fillRect(pad, 62, innerW, 2.5);
+
+  const tSize = edFitText(ctx, title, s => `700 ${s}px 'Libre Baskerville', serif`, 30, 20, innerW - 120);
+  ctx.textAlign = 'left';
+  ctx.font = `700 ${tSize}px 'Libre Baskerville', serif`;
+  ctx.fillText(title, pad, 104);
+
+  ctx.fillStyle = muted;
+  ctx.font = "700 12px 'Courier Prime', monospace";
+  ctx.textAlign = 'right';
+  ctx.fillText('ROLL ' + roll, width - pad, 102);
+
+  // Two vertical film-strip blocks, 2 frames each (4 photos total)
+  const stripX = pad;
+  const stripW = innerW;
+  const stripStartY = 122;
+  const frameH = 150;
+  const frameGap = 20;
+  const railW = 42;
+  const photoX = stripX + railW;
+  const photoW = stripW - railW * 2;
+
+  const drawFrameStrip = (yTop, idxA, idxB, codeA, codeB) => {
+    const blockH = frameH * 2 + frameGap + 42;
+    ctx.fillStyle = strip;
+    ctx.fillRect(stripX, yTop, stripW, blockH);
+
+    // Sprocket holes along left and right rails (crisp white cutouts)
+    ctx.fillStyle = '#ffffff';
+    for (let sy = yTop + 14; sy < yTop + blockH - 18; sy += 34) {
+      edRoundPath(ctx, stripX + 12, sy, 18, 12, 2.5);
+      ctx.fill();
+      edRoundPath(ctx, stripX + stripW - 30, sy, 18, 12, 2.5);
+      ctx.fill();
+    }
+
+    // Photos
+    const yA = yTop + 18;
+    const yB = yA + frameH + frameGap;
+    drawImageCover(ctx, capturedPhotos[idxA], photoX, yA, photoW, frameH);
+    drawImageCover(ctx, capturedPhotos[idxB], photoX, yB, photoW, frameH);
+
+    // Crisp hairline borders inside dark strip
+    ctx.strokeStyle = '#33312d';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(photoX, yA, photoW, frameH);
+    ctx.strokeRect(photoX, yB, photoW, frameH);
+
+    // Edge numbers
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "700 12px 'Courier Prime', monospace";
+    ctx.textAlign = 'left';
+    ctx.fillText(codeA, photoX, yA + frameH + 15);
+    ctx.textAlign = 'right';
+    ctx.fillText('▶ ' + roll, photoX + photoW, yA + frameH + 15);
+
+    ctx.textAlign = 'left';
+    ctx.fillText(codeB, photoX, yB + frameH + 16);
+    ctx.textAlign = 'right';
+    ctx.fillText(edDateDot(), photoX + photoW, yB + frameH + 16);
+
+    return yTop + blockH;
+  };
+
+  const end1 = drawFrameStrip(stripStartY, 0, 1, '01A', '02A');
+  const end2 = drawFrameStrip(end1 + 14, 2, 3, '03A', '04A');
+
+  // Bottom archival spec table
+  const tblY = end2 + 22;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(pad, tblY, innerW, 56);
+  const colW = innerW / 3;
+  ctx.beginPath();
+  ctx.moveTo(pad + colW, tblY); ctx.lineTo(pad + colW, tblY + 56);
+  ctx.moveTo(pad + colW * 2, tblY); ctx.lineTo(pad + colW * 2, tblY + 56);
+  ctx.stroke();
+
+  const cols = [
+    ['DATE', edDateDot()],
+    ['ROLL NO.', roll],
+    ['FRAMES', '04 EXP']
+  ];
+  for (let i = 0; i < cols.length; i++) {
+    const cx = pad + i * colW + colW / 2;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = muted;
+    ctx.font = "500 12px 'DM Sans', sans-serif";
+    edTrackText(ctx, cols[i][0], cx, tblY + 21, 1.5, 'center');
+    ctx.fillStyle = ink;
+    ctx.font = "700 13px 'Courier Prime', monospace";
+    ctx.fillText(cols[i][1], cx, tblY + 43);
+  }
+
+  // Thin sharp barcode + colophon (left aligned so corner seal stays clear)
+  edMiniBarcode(ctx, pad, tblY + 74, 300, 38, ink);
+  ctx.fillStyle = ink;
+  ctx.font = "700 12px 'DM Sans', sans-serif";
+  edTrackText(ctx, note, pad, tblY + 132, 1.2, 'left');
+  ctx.fillStyle = muted;
+  ctx.font = "400 12px 'Courier Prime', monospace";
+  ctx.textAlign = 'left';
+  ctx.fillText(edStudioName().toUpperCase() + ' ARCHIVE', pad, tblY + 152);
+}
+
+/* ---------- 32. Vintage Memories (3 photos) ---------- */
+function renderVintageMemoriesTemplate(ctx, width) {
+  const bg = '#f9f6f0', ink = '#231f1b', muted = '#544d44';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, 1100);
+  ctx.textBaseline = 'alphabetic';
+
+  // Classic double monograph border
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2.6;
+  ctx.strokeRect(24, 24, width - 48, 1052);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(32, 32, width - 64, 1036);
+
+  const badge = edWord('rcVinBadge', 'EST. 2025').toUpperCase();
+  const sub = edWord('rcVinSub', 'A keepsake in print');
+  const title = edEventTitle();
+
+  // Centered oval crest pill
+  const bx = width / 2, by = 78;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.2;
+  edRoundPath(ctx, bx - 64, by - 16, 128, 32, 16);
+  ctx.stroke();
+  ctx.fillStyle = ink;
+  ctx.font = "600 12px 'Montserrat', sans-serif";
+  edTrackText(ctx, badge, bx, by + 4, 2.2, 'center');
+
+  // Bold Baskerville title
+  const tSize = edFitText(ctx, title, s => `700 ${s}px 'Libre Baskerville', serif`, 38, 24, width - 120);
+  ctx.textAlign = 'center';
+  ctx.font = `700 ${tSize}px 'Libre Baskerville', serif`;
+  ctx.fillText(title, width / 2, 146);
+
+  ctx.fillStyle = muted;
+  ctx.font = "italic 400 18px 'Libre Baskerville', serif";
+  ctx.fillText(sub, width / 2, 178);
+
+  // Subtle double rule
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(76, 198); ctx.lineTo(width - 76, 198);
+  ctx.stroke();
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(96, 204); ctx.lineTo(width - 96, 204);
+  ctx.stroke();
+
+  // 3 photos: 1 lead landscape + 2 balanced squares
+  const gap = 18;
+  const heroW = 460, heroH = 292, heroX = Math.round((width - heroW) / 2);
+  edPhoto(ctx, capturedPhotos[0], heroX, 228, heroW, heroH, { mat: 8, matColor: '#ffffff', border: ink, lineWidth: 1.4 });
+
+  const sqW = Math.floor((heroW - gap) / 2);
+  const sqH = 236;
+  const sqY = 228 + heroH + 34;
+  edPhoto(ctx, capturedPhotos[1], heroX, sqY, sqW, sqH, { mat: 8, matColor: '#ffffff', border: ink, lineWidth: 1.4 });
+  edPhoto(ctx, capturedPhotos[2], heroX + sqW + gap, sqY, sqW, sqH, { mat: 8, matColor: '#ffffff', border: ink, lineWidth: 1.4 });
+
+  // Roman numerals below
+  ctx.fillStyle = muted;
+  ctx.font = "600 12px 'Montserrat', sans-serif";
+  edTrackText(ctx, 'PLATE I  ·  PLATE II  ·  PLATE III', width / 2, sqY + sqH + 36, 2.0, 'center');
+
+  // Ornamental rule + caption block
+  const divY = 858;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(96, divY); ctx.lineTo(width / 2 - 18, divY);
+  ctx.moveTo(width / 2 + 18, divY); ctx.lineTo(width - 96, divY);
+  ctx.stroke();
+  ctx.fillStyle = ink;
+  ctx.font = "400 15px 'Libre Baskerville', serif";
+  ctx.textAlign = 'center';
+  ctx.fillText('✦', width / 2, divY + 5);
+
+  ctx.fillStyle = ink;
+  ctx.font = "italic 400 20px 'Libre Baskerville', serif";
+  edWrapCenter(ctx, edFooterText('Kept gently on paper, long after today.'), width / 2, 916, width - 140, 28, 2);
+
+  ctx.fillStyle = muted;
+  ctx.font = "600 13px 'Montserrat', sans-serif";
+  edTrackText(ctx, edDateLong().toUpperCase(), width / 2, 998, 2.0, 'center');
+
+  ctx.fillStyle = ink;
+  ctx.font = "700 12px 'Montserrat', sans-serif";
+  edTrackText(ctx, edStudioName().toUpperCase() + '  ·  KEPT IN PRINT', width / 2, 1032, 2.0, 'center');
+}
+
+/* ---------- 33. Modern Wedding (2 photos) ---------- */
+function renderModernWeddingTemplate(ctx, width) {
+  const bg = '#fcfcfa', ink = '#1b1b19', muted = '#53514b', accent = '#2f2d28';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, 1100);
+  ctx.textBaseline = 'alphabetic';
+
+  // Delicate outer border
+  ctx.strokeStyle = '#3c3934';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(26, 26, width - 52, 1048);
+
+  const eyebrow = edWord('rcWedEyebrow', 'CELEBRATING').toUpperCase();
+  const title = edEventTitle();
+  const monogram = edWord('rcWedMonogram', 'M & T').toUpperCase();
+  const note = edFooterText(edWord('rcWedNote', 'Thank you for sharing our day.'));
+
+  // Minimalist symmetrical botanical sprigs flanking top eyebrow
+  edBotanicalSprig(ctx, 116, 74, 0.92, 0.06, false, accent);
+  edBotanicalSprig(ctx, width - 116, 74, 0.92, -0.06, true, accent);
+
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'DM Sans', sans-serif";
+  edTrackText(ctx, eyebrow, width / 2, 78, 3.0, 'center');
+
+  // High-contrast Bodoni Moda headline
+  const tSize = edFitText(ctx, title, s => `600 ${s}px 'Bodoni Moda', serif`, 46, 28, width - 104);
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'center';
+  ctx.font = `600 ${tSize}px 'Bodoni Moda', serif`;
+  ctx.fillText(title, width / 2, 140);
+
+  ctx.fillStyle = muted;
+  ctx.font = "italic 400 21px 'Cormorant Garamond', serif";
+  ctx.fillText(edDateLong(), width / 2, 174);
+
+  // Fine hairline divider
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(148, 198); ctx.lineTo(width - 148, 198);
+  ctx.stroke();
+
+  // 2 tall balanced wedding gallery frames
+  const pw = 424, ph = 304, px = Math.round((width - pw) / 2);
+  edPhoto(ctx, capturedPhotos[0], px, 224, pw, ph, { mat: 6, matColor: '#ffffff', border: accent, lineWidth: 1.0 });
+  edPhoto(ctx, capturedPhotos[1], px, 558, pw, ph, { mat: 6, matColor: '#ffffff', border: accent, lineWidth: 1.0 });
+
+  // Tiny centered dot separator
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.arc(width / 2, 541, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bottom monogram crest + botanical sprigs
+  const monoY = 928;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(76, monoY - 8); ctx.lineTo(width / 2 - 58, monoY - 8);
+  ctx.moveTo(width / 2 + 58, monoY - 8); ctx.lineTo(width - 76, monoY - 8);
+  ctx.stroke();
+
+  ctx.fillStyle = ink;
+  ctx.font = "600 24px 'Bodoni Moda', serif";
+  edTrackText(ctx, monogram, width / 2, monoY, 2.6, 'center');
+
+  ctx.fillStyle = ink;
+  ctx.font = "italic 400 21px 'Cormorant Garamond', serif";
+  edWrapCenter(ctx, note, width / 2, 974, width - 120, 26, 2);
+
+  edBotanicalSprig(ctx, width / 2, 1022, 0.9, 0, false, accent);
+
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'DM Sans', sans-serif";
+  edTrackText(ctx, edStudioName().toUpperCase(), width / 2, 1054, 2.2, 'center');
+}
+
+/* ---------- 34. Birthday Diary (4 photos) ---------- */
+function renderBirthdayDiaryTemplate(ctx, width) {
+  const bg = '#fcfbf9', ink = '#1d1b18', muted = '#524f49';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, 1100);
+  ctx.textBaseline = 'alphabetic';
+
+  const pad = 34, innerW = width - pad * 2;
+  const pill = edWord('rcBdayPill', 'CELEBRATION ISSUE').toUpperCase();
+  const sub = edWord('rcBdaySub', 'ANOTHER CHAPTER IN FULL COLOR').toUpperCase();
+  const note = edFooterText(edWord('rcBdayNote', 'Make a wish and keep this strip.'));
+  const age = (typeof config !== 'undefined' && config.celebrationAge) ? String(config.celebrationAge).trim() : '';
+  const title = edEventTitle();
+
+  // Restrained geometric party accents only in header margin
+  sparkle(ctx, 72, 66, 9, ink);
+  sparkle(ctx, width - 72, 66, 9, ink);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(104, 128, 4.5, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(width - 104, 122, 4.5, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(64, 152); ctx.lineTo(78, 144);
+  ctx.moveTo(width - 78, 144); ctx.lineTo(width - 64, 152);
+  ctx.stroke();
+
+  // Top ticket pill
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.4;
+  edRoundPath(ctx, width / 2 - 110, 48, 220, 32, 16);
+  ctx.stroke();
+  ctx.fillStyle = ink;
+  ctx.font = "600 12px 'Poppins', sans-serif";
+  edTrackText(ctx, age ? ('TURNING ' + age + '  ·  ' + pill).slice(0, 26) : pill, width / 2, 69, 1.8, 'center');
+
+  // Playful yet impeccably aligned Playfair headline
+  const tSize = edFitText(ctx, title, s => `800 ${s}px 'Playfair Display', serif`, 44, 26, innerW - 72);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = ink;
+  ctx.font = `800 ${tSize}px 'Playfair Display', serif`;
+  ctx.fillText(title, width / 2, 134);
+
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'Poppins', sans-serif";
+  edTrackText(ctx, sub, width / 2, 164, 1.8, 'center');
+
+  // 4 photos in crisp 2 × 2 rounded grid
+  const gap = 16;
+  const cw = Math.floor((innerW - gap) / 2);
+  const ch = 286;
+  const y1 = 198, y2 = y1 + ch + 22;
+  const coords = [
+    [pad, y1, '01'],
+    [pad + cw + gap, y1, '02'],
+    [pad, y2, '03'],
+    [pad + cw + gap, y2, '04']
+  ];
+  for (let i = 0; i < 4; i++) {
+    const [cx, cy, num] = coords[i];
+    edPhoto(ctx, capturedPhotos[i], cx, cy, cw, ch, {
+      radius: 14,
+      mat: 4,
+      matColor: '#ffffff',
+      border: ink,
+      lineWidth: 1.3
+    });
+    // Minimal corner number tag (inside top-left, high contrast pill)
+    ctx.fillStyle = '#ffffff';
+    edRoundPath(ctx, cx + 10, cy + 10, 34, 22, 11);
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.textAlign = 'center';
+    ctx.font = "700 12px 'Poppins', sans-serif";
+    ctx.fillText(num, cx + 27, cy + 25);
+  }
+
+  // Diary checklist bar
+  const barY = y2 + ch + 40;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(pad, barY); ctx.lineTo(width - pad, barY);
+  ctx.moveTo(pad, barY + 46); ctx.lineTo(width - pad, barY + 46);
+  ctx.stroke();
+
+  const items = ['WISH MADE', 'CAKE CUT', 'MEMORIES'];
+  ctx.fillStyle = ink;
+  ctx.font = "600 12px 'Poppins', sans-serif";
+  for (let i = 0; i < 3; i++) {
+    const ix = pad + innerW * (i + 0.5) / 3;
+    edTrackText(ctx, '☑ ' + items[i], ix, barY + 28, 1.0, 'center');
+  }
+
+  // Closing diary note
+  ctx.fillStyle = ink;
+  ctx.font = "italic 400 20px 'Playfair Display', serif";
+  edWrapCenter(ctx, note, width / 2, barY + 94, innerW - 40, 26, 2);
+
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'Poppins', sans-serif";
+  edTrackText(ctx, edDateLong().toUpperCase() + '  ·  ' + edStudioName().toUpperCase(), width / 2, 1036, 1.8, 'center');
+}
+
+/* ---------- 35. Black Label (2 photos) ---------- */
+function renderBlackLabelTemplate(ctx, width) {
+  const bg = '#ffffff', ink = '#0d0d0d', muted = '#4a4a4a';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, 1100);
+  ctx.textBaseline = 'alphabetic';
+
+  const eyebrow = edWord('rcBlkEyebrow', 'BLACK LABEL').toUpperCase();
+  const edition = edWord('rcBlkEdition', 'ARCHIVE EDITION · 01').toUpperCase();
+  const footTag = edWord('rcBlkNote', 'RESERVED PRINT').toUpperCase();
+  const title = edEventTitle();
+
+  // Solid luxury black masthead block (prints razor-sharp on thermal)
+  ctx.fillStyle = ink;
+  ctx.fillRect(0, 0, width, 184);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = "600 12px 'Montserrat', sans-serif";
+  edTrackText(ctx, eyebrow, width / 2, 52, 4.2, 'center');
+
+  const tSize = edFitText(ctx, title, s => `800 ${s}px 'Bodoni Moda', serif`, 44, 26, width - 84);
+  ctx.textAlign = 'center';
+  ctx.font = `800 ${tSize}px 'Bodoni Moda', serif`;
+  ctx.fillText(title, width / 2, 116);
+
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(width / 2 - 48, 134); ctx.lineTo(width / 2 + 48, 134);
+  ctx.stroke();
+
+  ctx.font = "500 12px 'Montserrat', sans-serif";
+  edTrackText(ctx, edition, width / 2, 160, 2.2, 'center');
+
+  // Two high-contrast gallery plates with crisp black keyline borders
+  const pw = 456, ph = 296, px = Math.round((width - pw) / 2);
+  edPhoto(ctx, capturedPhotos[0], px, 224, pw, ph, { mat: 4, matColor: '#ffffff', border: ink, lineWidth: 2.8 });
+  ctx.fillStyle = muted;
+  ctx.font = "600 12px 'Montserrat', sans-serif";
+  edTrackText(ctx, 'FIG. I', px + pw + 4, 546, 2.2, 'right');
+
+  edPhoto(ctx, capturedPhotos[1], px, 574, pw, ph, { mat: 4, matColor: '#ffffff', border: ink, lineWidth: 2.8 });
+  ctx.fillStyle = muted;
+  ctx.font = "600 12px 'Montserrat', sans-serif";
+  edTrackText(ctx, 'FIG. II', px + pw + 4, 896, 2.2, 'right');
+
+  // Subtle white space left-aligned note (keeps optional corner seal cleanly clear)
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'left';
+  ctx.font = "italic 400 18px 'Bodoni Moda', serif";
+  ctx.fillText(edDateLong(), px - 4, 928);
+
+  // Solid black bottom signature band
+  ctx.fillStyle = ink;
+  ctx.fillRect(0, 964, width, 136);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.font = "700 15px 'Montserrat', sans-serif";
+  edTrackText(ctx, edStudioName().toUpperCase() + '  ·  ' + footTag, width / 2, 1020, 2.4, 'center');
+
+  ctx.font = "400 13px 'Montserrat', sans-serif";
+  edWrapCenter(ctx, edFooterText('Monochrome Studio Edition'), width / 2, 1054, width - 96, 18, 1);
+}
+
+/* ---------- 36. Summer Journal (3 photos) ---------- */
+function renderSummerJournalTemplate(ctx, width) {
+  const bg = '#fbfaf6', ink = '#1c1d1a', muted = '#51544d';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, 1100);
+  ctx.textBaseline = 'alphabetic';
+
+  const pad = 38, innerW = width - pad * 2;
+  const sub = edWord('rcSumEyebrow', 'COASTAL EDITION').toUpperCase();
+  const mood = edWord('rcSumMood', 'GOLDEN HOUR').toUpperCase();
+  const light = edWord('rcSumLight', 'NATURAL').toUpperCase();
+  const note = edFooterText(edWord('rcSumNote', 'Sun-warmed days & easy laughter.'));
+  const title = edEventTitle();
+
+  // Minimal geometric rising sun linework
+  const sx = width / 2, sy = 96;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.arc(sx, sy, 28, Math.PI, 0);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(sx, sy, 18, Math.PI, 0);
+  ctx.stroke();
+  // Clean rays
+  for (let i = 0; i < 5; i++) {
+    const a = Math.PI + 0.3 + i * ((Math.PI - 0.6) / 4);
+    ctx.beginPath();
+    ctx.moveTo(sx + Math.cos(a) * 34, sy + Math.sin(a) * 34);
+    ctx.lineTo(sx + Math.cos(a) * 44, sy + Math.sin(a) * 44);
+    ctx.stroke();
+  }
+  // Horizon rule
+  ctx.beginPath();
+  ctx.moveTo(pad, sy + 2); ctx.lineTo(width - pad, sy + 2);
+  ctx.stroke();
+
+  const tSize = edFitText(ctx, title, s => `800 ${s}px 'Playfair Display', serif`, 42, 26, innerW);
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'center';
+  ctx.font = `800 ${tSize}px 'Playfair Display', serif`;
+  ctx.fillText(title, width / 2, 152);
+
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'Poppins', sans-serif";
+  edTrackText(ctx, sub + '  ·  ' + edDateDot(), width / 2, 180, 2.0, 'center');
+
+  // 3 photos: 1 wide + 2 vertical
+  const gap = 16;
+  const heroH = 294;
+  edPhoto(ctx, capturedPhotos[0], pad, 208, innerW, heroH, { radius: 8, border: ink, lineWidth: 1.2 });
+
+  const pw = Math.floor((innerW - gap) / 2);
+  const ph = 298;
+  const py = 208 + heroH + 20;
+  edPhoto(ctx, capturedPhotos[1], pad, py, pw, ph, { radius: 8, border: ink, lineWidth: 1.2 });
+  edPhoto(ctx, capturedPhotos[2], pad + pw + gap, py, pw, ph, { radius: 8, border: ink, lineWidth: 1.2 });
+
+  // Neat journal spec strip
+  const metaY = py + ph + 30;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(pad, metaY); ctx.lineTo(width - pad, metaY);
+  ctx.moveTo(pad, metaY + 52); ctx.lineTo(width - pad, metaY + 52);
+  ctx.stroke();
+
+  const meta = [['DATE', edDateDot()], ['MOOD', mood], ['LIGHT', light]];
+  for (let i = 0; i < 3; i++) {
+    const mx = pad + (i + 0.5) * (innerW / 3);
+    ctx.fillStyle = muted;
+    ctx.font = "500 12px 'Poppins', sans-serif";
+    edTrackText(ctx, meta[i][0], mx, metaY + 19, 1.5, 'center');
+    ctx.fillStyle = ink;
+    ctx.font = "600 12px 'Poppins', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.fillText(meta[i][1], mx, metaY + 41);
+  }
+
+  // Subtle tropical palm frond line art tucked right edge (no text overlap)
+  ctx.save();
+  ctx.translate(width - 54, 962);
+  ctx.strokeStyle = '#3b4038';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(16, 22); ctx.quadraticCurveTo(0, -14, -26, -34);
+  ctx.stroke();
+  for (let i = 0; i < 5; i++) {
+    const fx = 6 - i * 7;
+    const fy = 4 - i * 9;
+    ctx.beginPath();
+    ctx.moveTo(fx, fy); ctx.quadraticCurveTo(fx - 18, fy - 4, fx - 24, fy + 8);
+    ctx.moveTo(fx, fy); ctx.quadraticCurveTo(fx - 2, fy - 18, fx + 12, fy - 20);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Left-aligned editorial note (keeps corner seal clear)
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'left';
+  ctx.font = "italic 400 20px 'Playfair Display', serif";
+  const noteLines = wrapTextLines(ctx, note, innerW - 120);
+  for (let i = 0; i < Math.min(2, noteLines.length); i++) {
+    ctx.fillText(noteLines[i], pad, 956 + i * 26);
+  }
+
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'Poppins', sans-serif";
+  edTrackText(ctx, edStudioName().toUpperCase(), pad, 1046, 2.0, 'left');
+}
+
+/* ---------- 37. Photo Diary (3 photos) ---------- */
+function renderPhotoDiaryTemplate(ctx, width) {
+  const bg = '#faf8f4', ink = '#221f1c', muted = '#57524b';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, 1100);
+  ctx.textBaseline = 'alphabetic';
+
+  const pad = 34, innerW = width - pad * 2;
+  const entry = edWord('rcDiaEntry', 'ENTRY 04').toUpperCase();
+  const note = edFooterText(edWord('rcDiaNote', 'Notes from a day worth remembering.'));
+  const title = edEventTitle();
+
+  // Very subtle architectural dot margin (sparse so thermal print stays crisp white)
+  ctx.fillStyle = 'rgba(34, 31, 28, 0.22)';
+  for (let dy = 38; dy < 1070; dy += 28) {
+    ctx.fillRect(14, dy, 2, 2);
+    ctx.fillRect(width - 16, dy, 2, 2);
+  }
+
+  // Ruled diary header box
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(pad, 36, innerW, 52);
+  ctx.beginPath();
+  ctx.moveTo(pad + innerW * 0.62, 36);
+  ctx.lineTo(pad + innerW * 0.62, 88);
+  ctx.stroke();
+
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'DM Sans', sans-serif";
+  edTrackText(ctx, 'DATE', pad + 14, 55, 1.6, 'left');
+  edTrackText(ctx, 'ENTRY', pad + innerW * 0.62 + 14, 55, 1.6, 'left');
+
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'left';
+  ctx.font = "500 14px 'DM Sans', sans-serif";
+  ctx.fillText(edDateLong(), pad + 14, 76);
+  ctx.fillText(entry, pad + innerW * 0.62 + 14, 76);
+
+  // Clean diary title
+  const tSize = edFitText(ctx, title, s => `italic 400 ${s}px 'Libre Baskerville', serif`, 34, 22, innerW);
+  ctx.textAlign = 'center';
+  ctx.font = `italic 400 ${tSize}px 'Libre Baskerville', serif`;
+  ctx.fillText(title, width / 2, 140);
+
+  // Tasteful minimalist paper-tape helper (thin outline, crisp print)
+  const tapeTab = (cx, cy, angle) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.fillStyle = '#f2eee7';
+    ctx.fillRect(-34, -9, 68, 18);
+    ctx.strokeStyle = '#6c665d';
+    ctx.lineWidth = 0.9;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(-34, -9, 68, 18);
+    ctx.setLineDash([]);
+    ctx.restore();
+  };
+
+  // Scrapbook print 1 (left upright)
+  edPhoto(ctx, capturedPhotos[0], 44, 186, 228, 268, { mat: 10, matColor: '#ffffff', border: '#38332e', lineWidth: 1.1 });
+  tapeTab(158, 174, -0.05);
+
+  // Scrapbook print 2 (right slight intentional 1.8° tilt)
+  ctx.save();
+  ctx.translate(414, 344);
+  ctx.rotate(0.032);
+  edPhoto(ctx, capturedPhotos[1], -114, -134, 228, 268, { mat: 10, matColor: '#ffffff', border: '#38332e', lineWidth: 1.1 });
+  tapeTab(0, -146, 0.04);
+  ctx.restore();
+
+  // Scrapbook print 3 (wide anchor beneath)
+  edPhoto(ctx, capturedPhotos[2], 46, 534, width - 92, 294, { mat: 10, matColor: '#ffffff', border: '#38332e', lineWidth: 1.1 });
+  tapeTab(width / 2, 522, -0.02);
+
+  // Lined diary note section
+  const lineY0 = 900;
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'DM Sans', sans-serif";
+  edTrackText(ctx, 'MEMO', pad, lineY0 - 12, 2.2, 'left');
+
+  ctx.strokeStyle = '#9a948a';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(pad, lineY0 + i * 38 + 18);
+    ctx.lineTo(width - pad, lineY0 + i * 38 + 18);
+    ctx.stroke();
+  }
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'left';
+  ctx.font = "italic 400 19px 'Libre Baskerville', serif";
+  const memoLines = wrapTextLines(ctx, note, innerW - 12);
+  for (let i = 0; i < Math.min(2, memoLines.length); i++) {
+    ctx.fillText(memoLines[i], pad + 6, lineY0 + i * 38 + 12);
+  }
+
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'DM Sans', sans-serif";
+  edTrackText(ctx, edStudioName().toUpperCase() + '  ·  PHOTO DIARY', width / 2, 1044, 2.0, 'center');
+}
+
+/* ---------- 38. Memory Archive (4 photos) ---------- */
+function renderMemoryArchiveTemplate(ctx, width) {
+  const bg = '#ffffff', ink = '#151515', muted = '#4d4d4d';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, 1100);
+  ctx.textBaseline = 'alphabetic';
+
+  const pad = 32, innerW = width - pad * 2;
+  const arcNo = edWord('rcArcNo', 'ARC-0424').toUpperCase();
+  const subject = edWord('rcArcSubject', 'PORTRAIT STUDY').toUpperCase();
+  const note = edFooterText(edWord('rcArcNote', 'Preserved on thermal archive paper.'));
+  const title = edEventTitle();
+  const timeStr = edTimeLabel();
+
+  // Top Swiss archival index table
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(pad, 32, innerW, 50);
+  const c1 = Math.round(innerW * 0.28);
+  const c2 = Math.round(innerW * 0.60);
+  ctx.beginPath();
+  ctx.moveTo(pad + c1, 32); ctx.lineTo(pad + c1, 82);
+  ctx.moveTo(pad + c2, 32); ctx.lineTo(pad + c2, 82);
+  ctx.stroke();
+
+  const headers = [
+    [pad + 10, 'ARCHIVE NO.', arcNo],
+    [pad + c1 + 10, 'DATE / TIME', edDateDot() + ' ' + timeStr],
+    [pad + c2 + 10, 'SUBJECT', subject]
+  ];
+  for (let i = 0; i < headers.length; i++) {
+    ctx.fillStyle = muted;
+    ctx.font = "500 12px 'Noto Sans', sans-serif";
+    ctx.textAlign = 'left';
+    ctx.fillText(headers[i][1], headers[i][0], 50);
+    ctx.fillStyle = ink;
+    ctx.font = "700 12px 'Courier Prime', monospace";
+    const maxW = (i === 0 ? c1 : i === 1 ? c2 - c1 : innerW - c2) - 16;
+    let val = headers[i][2];
+    while (val.length > 4 && ctx.measureText(val).width > maxW) val = val.slice(0, -1);
+    ctx.fillText(val, headers[i][0], 72);
+  }
+
+  // Bold left-aligned archival title
+  const tSize = edFitText(ctx, title, s => `700 ${s}px 'Libre Baskerville', serif`, 36, 22, innerW);
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'left';
+  ctx.font = `700 ${tSize}px 'Libre Baskerville', serif`;
+  ctx.fillText(title, pad, 134);
+
+  ctx.fillStyle = ink;
+  ctx.fillRect(pad, 148, innerW, 2.5);
+
+  // 4 photos in sharp 2 × 2 contact sheet with flush timestamp bars
+  const gap = 14;
+  const cw = Math.floor((innerW - gap) / 2);
+  const ch = 294;
+  const capH = 28;
+  const y1 = 176, y2 = y1 + ch + capH + 18;
+  const slots = [
+    [pad, y1, 'EXP. 01'],
+    [pad + cw + gap, y1, 'EXP. 02'],
+    [pad, y2, 'EXP. 03'],
+    [pad + cw + gap, y2, 'EXP. 04']
+  ];
+  for (let i = 0; i < 4; i++) {
+    const [sx, sy, label] = slots[i];
+    drawImageCover(ctx, capturedPhotos[i], sx, sy, cw, ch);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(sx, sy, cw, ch + capH);
+    ctx.beginPath();
+    ctx.moveTo(sx, sy + ch); ctx.lineTo(sx + cw, sy + ch);
+    ctx.stroke();
+
+    ctx.fillStyle = ink;
+    ctx.font = "700 12px 'Courier Prime', monospace";
+    ctx.textAlign = 'left';
+    ctx.fillText(label, sx + 8, sy + ch + 19);
+    ctx.fillStyle = muted;
+    ctx.textAlign = 'right';
+    ctx.fillText(timeStr, sx + cw - 8, sy + ch + 19);
+  }
+
+  // Bottom catalog metadata table
+  const botY = y2 + ch + capH + 26;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(pad, botY, innerW, 74);
+  ctx.beginPath();
+  ctx.moveTo(pad, botY + 34); ctx.lineTo(width - pad, botY + 34);
+  ctx.moveTo(pad + innerW * 0.5, botY); ctx.lineTo(pad + innerW * 0.5, botY + 34);
+  ctx.stroke();
+
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'Noto Sans', sans-serif";
+  ctx.textAlign = 'left';
+  ctx.fillText('STUDIO: ' + edStudioName().toUpperCase(), pad + 10, botY + 22);
+  ctx.fillText('INDEX: ' + arcNo, pad + innerW * 0.5 + 10, botY + 22);
+
+  ctx.fillStyle = ink;
+  ctx.font = "400 13px 'Noto Sans', sans-serif";
+  const noteLines = wrapTextLines(ctx, note, innerW - 24);
+  ctx.fillText(noteLines[0] || '', pad + 10, botY + 59);
+
+  // Sharp left-aligned barcode (keeps right corner seal clear)
+  edMiniBarcode(ctx, pad, botY + 96, 308, 42, ink);
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'Courier Prime', monospace";
+  ctx.textAlign = 'left';
+  ctx.fillText('MEMORY ARCHIVE  ·  ' + edDateDot(), pad, botY + 158);
+}
+
+/* ---------- 39. Soft Pastel (2 photos) ---------- */
+function renderSoftPastelTemplate(ctx, width) {
+  const bg = '#fdfbfa', ink = '#232024', muted = '#57505a';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, 1100);
+  ctx.textBaseline = 'alphabetic';
+
+  const eyebrow = edWord('rcPasEyebrow', 'SOFT STUDIO SERIES').toUpperCase();
+  const divider = edWord('rcPasDivider', 'MOMENT 01  ·  MOMENT 02').toUpperCase();
+  const note = edFooterText(edWord('rcPasNote', 'Softly captured, always remembered.'));
+  const title = edEventTitle();
+
+  // Ultra-light muted blush header band (dithers spotless white on thermal paper)
+  ctx.fillStyle = '#f5edef';
+  edRoundPath(ctx, 28, 28, width - 56, 152, 22);
+  ctx.fill();
+  ctx.strokeStyle = '#3b353c';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  ctx.fillStyle = muted;
+  ctx.font = "500 12px 'Poppins', sans-serif";
+  edTrackText(ctx, eyebrow, width / 2, 68, 2.6, 'center');
+
+  const tSize = edFitText(ctx, title, s => `600 ${s}px 'Cormorant Garamond', serif`, 46, 28, width - 110);
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'center';
+  ctx.font = `600 ${tSize}px 'Cormorant Garamond', serif`;
+  ctx.fillText(title, width / 2, 124);
+
+  ctx.fillStyle = muted;
+  ctx.font = "400 12px 'Poppins', sans-serif";
+  edTrackText(ctx, edDateLong().toUpperCase(), width / 2, 156, 2.0, 'center');
+
+  // 2 soft rounded portrait frames with subtle offset pastel shadow card
+  const pw = 444, ph = 312, px = Math.round((width - pw) / 2);
+  edPhoto(ctx, capturedPhotos[0], px, 214, pw, ph, {
+    radius: 18,
+    border: '#353038',
+    lineWidth: 1.2,
+    shadowOffset: 8,
+    shadowColor: '#ece7ee'
+  });
+
+  // Delicate pill label between the two photographs
+  ctx.fillStyle = '#ffffff';
+  edRoundPath(ctx, width / 2 - 122, 548, 244, 28, 14);
+  ctx.fill();
+  ctx.strokeStyle = '#3b353c';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = ink;
+  ctx.font = "500 12px 'Poppins', sans-serif";
+  edTrackText(ctx, divider, width / 2, 566, 1.5, 'center');
+
+  edPhoto(ctx, capturedPhotos[1], px, 598, pw, ph, {
+    radius: 18,
+    border: '#353038',
+    lineWidth: 1.2,
+    shadowOffset: 8,
+    shadowColor: '#e6ede6'
+  });
+
+  // Soft muted sage closing band
+  ctx.fillStyle = '#eef2ec';
+  edRoundPath(ctx, 28, 948, width - 56, 118, 20);
+  ctx.fill();
+  ctx.strokeStyle = '#353b34';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  ctx.fillStyle = ink;
+  ctx.font = "italic 400 23px 'Cormorant Garamond', serif";
+  edWrapCenter(ctx, note, width / 2, 998, width - 120, 26, 2);
+
+  ctx.fillStyle = muted;
+  ctx.font = "600 12px 'Poppins', sans-serif";
+  edTrackText(ctx, edStudioName().toUpperCase(), width / 2, 1038, 2.6, 'center');
+}
+
+/* ---------- 40. Signature Collection (4 photos) ---------- */
+function renderSignatureCollectionTemplate(ctx, width) {
+  const bg = '#ffffff', ink = '#111111', muted = '#4c4c4c';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, 1100);
+  ctx.textBaseline = 'alphabetic';
+
+  const pad = 26;
+  // Architectural double frame
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2.0;
+  ctx.strokeRect(pad, pad, width - pad * 2, 1048);
+  ctx.lineWidth = 0.9;
+  ctx.strokeRect(pad + 6, pad + 6, width - (pad + 6) * 2, 1036);
+
+  const eyebrow = edWord('rcSigEyebrow', 'SIGNATURE COLLECTION').toUpperCase();
+  const edition = edWord('rcSigEdition', 'EDITION IV').toUpperCase();
+  const sub = edWord('rcSigSub', 'FINE PRINT PHOTOBOOTH STUDIO').toUpperCase();
+  const studio = edStudioName().toUpperCase();
+  const evTitle = edEventTitle();
+
+  // Compute crisp 2-letter monogram from studio name
+  const words = studio.replace(/[^A-Z0-9\s]/g, '').trim().split(/\s+/).filter(Boolean);
+  const monogram = (words.length >= 2 ? (words[0][0] + words[1][0]) : studio.slice(0, 2)) || 'MT';
+
+  // Monogram seal crest flanked by subtle studio rules
+  const cx = width / 2, cy = 78;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(cx, cy, 28, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.arc(cx, cy, 23, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'center';
+  ctx.font = "800 20px 'Bodoni Moda', serif";
+  ctx.fillText(monogram, cx, cy + 7);
+
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(58, cy); ctx.lineTo(cx - 40, cy);
+  ctx.moveTo(cx + 40, cy); ctx.lineTo(width - 58, cy);
+  ctx.stroke();
+
+  ctx.fillStyle = muted;
+  ctx.font = "600 12px 'Montserrat', sans-serif";
+  edTrackText(ctx, eyebrow, 58, cy - 12, 0.9, 'left');
+  edTrackText(ctx, edition, width - 58, cy - 12, 1.4, 'right');
+
+  // Prestigious Bodoni Moda masthead
+  const bSize = edFitText(ctx, studio, s => `800 ${s}px 'Bodoni Moda', serif`, 44, 24, width - 104);
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'center';
+  ctx.font = `800 ${bSize}px 'Bodoni Moda', serif`;
+  ctx.fillText(studio, width / 2, 154);
+
+  ctx.fillStyle = muted;
+  ctx.font = "600 12px 'Montserrat', sans-serif";
+  edTrackText(ctx, sub, width / 2, 180, 2.6, 'center');
+
+  // Thin rule
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(52, 198); ctx.lineTo(width - 52, 198);
+  ctx.stroke();
+
+  // 4 photos in impeccably aligned 2 × 2 flagship grid
+  const gridPad = 50;
+  const gap = 18;
+  const cw = Math.floor((width - gridPad * 2 - gap) / 2);
+  const ch = 296;
+  const y1 = 222, y2 = y1 + ch + 34;
+  const romans = ['I', 'II', 'III', 'IV'];
+  const coords = [
+    [gridPad, y1], [gridPad + cw + gap, y1],
+    [gridPad, y2], [gridPad + cw + gap, y2]
+  ];
+  for (let i = 0; i < 4; i++) {
+    const [gx, gy] = coords[i];
+    edPhoto(ctx, capturedPhotos[i], gx, gy, cw, ch, {
+      mat: 4,
+      matColor: '#ffffff',
+      border: ink,
+      lineWidth: 1.2
+    });
+    ctx.fillStyle = muted;
+    ctx.font = "600 12px 'Montserrat', sans-serif";
+    edTrackText(ctx, romans[i], gx + cw / 2, gy + ch + 21, 2.2, 'center');
+  }
+
+  // Flagship spec strip
+  const specY = y2 + ch + 40;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(50, specY); ctx.lineTo(width - 50, specY);
+  ctx.moveTo(50, specY + 46); ctx.lineTo(width - 50, specY + 46);
+  ctx.stroke();
+
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'left';
+  const evSize = edFitText(ctx, evTitle, s => `600 ${s}px 'Noto Sans', sans-serif`, 14, 12, 260);
+  ctx.font = `600 ${evSize}px 'Noto Sans', sans-serif`;
+  ctx.fillText(evTitle.toUpperCase(), 54, specY + 28);
+
+  ctx.fillStyle = muted;
+  ctx.font = "600 12px 'Montserrat', sans-serif";
+  edTrackText(ctx, edDateDot(), width - 54, specY + 28, 1.4, 'right');
+
+  // Crisp left-aligned barcode & signature mark (keeps right corner seal clear)
+  edMiniBarcode(ctx, 50, specY + 66, 286, 40, ink);
+  ctx.fillStyle = ink;
+  ctx.font = "700 12px 'Montserrat', sans-serif";
+  edTrackText(ctx, 'SIGNATURE PRINT', 50, specY + 126, 2.2, 'left');
+  ctx.fillStyle = muted;
+  ctx.font = "400 12px 'Noto Sans', sans-serif";
+  ctx.textAlign = 'left';
+  ctx.fillText(edFooterText('Archive Series · Kept in Print'), 50, specY + 146);
+}
+
+/* =========================================================
    REGISTRY
    ========================================================= */
 
@@ -2721,9 +4113,27 @@ const LAYOUTS = {
   heart:     { name: "Heart Frame",     photoCount: 2, height: NATIVE_H, bg: "#fff5f6", render: renderHeartFrameTemplate },
   arcade:    { name: "Arcade Card",     photoCount: 2, height: NATIVE_H, bg: "#ffffff", render: renderArcadeTemplate },
   diary:     { name: "Diary Page",      photoCount: 2, height: NATIVE_H, bg: "#fffdf6", render: renderDiaryTemplate },
-  insta:     { name: "Insta Post",      photoCount: 1, height: NATIVE_H, bg: "#ffffff", render: renderInstaTemplate }
+  insta:     { name: "Insta Post",      photoCount: 1, height: NATIVE_H, bg: "#ffffff", render: renderInstaTemplate },
+  korean_editorial:     { name: "Korean Editorial",     photoCount: 3, height: NATIVE_H, bg: "#faf9f7", render: renderKoreanEditorialTemplate },
+  minimal_romance:      { name: "Minimal Romance",      photoCount: 2, height: NATIVE_H, bg: "#fcfaf7", render: renderMinimalRomanceTemplate },
+  film_archive:         { name: "Film Archive",         photoCount: 4, height: NATIVE_H, bg: "#fbfbfa", render: renderFilmArchiveTemplate },
+  vintage_memories:     { name: "Vintage Memories",     photoCount: 3, height: NATIVE_H, bg: "#f9f6f0", render: renderVintageMemoriesTemplate },
+  modern_wedding:       { name: "Modern Wedding",       photoCount: 2, height: NATIVE_H, bg: "#fcfcfa", render: renderModernWeddingTemplate },
+  birthday_diary:       { name: "Birthday Diary",       photoCount: 4, height: NATIVE_H, bg: "#fcfbf9", render: renderBirthdayDiaryTemplate },
+  black_label:          { name: "Black Label",          photoCount: 2, height: NATIVE_H, bg: "#ffffff", render: renderBlackLabelTemplate },
+  summer_journal:       { name: "Summer Journal",       photoCount: 3, height: NATIVE_H, bg: "#fbfaf6", render: renderSummerJournalTemplate },
+  photo_diary:          { name: "Photo Diary",          photoCount: 3, height: NATIVE_H, bg: "#faf8f4", render: renderPhotoDiaryTemplate },
+  memory_archive:       { name: "Memory Archive",       photoCount: 4, height: NATIVE_H, bg: "#ffffff", render: renderMemoryArchiveTemplate },
+  soft_pastel:          { name: "Soft Pastel",          photoCount: 2, height: NATIVE_H, bg: "#fdfbfa", render: renderSoftPastelTemplate },
+  signature_collection: { name: "Signature Collection", photoCount: 4, height: NATIVE_H, bg: "#ffffff", render: renderSignatureCollectionTemplate }
 };
-const LAYOUT_ORDER = ['receipt', 'spotify', 'mixtape', 'insta', 'y2k', 'photocard', 'cashreceipt', 'memory', 'digicam', 'wanted', 'frontpage', 'oneway', 'admitone', 'boarding', 'scrapbook', 'film', 'stamps', 'ticket', 'comic', 'news', 'classic', 'grid', 'polaroid', 'postcard', 'magazine', 'heart', 'arcade', 'diary'];
+const LAYOUT_ORDER = [
+  'receipt', 'spotify', 'mixtape', 'insta', 'y2k', 'photocard', 'cashreceipt', 'memory', 'digicam', 'wanted',
+  'frontpage', 'oneway', 'admitone', 'boarding', 'scrapbook', 'film', 'stamps', 'ticket', 'comic', 'news',
+  'classic', 'grid', 'polaroid', 'postcard', 'magazine', 'heart', 'arcade', 'diary',
+  'korean_editorial', 'minimal_romance', 'film_archive', 'vintage_memories', 'modern_wedding', 'birthday_diary',
+  'black_label', 'summer_journal', 'photo_diary', 'memory_archive', 'soft_pastel', 'signature_collection'
+];
 
 function customReceiptPoseCount(layout) {
   let maxPose = 1;
@@ -2935,7 +4345,14 @@ function preloadCanvasFonts() {
     "700 36px 'Bebas Neue'", "52px 'Libre Barcode 128'",
     "500 20px 'Space Grotesk'", "700 20px 'Space Grotesk'", "900 40px 'Space Grotesk'", "48px 'Abril Fatface'",
     `bold 20px '${config.customFont}'`, "italic 30px 'Caveat'", "24px 'Press Start 2P'",
-    "44px 'Fredoka'", "30px 'Righteous'"
+    "44px 'Fredoka'", "30px 'Righteous'",
+    "400 24px 'Cormorant Garamond'", "italic 400 24px 'Cormorant Garamond'", "600 32px 'Cormorant Garamond'", "700 40px 'Cormorant Garamond'",
+    "italic 400 22px 'Bodoni Moda'", "600 36px 'Bodoni Moda'", "800 42px 'Bodoni Moda'",
+    "400 14px 'DM Sans'", "500 14px 'DM Sans'", "700 14px 'DM Sans'",
+    "400 14px 'Poppins'", "500 14px 'Poppins'", "600 14px 'Poppins'", "700 14px 'Poppins'",
+    "400 18px 'Libre Baskerville'", "italic 400 18px 'Libre Baskerville'", "700 30px 'Libre Baskerville'",
+    "400 14px 'Noto Sans'", "500 14px 'Noto Sans'", "600 14px 'Noto Sans'", "700 14px 'Noto Sans'",
+    "600 12px 'Montserrat'", "700 12px 'Montserrat'"
   ];
   const loads = Promise.all(list.map(f => document.fonts.load(f).catch(() => {})));
   const timeout = new Promise(r => setTimeout(r, 4000));

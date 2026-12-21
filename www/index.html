@@ -700,6 +700,10 @@
           <span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></span>
           <span>Devices</span>
         </button>
+        <button type="button" class="admin-tab" data-section="events" aria-pressed="false" onclick="switchAdminSection('events')">
+          <span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
+          <span>Events</span>
+        </button>
         <button type="button" class="admin-tab" data-section="appearance" aria-pressed="false" onclick="switchAdminSection('appearance')">
           <span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg></span>
           <span>Appearance</span>
@@ -744,6 +748,9 @@
     </div>
 
     <div class="admin-grid" id="admin-grid">
+      <!-- EVENT DESIGN PRESET MANAGER -->
+      <div id="event-preset-manager-root" class="admin-card evt-root-shell" data-group="events" hidden></div>
+
       <!-- BLUETOOTH PRINTER MANAGEMENT PANEL -->
       <div class="admin-card printer-top-bar" data-group="printer">
         <div class="printer-top-row">
@@ -1316,6 +1323,118 @@
           <p class="hint">How long the QR code screen stays open before returning to start (default 60s = 1 minute). Set to 0 to keep it open until the guest taps Done.</p>
         </div>
         <button type="button" class="btn-primary" style="width: 100%; margin-top: auto;" onclick="saveAdminSettings()">💾 Save Display Settings</button>
+      </div>
+
+      <!-- CAPTURE SOUND & VOICE COUNTDOWN (Appearance -> Display) -->
+      <div class="admin-card sound-admin-card" data-group="display" id="capture-sound-card">
+        <h3>🔊 Capture Sound</h3>
+        <p class="hint">Configure the default countdown cues, spoken voice countdown, and shutter sound for guest captures. Active Event Presets can optionally override these defaults.</p>
+
+        <div class="form-group">
+          <label for="cfg-sound-profile">Capture Sound Profile</label>
+          <select id="cfg-sound-profile" onchange="onCaptureSoundProfileChange(this.value)">
+            <option value="classic-dslr">Classic DSLR Shutter</option>
+            <option value="vintage-film">Vintage Film Camera</option>
+            <option value="korean-booth">Korean Photobooth</option>
+            <option value="soft-click">Soft Camera Click</option>
+            <option value="fun-party">Fun Party Sound</option>
+            <option value="voice-countdown">Voice Countdown</option>
+            <option value="silent">Silent Capture</option>
+          </select>
+          <p class="hint" id="cfg-sound-profile-desc">Realistic dual-stage mechanical camera shutter.</p>
+        </div>
+
+        <div id="cfg-sound-silent-note" class="sound-silent-note" hidden>
+          Silent Capture is active — all countdown tones, voice countdown, and shutter audio are disabled.
+        </div>
+
+        <div id="cfg-sound-controls-wrap" class="sound-controls-wrap">
+          <div class="sound-subpanel">
+            <div class="sound-subhead">Countdown Settings</div>
+            <div class="sound-timing-row">
+              <div class="form-group">
+                <label for="cfg-sound-cd-4r">4R Countdown (sec)</label>
+                <input type="number" id="cfg-sound-cd-4r" min="0" max="15" step="1" value="5" oninput="syncSoundCountdownInput('4r', this.value)" />
+              </div>
+              <div class="form-group">
+                <label for="cfg-sound-cd-receipt">Receipt Countdown (sec)</label>
+                <input type="number" id="cfg-sound-cd-receipt" min="0" max="15" step="1" value="5" oninput="syncSoundCountdownInput('receipt', this.value)" />
+              </div>
+            </div>
+            <p class="hint">Synced directly with your existing Camera shutter countdown settings (0 = instant shutter).</p>
+            <label class="check-row"><input type="checkbox" id="cfg-sound-countdown-beep" checked onchange="onCaptureSoundFieldChange()" /> Enable countdown beep tones (when voice countdown is off)</label>
+          </div>
+
+          <div class="sound-subpanel" id="cfg-sound-voice-panel">
+            <div class="sound-subhead">Voice Settings (Prerecorded Human Voices)</div>
+            <label class="check-row"><input type="checkbox" id="cfg-sound-voice-enabled" onchange="onCaptureSoundFieldChange()" /> Enable human voice countdown</label>
+            <div class="sound-two-col" id="cfg-sound-voice-fields">
+              <div class="form-group">
+                <label for="cfg-sound-voice-gender">Voice</label>
+                <select id="cfg-sound-voice-gender" onchange="onCaptureSoundFieldChange()">
+                  <option value="female">Female</option>
+                  <option value="male">Male</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="cfg-sound-voice-language">Language</label>
+                <select id="cfg-sound-voice-language" onchange="onCaptureSoundLanguageChange(this.value)">
+                  <option value="en">English (Three, Two, One)</option>
+                  <option value="fil">Filipino (Tatlo, Dalawa, Isa)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group" id="cfg-sound-voice-smile-row">
+              <label for="cfg-sound-voice-announcement">Final Announcement</label>
+              <select id="cfg-sound-voice-announcement" onchange="onCaptureSoundFieldChange()">
+                <option value="smile">Smile!</option>
+                <option value="none">None (countdown only)</option>
+              </select>
+            </div>
+            <div class="form-group" id="cfg-sound-voice-vol-wrap">
+              <label for="cfg-sound-voice-volume">Voice Volume: <b id="lbl-sound-voice-volume">80%</b></label>
+              <input type="range" id="cfg-sound-voice-volume" min="0" max="100" step="1" value="80" oninput="onCaptureSoundVoiceVolumeInput(this.value)" />
+            </div>
+            <div class="sound-voice-status" id="cfg-sound-voice-status" aria-live="polite">Checking voice recordings&hellip;</div>
+            <div class="sound-preview-actions">
+              <button type="button" class="btn-secondary" onclick="handlePreviewVoiceSample()">Hear Selected Voice</button>
+              <button type="button" class="btn-secondary" onclick="handleRefreshVoiceRecordings()">Check Recordings</button>
+            </div>
+            <p class="hint">Uses bundled local human-recorded MP3/WAV files in <code>www/assets/audio/voices/</code> listed in <code>voice-manifest.json</code> (offline-ready; credits &amp; licenses in <code>ATTRIBUTIONS.md</code>).</p>
+          </div>
+
+          <div class="sound-subpanel">
+            <div class="sound-subhead">Shutter Sound Settings</div>
+            <label class="check-row"><input type="checkbox" id="cfg-sound-shutter-enabled" checked onchange="onCaptureSoundFieldChange()" /> Enable shutter sound after countdown</label>
+            <div class="form-group" id="cfg-sound-shutter-select-wrap">
+              <label for="cfg-sound-shutter">Shutter Sound Profile</label>
+              <select id="cfg-sound-shutter" onchange="onCaptureSoundFieldChange()">
+                <option value="classic-dslr">Classic DSLR Shutter</option>
+                <option value="vintage-film">Vintage Film Camera</option>
+                <option value="korean-booth">Korean Photobooth</option>
+                <option value="soft-click">Soft Camera Click</option>
+                <option value="fun-party">Fun Party Sound</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="cfg-sound-volume">Shutter &amp; Beep Volume: <b id="lbl-sound-volume">80%</b></label>
+              <input type="range" id="cfg-sound-volume" min="0" max="100" step="1" value="80" oninput="onCaptureSoundVolumeInput(this.value)" />
+            </div>
+          </div>
+        </div>
+
+        <div class="sound-subpanel">
+          <div class="sound-subhead">Preview &amp; Test (Does Not Trigger Camera)</div>
+          <div class="sound-preview-actions">
+            <button type="button" class="btn-secondary" onclick="handlePreviewVoiceCountdown()">Preview Voice Countdown</button>
+            <button type="button" class="btn-secondary" onclick="handlePreviewShutterSound()">Preview Shutter Sound</button>
+            <button type="button" class="btn-secondary" onclick="handlePreviewCompleteSoundSequence()">Test Complete Capture Sound Sequence</button>
+            <button type="button" class="btn-secondary sound-stop-btn" id="btn-stop-sound-preview" hidden onclick="stopSoundPreview()">Stop</button>
+          </div>
+          <p class="hint sound-preview-status" id="cfg-sound-preview-status" aria-live="polite"></p>
+        </div>
+
+        <button type="button" class="btn-primary" style="width: 100%; margin-top: 8px;" onclick="saveAdminSettings()">💾 Save Capture Sound Settings</button>
       </div>
 
       <!-- APP-WIDE THEME STUDIO -->
@@ -2646,8 +2765,29 @@
         </div>
         <div class="layout-inspect-actions">
           <button type="button" class="btn-secondary" onclick="closeLayoutInspect()">Back</button>
-          <button type="button" class="btn-primary" onclick="closeLayoutInspect();confirmSelectedLayout();">📷 <span data-i18n="layout.useThis">Use This Layout</span> →</button>
+          <button type="button" id="layout-inspect-use-btn" class="btn-primary" onclick="closeLayoutInspect();confirmSelectedLayout();">📷 <span data-i18n="layout.useThis">Use This Layout</span> →</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Event Design Preset Create / Edit Modal -->
+  <div id="evt-preset-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="evt-modal-title" hidden onclick="if(event.target===this)closeEventPresetModal()">
+    <div class="evt-modal-card">
+      <button type="button" class="wizard-close" onclick="closeEventPresetModal()" aria-label="Close">✕</button>
+      <h3 id="evt-modal-title" style="margin-top:0;">New Event Preset</h3>
+      <p class="hint">Give this event a clear name. The event date is optional and can be edited anytime.</p>
+      <div class="form-group">
+        <label for="evt-modal-name">Event Name</label>
+        <input type="text" id="evt-modal-name" maxlength="80" placeholder="e.g. Sora &amp; Minho Wedding" onkeydown="if(event.key==='Enter')submitEventPresetModal()" />
+      </div>
+      <div class="form-group">
+        <label for="evt-modal-date">Event Date (Optional)</label>
+        <input type="text" id="evt-modal-date" maxlength="40" placeholder="e.g. October 18, 2026" onkeydown="if(event.key==='Enter')submitEventPresetModal()" />
+      </div>
+      <div class="evt-modal-actions">
+        <button type="button" class="btn-secondary" onclick="closeEventPresetModal()">Cancel</button>
+        <button type="button" id="evt-modal-submit" class="btn-primary" onclick="submitEventPresetModal()">Create &amp; Activate</button>
       </div>
     </div>
   </div>
@@ -2888,6 +3028,7 @@
   <script src="js/license.js"></script>
   <script src="js/ccapi-simulator.js"></script>
   <script src="js/external-camera.js"></script>
+  <script src="js/event-presets.js"></script>
   <script src="js/app.js"></script>
 <script>
 /* Hidden admin access: hold the title (header or the big MEMORY TAB title) for 2 seconds to open the password prompt.

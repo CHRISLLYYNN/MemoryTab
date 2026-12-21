@@ -326,7 +326,43 @@ const DEFAULT_4R_WORDS = {
   mgTags: "#memorytab #photobooth #colourstrip",
   mgTime: "JUST NOW",
   mgFootLeft: "RECEIPT & COLOUR PHOTOBOOTH",
-  mgFootRight: "SESSION 0424"
+  mgFootRight: "SESSION 0424",
+
+  // Editorial Receipt Collection (12 new thermal receipt templates)
+  rcEdTag: "SEOUL EDITION",
+  rcEdNo: "NO. 0424",
+  rcEdCaption: "Quiet moments, kept in print.",
+  rcRomEyebrow: "TWO FRAMES, ONE MEMORY",
+  rcRomScript: "forever",
+  rcFilmLabel: "35MM · ISO 400",
+  rcFilmRoll: "MT-0424",
+  rcFilmNote: "FINE GRAIN MONOCHROME ARCHIVE",
+  rcVinBadge: "EST. 2025",
+  rcVinSub: "A keepsake in print",
+  rcWedEyebrow: "CELEBRATING",
+  rcWedMonogram: "M & T",
+  rcWedNote: "Thank you for sharing our day.",
+  rcBdayPill: "CELEBRATION ISSUE",
+  rcBdaySub: "ANOTHER CHAPTER IN FULL COLOR",
+  rcBdayNote: "Make a wish and keep this strip.",
+  rcBlkEyebrow: "BLACK LABEL",
+  rcBlkEdition: "ARCHIVE EDITION · 01",
+  rcBlkNote: "RESERVED PRINT",
+  rcSumEyebrow: "COASTAL EDITION",
+  rcSumMood: "GOLDEN HOUR",
+  rcSumLight: "NATURAL",
+  rcSumNote: "Sun-warmed days & easy laughter.",
+  rcDiaEntry: "ENTRY 04",
+  rcDiaNote: "Notes from a day worth remembering.",
+  rcArcNo: "ARC-0424",
+  rcArcSubject: "PORTRAIT STUDY",
+  rcArcNote: "Preserved on thermal archive paper.",
+  rcPasEyebrow: "SOFT STUDIO SERIES",
+  rcPasDivider: "MOMENT 01  ·  MOMENT 02",
+  rcPasNote: "Softly captured, always remembered.",
+  rcSigEyebrow: "SIGNATURE COLLECTION",
+  rcSigEdition: "EDITION IV",
+  rcSigSub: "FINE PRINT PHOTOBOOTH STUDIO"
 };
 
 const TEMPLATE_WORD_GROUPS = [
@@ -738,6 +774,45 @@ const TEMPLATE_WORD_GROUPS = [
     ]
   },
   {
+    title: "Editorial Collection (12 New Receipts)",
+    fields: [
+      { key: "rcEdTag", label: "Korean Editorial — top left label", max: 28 },
+      { key: "rcEdNo", label: "Korean Editorial — top right issue no.", max: 18 },
+      { key: "rcEdCaption", label: "Korean Editorial — closing caption", max: 60 },
+      { key: "rcRomEyebrow", label: "Minimal Romance — top caption", max: 36 },
+      { key: "rcRomScript", label: "Minimal Romance — script accent word", max: 24 },
+      { key: "rcFilmLabel", label: "Film Archive — stock label", max: 24 },
+      { key: "rcFilmRoll", label: "Film Archive — roll code", max: 18 },
+      { key: "rcFilmNote", label: "Film Archive — bottom note", max: 48 },
+      { key: "rcVinBadge", label: "Vintage Memories — crest badge", max: 20 },
+      { key: "rcVinSub", label: "Vintage Memories — subtitle", max: 40 },
+      { key: "rcWedEyebrow", label: "Modern Wedding — eyebrow line", max: 30 },
+      { key: "rcWedMonogram", label: "Modern Wedding — monogram (e.g. A & B)", max: 12 },
+      { key: "rcWedNote", label: "Modern Wedding — thank-you line", max: 56 },
+      { key: "rcBdayPill", label: "Birthday Diary — top pill text", max: 28 },
+      { key: "rcBdaySub", label: "Birthday Diary — subtitle", max: 44 },
+      { key: "rcBdayNote", label: "Birthday Diary — closing note", max: 56 },
+      { key: "rcBlkEyebrow", label: "Black Label — top label", max: 24 },
+      { key: "rcBlkEdition", label: "Black Label — edition line", max: 30 },
+      { key: "rcBlkNote", label: "Black Label — footer tag", max: 30 },
+      { key: "rcSumEyebrow", label: "Summer Journal — subtitle", max: 28 },
+      { key: "rcSumMood", label: "Summer Journal — mood value", max: 20 },
+      { key: "rcSumLight", label: "Summer Journal — light value", max: 20 },
+      { key: "rcSumNote", label: "Summer Journal — journal note", max: 56 },
+      { key: "rcDiaEntry", label: "Photo Diary — entry number", max: 18 },
+      { key: "rcDiaNote", label: "Photo Diary — diary line note", max: 60 },
+      { key: "rcArcNo", label: "Memory Archive — archive number", max: 18 },
+      { key: "rcArcSubject", label: "Memory Archive — subject", max: 26 },
+      { key: "rcArcNote", label: "Memory Archive — catalog note", max: 60 },
+      { key: "rcPasEyebrow", label: "Soft Pastel — top caption", max: 30 },
+      { key: "rcPasDivider", label: "Soft Pastel — center divider text", max: 36 },
+      { key: "rcPasNote", label: "Soft Pastel — closing caption", max: 56 },
+      { key: "rcSigEyebrow", label: "Signature Collection — eyebrow", max: 30 },
+      { key: "rcSigEdition", label: "Signature Collection — edition", max: 18 },
+      { key: "rcSigSub", label: "Signature Collection — studio subtitle", max: 40 }
+    ]
+  },
+  {
     title: "4R Gallery A–K Words",
     fields: [
       { key: "header", label: "Small line at top of A–K 4R photos", max: 60 },
@@ -980,7 +1055,19 @@ let config = {
     spotify: true,
     mixtape: true,
     y2k: true,
-    photocard: true
+    photocard: true,
+    korean_editorial: true,
+    minimal_romance: true,
+    film_archive: true,
+    vintage_memories: true,
+    modern_wedding: true,
+    birthday_diary: true,
+    black_label: true,
+    summer_journal: true,
+    photo_diary: true,
+    memory_archive: true,
+    soft_pastel: true,
+    signature_collection: true
   },
   // 4R colour gallery templates shown to guests (ids from PHOTO4R_TEMPLATES)
   enabled4RTemplates: {
@@ -999,7 +1086,50 @@ let config = {
   // Custom display order of 4R layout IDs (empty = built-in order + custom layouts)
   order4RTemplates: [],
   // Custom display order of Receipt layout IDs (empty = built-in order + custom layouts)
-  orderReceiptLayouts: []
+  orderReceiptLayouts: [],
+
+  // Event Design Preset Manager (persisted across restarts; separate per event)
+  eventPresets: [],
+  activeEventPresetId: "",
+  previousActiveEventSnapshot: null,
+  eventGuestMode: "select", // "select" (Guest Selection) | "locked" (Admin Locked)
+  enabledFormats: {
+    "4x6": true,
+    "4x6l": true,
+    "2x6": true,
+    "receipt": true
+  },
+  enabledPhotoCounts: {
+    "1": true,
+    "2": true,
+    "3": true,
+    "4": true
+  },
+  enabledCollections: {
+    sage_botanical: true,
+    soft_picnic: true,
+    editorial_bw: true,
+    existing: true
+  },
+  eventDefaultReceiptLayout: "receipt",
+  eventDefaultFormat: "auto", // "auto" | "4x6" | "4x6l" | "2x6" | "receipt"
+  eventDefaultPhotoCount: 0,  // 0 = any
+  eventCollectionBg4R: "",    // "" | "sage-botanical" | "soft-picnic" | "editorial-bw" (non-destructive fallback)
+
+  // Capture Sound & Voice Countdown System (Admin -> Appearance Settings defaults)
+  captureSound: {
+    profile: "classic-dslr",      // "classic-dslr" | "vintage-film" | "korean-booth" | "soft-click" | "fun-party" | "voice-countdown" | "silent"
+    shutterSound: "classic-dslr", // "classic-dslr" | "vintage-film" | "korean-booth" | "soft-click" | "fun-party"
+    shutterEnabled: true,
+    countdownBeepEnabled: true,
+    voiceEnabled: false,
+    voiceGender: "female",        // "female" | "male"
+    voiceLanguage: "en",          // "en" | "fil"
+    voiceFinalAnnouncement: "say-cheese", // "say-cheese" | "smile" | "ngiti" | "none"
+    voiceSmileEnabled: true,
+    voiceVolume: 80,              // 0..100 (independent human voice volume)
+    volume: 80                    // 0..100 (shutter / countdown beep volume)
+  }
 };
 
 const THEMES = {

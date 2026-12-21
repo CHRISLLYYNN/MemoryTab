@@ -96,6 +96,31 @@ function generateUuidV4Fallback() {
   return 'mt-' + Date.now().toString(16) + '-' + Math.random().toString(16).slice(2, 14);
 }
 
+function sanitizeLicenseOptionString(value, maxLen) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  if (!cleaned) return '';
+  return maxLen && cleaned.length > maxLen ? cleaned.slice(0, maxLen).trim() : cleaned;
+}
+
+function buildLicenseActivationOptions(dev) {
+  const info = (dev && typeof dev === 'object') ? dev : {};
+  const deviceId = sanitizeLicenseOptionString(info.deviceId, 255);
+  const deviceName = sanitizeLicenseOptionString(info.deviceName, 200);
+  const platform = sanitizeLicenseOptionString(info.systemName, 64) || 'web';
+  const model = sanitizeLicenseOptionString(info.model, 128);
+  const appVersion = sanitizeLicenseOptionString(info.appVersion, 64);
+
+  const metadata = { platform };
+  if (model) metadata.model = model;
+  if (appVersion) metadata.app_version = appVersion;
+
+  const options = { metadata };
+  if (deviceId) options.deviceId = deviceId;
+  if (deviceName) options.deviceName = deviceName;
+  return options;
+}
+
 async function resolvePersistentLicenseDevice() {
   const booth = (typeof window !== 'undefined' && window.booth) ? window.booth : null;
   if (booth && typeof booth.getLicenseDeviceInfo === 'function') {
@@ -397,10 +422,16 @@ async function initMemoryTabLicense() {
       retryDelay: settings.retryDelay,
       telemetryEnabled: true,
       signingPublicKeys: Object.assign({}, settings.signingPublicKeys),
-      storagePrefix: LICENSE_STORAGE_PREFIX,
-      appVersion: licenseDeviceInfo.appVersion || undefined,
-      appBuild: licenseDeviceInfo.appBuild || undefined
+      storagePrefix: LICENSE_STORAGE_PREFIX
     };
+    if (licenseDeviceInfo.appVersion) {
+      const cleanVer = sanitizeLicenseOptionString(licenseDeviceInfo.appVersion, 255);
+      if (cleanVer) sdkOptions.appVersion = cleanVer;
+    }
+    if (licenseDeviceInfo.appBuild) {
+      const cleanBuild = sanitizeLicenseOptionString(licenseDeviceInfo.appBuild, 255);
+      if (cleanBuild) sdkOptions.appBuild = cleanBuild;
+    }
     if (settings.apiBaseUrl) sdkOptions.apiBaseUrl = settings.apiBaseUrl;
     if (settings.allowInsecureHttp) sdkOptions.allowInsecureHttp = true;
     if (settings.debug) sdkOptions.debug = true;
@@ -556,16 +587,8 @@ async function activateMemoryTabLicense(rawKey, source) {
 
   try {
     const dev = licenseDeviceInfo || await resolvePersistentLicenseDevice();
-    const metadata = {
-      platform: dev.systemName || 'web',
-      model: dev.model || undefined,
-      app_version: dev.appVersion || undefined
-    };
-    const result = await licenseSdk.activate(key, {
-      deviceId: dev.deviceId,
-      deviceName: dev.deviceName,
-      metadata
-    });
+    const activationOptions = buildLicenseActivationOptions(dev);
+    const result = await licenseSdk.activate(key, activationOptions);
     if (!result || !result.license_key) {
       throw new Error('Activation did not return a confirmed seat.');
     }
@@ -639,7 +662,9 @@ async function validateMemoryTabLicenseNow() {
     }
 
     const dev = licenseDeviceInfo || await resolvePersistentLicenseDevice();
-    const res = await licenseSdk.validateLicense(licenseKey, { deviceId: dev.deviceId });
+    const cleanDeviceId = sanitizeLicenseOptionString(dev && dev.deviceId, 255);
+    const validationOptions = cleanDeviceId ? { deviceId: cleanDeviceId } : {};
+    const res = await licenseSdk.validateLicense(licenseKey, validationOptions);
     if (res && res.valid) {
       try { await licenseSdk.syncOfflineAssets(); } catch {}
       await persistLicenseSnapshotToKeychain();

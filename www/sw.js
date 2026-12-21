@@ -4,7 +4,7 @@
    images, and bundled fonts so the app boots and works offline.
    ========================================================= */
 
-const CACHE_NAME = 'memorytab-booth-v7';
+const CACHE_NAME = 'memorytab-booth-v16';
 
 const PRECACHE_URLS = [
   '/',
@@ -33,6 +33,7 @@ const PRECACHE_URLS = [
   '/js/license.js',
   '/js/ccapi-simulator.js',
   '/js/external-camera.js',
+  '/js/event-presets.js',
   '/js/app.js',
   '/js/start-video.js',
   '/js/start-editorial.js',
@@ -47,6 +48,14 @@ const PRECACHE_URLS = [
   '/assets/images/korean_thermal_receipt_strip_1796914675152.jpg',
   '/assets/images/memorytab_booth_stage.svg',
   '/assets/images/studio_stilllife_hero_1796916577182.jpg',
+  '/assets/audio/classic-dslr.mp3',
+  '/assets/audio/vintage-film.mp3',
+  '/assets/audio/korean-booth.mp3',
+  '/assets/audio/soft-click.mp3',
+  '/assets/audio/fun-party.mp3',
+  '/assets/audio/countdown-tick.mp3',
+  '/assets/audio/countdown-final.mp3',
+  '/assets/audio/voices/voice-manifest.json',
   '/fonts/abril-fatface-400-normal-latin-ext.woff2',
   '/fonts/abril-fatface-400-normal-latin.woff2',
   '/fonts/alex-brush-400-normal-latin-ext.woff2',
@@ -109,7 +118,51 @@ const PRECACHE_URLS = [
   '/fonts/space-grotesk-700-normal-latin-ext.woff2',
   '/fonts/space-grotesk-700-normal-latin.woff2',
   '/fonts/vt323-400-normal-latin-ext.woff2',
-  '/fonts/vt323-400-normal-latin.woff2'
+  '/fonts/vt323-400-normal-latin.woff2',
+  '/fonts/cormorant-garamond-400-italic-latin-ext.woff2',
+  '/fonts/cormorant-garamond-400-italic-latin.woff2',
+  '/fonts/cormorant-garamond-400-normal-latin-ext.woff2',
+  '/fonts/cormorant-garamond-400-normal-latin.woff2',
+  '/fonts/cormorant-garamond-600-normal-latin-ext.woff2',
+  '/fonts/cormorant-garamond-600-normal-latin.woff2',
+  '/fonts/cormorant-garamond-700-normal-latin-ext.woff2',
+  '/fonts/cormorant-garamond-700-normal-latin.woff2',
+  '/fonts/bodoni-moda-400-italic-latin-ext.woff2',
+  '/fonts/bodoni-moda-400-italic-latin.woff2',
+  '/fonts/bodoni-moda-400-normal-latin-ext.woff2',
+  '/fonts/bodoni-moda-400-normal-latin.woff2',
+  '/fonts/bodoni-moda-600-normal-latin-ext.woff2',
+  '/fonts/bodoni-moda-600-normal-latin.woff2',
+  '/fonts/bodoni-moda-800-normal-latin-ext.woff2',
+  '/fonts/bodoni-moda-800-normal-latin.woff2',
+  '/fonts/dm-sans-400-normal-latin-ext.woff2',
+  '/fonts/dm-sans-400-normal-latin.woff2',
+  '/fonts/dm-sans-500-normal-latin-ext.woff2',
+  '/fonts/dm-sans-500-normal-latin.woff2',
+  '/fonts/dm-sans-700-normal-latin-ext.woff2',
+  '/fonts/dm-sans-700-normal-latin.woff2',
+  '/fonts/poppins-400-normal-latin-ext.woff2',
+  '/fonts/poppins-400-normal-latin.woff2',
+  '/fonts/poppins-500-normal-latin-ext.woff2',
+  '/fonts/poppins-500-normal-latin.woff2',
+  '/fonts/poppins-600-normal-latin-ext.woff2',
+  '/fonts/poppins-600-normal-latin.woff2',
+  '/fonts/poppins-700-normal-latin-ext.woff2',
+  '/fonts/poppins-700-normal-latin.woff2',
+  '/fonts/libre-baskerville-400-italic-latin-ext.woff2',
+  '/fonts/libre-baskerville-400-italic-latin.woff2',
+  '/fonts/libre-baskerville-400-normal-latin-ext.woff2',
+  '/fonts/libre-baskerville-400-normal-latin.woff2',
+  '/fonts/libre-baskerville-700-normal-latin-ext.woff2',
+  '/fonts/libre-baskerville-700-normal-latin.woff2',
+  '/fonts/noto-sans-400-normal-latin-ext.woff2',
+  '/fonts/noto-sans-400-normal-latin.woff2',
+  '/fonts/noto-sans-500-normal-latin-ext.woff2',
+  '/fonts/noto-sans-500-normal-latin.woff2',
+  '/fonts/noto-sans-600-normal-latin-ext.woff2',
+  '/fonts/noto-sans-600-normal-latin.woff2',
+  '/fonts/noto-sans-700-normal-latin-ext.woff2',
+  '/fonts/noto-sans-700-normal-latin.woff2'
 ];
 
 async function populatePrecache() {
@@ -124,6 +177,26 @@ async function populatePrecache() {
       } catch (_) {}
     })
   );
+  // Also precache any real human voice recordings listed in voice-manifest.json
+  try {
+    const manifestRes = await cache.match('/assets/audio/voices/voice-manifest.json');
+    if (manifestRes && manifestRes.ok) {
+      const manifest = await manifestRes.json();
+      const files = manifest && Array.isArray(manifest.files) ? manifest.files : [];
+      await Promise.allSettled(
+        files.map(async (file) => {
+          if (typeof file !== 'string') return;
+          const clean = file.trim().replace(/^.*[\\/]/, '');
+          if (!clean || !/\.(mp3|wav)$/i.test(clean)) return;
+          const voiceUrl = '/assets/audio/voices/' + clean;
+          try {
+            const res = await fetch(new Request(voiceUrl, { cache: 'reload' }));
+            if (res && res.ok) await cache.put(voiceUrl, res);
+          } catch (_) {}
+        })
+      );
+    }
+  } catch (_) {}
 }
 
 self.addEventListener('install', (event) => {

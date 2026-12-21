@@ -161,14 +161,20 @@ const BUILTIN_4R_BACKGROUNDS = [
   { id: 'sunset-pastel',  name: 'Sunset Pastel',    swatch: 'linear-gradient(135deg,#ffe2cf,#ffd1dc)', dark: false },
   { id: 'lavender-mist',  name: 'Lavender Mist',    swatch: 'linear-gradient(135deg,#f2ecff,#e2d8fc)', dark: false },
   { id: 'retro-checker',  name: 'Retro Checker',    swatch: 'repeating-conic-gradient(#1b1b1b 0 25%,#f4efe6 0 50%) 50% / 14px 14px', dark: false },
+  { id: 'soft-picnic',    name: 'Soft Picnic Gingham', swatch: 'repeating-linear-gradient(0deg,rgba(218,165,172,0.28) 0 12px,transparent 12px 24px),repeating-linear-gradient(90deg,rgba(218,165,172,0.28) 0 12px,transparent 12px 24px),#fffdf8', dark: false },
+  { id: 'editorial-bw',   name: 'Editorial B&W',    swatch: 'linear-gradient(135deg,#ffffff 0%,#f2f2f0 52%,#161616 100%)', dark: false },
   { id: 'custom-color',   name: 'Solid Color',      swatch: '#f5ebe0', dark: false }
 ];
 
 function get4RDesignSettings(id) {
   const map = (typeof config !== 'undefined' && config.layoutDesignSettings4R) || {};
   const entry = map[id] || {};
+  const hasExplicitPreset = !!(entry.presetId && entry.presetId !== 'none');
+  const eventFallback = (!hasExplicitPreset && typeof config !== 'undefined' && config.eventCollectionBg4R)
+    ? String(config.eventCollectionBg4R)
+    : '';
   return {
-    presetId: entry.presetId || 'none',
+    presetId: hasExplicitPreset ? entry.presetId : (eventFallback || 'none'),
     color: entry.color || '#f5ebe0',
     layer: entry.layer === 'overlay' ? 'overlay' : 'backdrop'
   };
@@ -354,6 +360,43 @@ function drawBuiltin4RBackground(ctx, presetId, customColor, w, h, doubleStrip) 
           ctx.fillRect(rx + c * cell, r * cell, cell + 1, cell + 1);
         }
       }
+    } else if (presetId === 'soft-picnic') {
+      // Soft woven pastel gingham backdrop for picnic/casual events
+      ctx.fillStyle = '#fffdf8';
+      ctx.fillRect(rx, 0, rw, h);
+      const stripe = Math.max(26, Math.round(Math.min(rw, h) / 22));
+      ctx.fillStyle = 'rgba(222, 174, 180, 0.24)';
+      for (let y = 0; y < h; y += stripe * 2) {
+        ctx.fillRect(rx, y, rw, stripe);
+      }
+      ctx.fillStyle = 'rgba(222, 174, 180, 0.22)';
+      for (let x = 0; x < rw; x += stripe * 2) {
+        ctx.fillRect(rx + x, 0, stripe, h);
+      }
+      ctx.strokeStyle = 'rgba(130, 148, 126, 0.32)';
+      ctx.lineWidth = Math.max(2, Math.round(Math.min(rw, h) / 360));
+      ctx.strokeRect(rx + 22, 22, rw - 44, h - 44);
+    } else if (presetId === 'editorial-bw') {
+      // Crisp monochrome gallery mat with double hairline border and corner registration ticks
+      ctx.fillStyle = '#fcfcfb';
+      ctx.fillRect(rx, 0, rw, h);
+      const pad = Math.max(20, Math.round(Math.min(rw, h) * 0.025));
+      const innerPad = pad + Math.max(8, Math.round(pad * 0.4));
+      ctx.strokeStyle = '#181818';
+      ctx.lineWidth = Math.max(2, Math.round(Math.min(rw, h) / 380));
+      ctx.strokeRect(rx + pad, pad, rw - pad * 2, h - pad * 2);
+      ctx.strokeStyle = 'rgba(24, 24, 24, 0.38)';
+      ctx.lineWidth = Math.max(1, Math.round(Math.min(rw, h) / 760));
+      ctx.strokeRect(rx + innerPad, innerPad, rw - innerPad * 2, h - innerPad * 2);
+      const tick = Math.max(18, Math.round(pad * 0.9));
+      ctx.strokeStyle = '#181818';
+      ctx.lineWidth = Math.max(2, Math.round(Math.min(rw, h) / 420));
+      ctx.beginPath();
+      ctx.moveTo(rx + pad - 6, pad + tick); ctx.lineTo(rx + pad - 6, pad - 6); ctx.lineTo(rx + pad + tick, pad - 6);
+      ctx.moveTo(rx + rw - pad - tick, pad - 6); ctx.lineTo(rx + rw - pad + 6, pad - 6); ctx.lineTo(rx + rw - pad + 6, pad + tick);
+      ctx.moveTo(rx + pad - 6, h - pad - tick); ctx.lineTo(rx + pad - 6, h - pad + 6); ctx.lineTo(rx + pad + tick, h - pad + 6);
+      ctx.moveTo(rx + rw - pad - tick, h - pad + 6); ctx.lineTo(rx + rw - pad + 6, h - pad + 6); ctx.lineTo(rx + rw - pad + 6, h - pad - tick);
+      ctx.stroke();
     }
 
     ctx.restore();

@@ -1,0 +1,52 @@
+{
+  "version": 3,
+  "basePath": "assets/audio/voices/",
+  "notes": "Contains only verified, commercially licensed human voice recordings. See ATTRIBUTIONS.md for exact creator credits, source URLs, and licenses. Missing recordings are intentionally omitted (never faked).",
+  "files": [
+    "en-female-three.mp3",
+    "en-female-two.mp3",
+    "en-female-one.mp3",
+    "en-female-smile.mp3",
+    "en-male-three.mp3",
+    "en-male-two.mp3",
+    "en-male-one.mp3",
+    "en-male-smile.mp3",
+    "fil-male-tatlo.mp3",
+    "fil-male-dalawa.mp3",
+    "fil-male-isa.mp3"
+  ],
+  "expectedFiles": {
+    "en-female": {
+      "3": "en-female-three.mp3",
+      "2": "en-female-two.mp3",
+      "1": "en-female-one.mp3",
+      "say-cheese": "en-female-say-cheese.mp3",
+      "smile": "en-female-smile.mp3",
+      "ngiti": "fil-female-ngiti.mp3"
+    },
+    "en-male": {
+      "3": "en-male-three.mp3",
+      "2": "en-male-two.mp3",
+      "1": "en-male-one.mp3",
+      "say-cheese": "en-male-say-cheese.mp3",
+      "smile": "en-male-smile.mp3",
+      "ngiti": "fil-male-ngiti.mp3"
+    },
+    "fil-female": {
+      "3": "fil-female-tatlo.mp3",
+      "2": "fil-female-dalawa.mp3",
+      "1": "fil-female-isa.mp3",
+      "say-cheese": "en-female-say-cheese.mp3",
+      "smile": "en-female-smile.mp3",
+      "ngiti": "fil-female-ngiti.mp3"
+    },
+    "fil-male": {
+      "3": "fil-male-tatlo.mp3",
+      "2": "fil-male-dalawa.mp3",
+      "1": "fil-male-isa.mp3",
+      "say-cheese": "en-male-say-cheese.mp3",
+      "smile": "en-male-smile.mp3",
+      "ngiti": "fil-male-ngiti.mp3"
+    }
+  }
+}

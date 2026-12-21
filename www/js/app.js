@@ -286,6 +286,10 @@ function loadConfig() {
     config.ccapiSimulatorEnabled = config.ccapiSimulatorEnabled === true;
     if (typeof config.ccapiSimulatorFailureMode !== 'string') config.ccapiSimulatorFailureMode = 'none';
     if (typeof ensureThemeConfigState === 'function') ensureThemeConfigState();
+    if (typeof ensureEventPresetConfigState === 'function') ensureEventPresetConfigState();
+    if (typeof normalizeCaptureSoundConfig === 'function') {
+      config.captureSound = normalizeCaptureSoundConfig(config.captureSound);
+    }
     if (typeof normalizeAllCustomLayouts === 'function') normalizeAllCustomLayouts();
     // the receipt header used to default to the studio name; move it to the new title
     if (config.receiptHeaderTitle === 'AESTHETIC STUDIO') config.receiptHeaderTitle = 'Memory Tab';
@@ -506,6 +510,7 @@ function showToast(message) {
 
 function exitAdmin() {
   if (typeof builderGuardUnsaved === 'function' && !builderGuardUnsaved(() => goToStartPage())) return;
+  if (typeof cancelAllCaptureAudio === 'function') cancelAllCaptureAudio();
   goToStartPage();
 }
 
@@ -601,11 +606,18 @@ function guestBack() {
   }
   if (currentStep === 'pay') {
     if (typeof clearPaymentTimers === 'function') clearPaymentTimers();
-    goToLayoutPage();
+    if (typeof isEventAdminLocked === 'function' && isEventAdminLocked()) goToStartPage();
+    else goToLayoutPage();
     return;
   }
   if (currentStep === 'capture') {
     if (retakeIndex !== null) { cancelRetake(); return; }
+    if (typeof isEventAdminLocked === 'function' && isEventAdminLocked()) {
+      confirmLeaveGuest('Leave capture and return to the start screen? Current photos will be cleared.', () => {
+        goToStartPage();
+      });
+      return;
+    }
     confirmLeaveGuest('Go back and choose a different layout? Current photos will be cleared.', () => {
       goToLayoutPage();
     });
@@ -1482,6 +1494,7 @@ function syncAdminFields() {
   }
   set('cfg-countdown-4r', config.countdown4r ?? config.countdown ?? 5);
   set('cfg-countdown-receipt', config.countdownReceipt ?? config.countdown ?? 5);
+  syncCaptureSoundAdminUI();
   updateCameraZoomPreview();
   const hs = document.getElementById('lbl-header-size');
   const fs = document.getElementById('lbl-footer-size');
@@ -1494,6 +1507,300 @@ function syncAdminFields() {
     if (chk) chk.checked = config.enabled4RTemplates[t.id] !== false;
   });
   if (typeof syncGuestbookAdminFields === 'function') syncGuestbookAdminFields();
+}
+
+function readCaptureSoundFromAdminUI() {
+  const profileEl = document.getElementById('cfg-sound-profile');
+  const shutterEl = document.getElementById('cfg-sound-shutter');
+  const shutterChk = document.getElementById('cfg-sound-shutter-enabled');
+  const beepChk = document.getElementById('cfg-sound-countdown-beep');
+  const voiceChk = document.getElementById('cfg-sound-voice-enabled');
+  const genderEl = document.getElementById('cfg-sound-voice-gender');
+  const langEl = document.getElementById('cfg-sound-voice-language');
+  const annEl = document.getElementById('cfg-sound-voice-announcement');
+  const volEl = document.getElementById('cfg-sound-volume');
+  const voiceVolEl = document.getElementById('cfg-sound-voice-volume');
+
+  const voiceLanguage = langEl ? langEl.value : 'en';
+  const voiceFinalAnnouncement = annEl ? annEl.value : (voiceLanguage === 'fil' ? 'ngiti' : 'say-cheese');
+
+  const raw = {
+    profile: profileEl ? profileEl.value : (config.captureSound && config.captureSound.profile),
+    shutterSound: shutterEl ? shutterEl.value : (config.captureSound && config.captureSound.shutterSound),
+    shutterEnabled: shutterChk ? shutterChk.checked : true,
+    countdownBeepEnabled: beepChk ? beepChk.checked : true,
+    voiceEnabled: voiceChk ? voiceChk.checked : false,
+    voiceGender: genderEl ? genderEl.value : 'female',
+    voiceLanguage,
+    voiceFinalAnnouncement,
+    voiceSmileEnabled: voiceFinalAnnouncement !== 'none',
+    voiceVolume: voiceVolEl ? parseInt(voiceVolEl.value, 10) : (volEl ? parseInt(volEl.value, 10) : 80),
+    volume: volEl ? parseInt(volEl.value, 10) : 80
+  };
+  return typeof normalizeCaptureSoundConfig === 'function' ? normalizeCaptureSoundConfig(raw) : raw;
+}
+
+function updateCaptureSoundVisualState() {
+  const profileEl = document.getElementById('cfg-sound-profile');
+  const profileId = profileEl ? profileEl.value : 'classic-dslr';
+  const meta = typeof getCaptureSoundProfileMeta === 'function' ? getCaptureSoundProfileMeta(profileId) : null;
+  const descEl = document.getElementById('cfg-sound-profile-desc');
+  if (descEl && meta) descEl.textContent = meta.desc;
+
+  const isSilent = profileId === 'silent';
+  const silentNote = document.getElementById('cfg-sound-silent-note');
+  if (silentNote) silentNote.hidden = !isSilent;
+  const wrap = document.getElementById('cfg-sound-controls-wrap');
+  if (wrap) wrap.classList.toggle('is-muted', isSilent);
+
+  const voiceChk = document.getElementById('cfg-sound-voice-enabled');
+  const voiceOn = !isSilent && !!(voiceChk && voiceChk.checked);
+  const voiceFields = document.getElementById('cfg-sound-voice-fields');
+  if (voiceFields) voiceFields.style.opacity = voiceOn ? '1' : '0.52';
+  const smileRow = document.getElementById('cfg-sound-voice-smile-row');
+  if (smileRow) smileRow.style.opacity = voiceOn ? '1' : '0.52';
+
+  const shutterChk = document.getElementById('cfg-sound-shutter-enabled');
+  const shutterWrap = document.getElementById('cfg-sound-shutter-select-wrap');
+  if (shutterWrap) shutterWrap.style.opacity = (!isSilent && shutterChk && shutterChk.checked) ? '1' : '0.52';
+
+  const volEl = document.getElementById('cfg-sound-volume');
+  const volLbl = document.getElementById('lbl-sound-volume');
+  if (volEl && volLbl) volLbl.textContent = `${Math.min(100, Math.max(0, parseInt(volEl.value, 10) || 0))}%`;
+  const voiceVolWrap = document.getElementById('cfg-sound-voice-vol-wrap');
+  if (voiceVolWrap) voiceVolWrap.style.opacity = voiceOn ? '1' : '0.52';
+  const voiceVolEl = document.getElementById('cfg-sound-voice-volume');
+  const voiceVolLbl = document.getElementById('lbl-sound-voice-volume');
+  if (voiceVolEl && voiceVolLbl) voiceVolLbl.textContent = `${Math.min(100, Math.max(0, parseInt(voiceVolEl.value, 10) || 0))}%`;
+  updateVoicePackStatusUI();
+}
+
+function rebuildSelectOptions(selectEl, items, selectedValue) {
+  if (!selectEl) return '';
+  selectEl.innerHTML = '';
+  const list = Array.isArray(items) ? items : [];
+  list.forEach(item => {
+    const opt = document.createElement('option');
+    opt.value = item.value;
+    opt.textContent = item.label;
+    selectEl.appendChild(opt);
+  });
+  if (!list.length) return '';
+  const chosen = list.some(item => item.value === selectedValue) ? selectedValue : list[0].value;
+  selectEl.value = chosen;
+  return chosen;
+}
+
+function updateVoicePackStatusUI(preferredConfig) {
+  const box = document.getElementById('cfg-sound-voice-status');
+  const langEl = document.getElementById('cfg-sound-voice-language');
+  const genderEl = document.getElementById('cfg-sound-voice-gender');
+  const annEl = document.getElementById('cfg-sound-voice-announcement');
+  const voiceFieldsEl = document.getElementById('cfg-sound-voice-fields');
+  const smileRowEl = document.getElementById('cfg-sound-voice-smile-row');
+  if (typeof resolveSafeVoiceSelection !== 'function' || typeof getAvailableVoiceLanguages !== 'function') return;
+
+  const baseInput = preferredConfig && typeof preferredConfig === 'object'
+    ? preferredConfig
+    : {
+      voiceLanguage: langEl ? langEl.value : (config.captureSound && config.captureSound.voiceLanguage),
+      voiceGender: genderEl ? genderEl.value : (config.captureSound && config.captureSound.voiceGender),
+      voiceFinalAnnouncement: annEl ? annEl.value : (config.captureSound && config.captureSound.voiceFinalAnnouncement),
+      voiceSmileEnabled: config.captureSound ? config.captureSound.voiceSmileEnabled : true
+    };
+
+  const availLangs = getAvailableVoiceLanguages(false);
+  const safe = resolveSafeVoiceSelection(baseInput);
+
+  if (!availLangs.length) {
+    rebuildSelectOptions(langEl, [], '');
+    rebuildSelectOptions(genderEl, [], '');
+    rebuildSelectOptions(annEl, [], '');
+    if (voiceFieldsEl) voiceFieldsEl.hidden = true;
+    if (smileRowEl) smileRowEl.hidden = true;
+    if (box) {
+      box.classList.remove('is-ready');
+      box.classList.add('is-missing');
+      box.textContent = 'No complete human voice packs available in voice-manifest.json.';
+    }
+    return;
+  }
+
+  if (voiceFieldsEl) voiceFieldsEl.hidden = false;
+  if (smileRowEl) smileRowEl.hidden = false;
+
+  const chosenLang = rebuildSelectOptions(langEl, availLangs, safe.voiceLanguage);
+  const availGenders = typeof getAvailableVoiceGenders === 'function'
+    ? getAvailableVoiceGenders(chosenLang)
+    : [];
+  const chosenGender = rebuildSelectOptions(genderEl, availGenders, safe.voiceGender);
+  const availAnns = typeof getAvailableFinalAnnouncements === 'function'
+    ? getAvailableFinalAnnouncements(chosenLang, chosenGender)
+    : [];
+  const chosenAnn = rebuildSelectOptions(annEl, availAnns, safe.voiceFinalAnnouncement);
+
+  if (!box || typeof getVoicePackStatus !== 'function') return;
+  const selected = getVoicePackStatus(chosenLang, chosenGender, chosenAnn || 'none');
+  box.classList.toggle('is-ready', !!selected.ready);
+  box.classList.toggle('is-missing', !selected.ready);
+
+  if (selected.ready) {
+    const annInfo = (chosenAnn && chosenAnn !== 'none' && selected.announcements) ? selected.announcements[chosenAnn] : null;
+    const annText = !annInfo ? 'countdown only' : `"${annInfo.label}" ready`;
+    box.textContent = `${selected.label}: Ready — countdown ${selected.countdownPresentCount}/${selected.countdownTotalCount}, ${annText}.`;
+  } else {
+    box.textContent = `${selected.label}: Checking human voice recordings…`;
+  }
+}
+
+function syncCaptureSoundAdminUI() {
+  const cs = typeof normalizeCaptureSoundConfig === 'function'
+    ? normalizeCaptureSoundConfig(config.captureSound)
+    : Object.assign({
+      profile: 'classic-dslr', shutterSound: 'classic-dslr', shutterEnabled: true,
+      countdownBeepEnabled: true, voiceEnabled: false, voiceGender: 'female',
+      voiceLanguage: 'en', voiceFinalAnnouncement: 'say-cheese', voiceSmileEnabled: true,
+      voiceVolume: 80, volume: 80
+    }, config.captureSound || {});
+  const safeCs = typeof applySafeVoiceSelectionToConfig === 'function'
+    ? applySafeVoiceSelectionToConfig(cs)
+    : cs;
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+
+  setVal('cfg-sound-profile', safeCs.profile);
+  setVal('cfg-sound-shutter', safeCs.shutterSound);
+  setChk('cfg-sound-shutter-enabled', safeCs.shutterEnabled);
+  setChk('cfg-sound-countdown-beep', safeCs.countdownBeepEnabled);
+  setChk('cfg-sound-voice-enabled', safeCs.voiceEnabled);
+  updateVoicePackStatusUI(safeCs);
+  setVal('cfg-sound-voice-volume', String(safeCs.voiceVolume));
+  setVal('cfg-sound-volume', String(safeCs.volume));
+  setVal('cfg-sound-cd-4r', config.countdown4r ?? config.countdown ?? 5);
+  setVal('cfg-sound-cd-receipt', config.countdownReceipt ?? config.countdown ?? 5);
+  updateCaptureSoundVisualState();
+}
+
+function syncSoundCountdownInput(kind, value) {
+  const n = parseInt(value, 10);
+  const clamped = Number.isFinite(n) ? Math.min(15, Math.max(0, n)) : 5;
+  if (kind === '4r') {
+    const camEl = document.getElementById('cfg-countdown-4r');
+    if (camEl) camEl.value = String(clamped);
+    config.countdown4r = clamped;
+  } else {
+    const camEl = document.getElementById('cfg-countdown-receipt');
+    if (camEl) camEl.value = String(clamped);
+    config.countdownReceipt = clamped;
+    config.countdown = clamped;
+  }
+}
+
+function onCaptureSoundProfileChange(profileId) {
+  const meta = typeof getCaptureSoundProfileMeta === 'function' ? getCaptureSoundProfileMeta(profileId) : null;
+  if (meta) {
+    const shutterEl = document.getElementById('cfg-sound-shutter');
+    const shutterChk = document.getElementById('cfg-sound-shutter-enabled');
+    const beepChk = document.getElementById('cfg-sound-countdown-beep');
+    const voiceChk = document.getElementById('cfg-sound-voice-enabled');
+    if (shutterEl && meta.shutterSound) shutterEl.value = meta.shutterSound;
+    if (shutterChk) shutterChk.checked = !!meta.shutterEnabled;
+    if (beepChk) beepChk.checked = !!meta.countdownBeepEnabled;
+    if (voiceChk) voiceChk.checked = !!meta.voiceEnabled;
+  }
+  config.captureSound = readCaptureSoundFromAdminUI();
+  updateCaptureSoundVisualState();
+}
+
+function onCaptureSoundLanguageChange(lang) {
+  const cur = readCaptureSoundFromAdminUI();
+  const nextLang = String(lang || cur.voiceLanguage || 'en').toLowerCase();
+  const wantDefaultAnn = cur.voiceFinalAnnouncement !== 'none';
+  const targetDraft = Object.assign({}, cur, {
+    voiceLanguage: nextLang,
+    voiceFinalAnnouncement: wantDefaultAnn && typeof getDefaultFinalAnnouncementForLanguage === 'function'
+      ? getDefaultFinalAnnouncementForLanguage(nextLang)
+      : cur.voiceFinalAnnouncement
+  });
+  updateVoicePackStatusUI(targetDraft);
+  config.captureSound = readCaptureSoundFromAdminUI();
+  updateCaptureSoundVisualState();
+}
+
+function onCaptureSoundFieldChange() {
+  const draft = readCaptureSoundFromAdminUI();
+  updateVoicePackStatusUI(draft);
+  config.captureSound = readCaptureSoundFromAdminUI();
+  updateCaptureSoundVisualState();
+}
+
+function onCaptureSoundVolumeInput(val) {
+  const volLbl = document.getElementById('lbl-sound-volume');
+  const clamped = Math.min(100, Math.max(0, parseInt(val, 10) || 0));
+  if (volLbl) volLbl.textContent = `${clamped}%`;
+  config.captureSound = readCaptureSoundFromAdminUI();
+}
+
+function onCaptureSoundVoiceVolumeInput(val) {
+  const volLbl = document.getElementById('lbl-sound-voice-volume');
+  const clamped = Math.min(100, Math.max(0, parseInt(val, 10) || 0));
+  if (volLbl) volLbl.textContent = `${clamped}%`;
+  config.captureSound = readCaptureSoundFromAdminUI();
+}
+
+function handlePreviewVoiceSample() {
+  if (typeof previewVoiceSample !== 'function') return;
+  const draftCfg = readCaptureSoundFromAdminUI();
+  previewVoiceSample(draftCfg, setSoundPreviewStatusUI).then(() => {
+    setSoundPreviewStatusUI(document.getElementById('cfg-sound-preview-status')?.textContent || '');
+  });
+}
+
+function handleRefreshVoiceRecordings() {
+  if (typeof loadVoiceRecordingManifest !== 'function') return;
+  setSoundPreviewStatusUI('Checking www/assets/audio/voices/voice-manifest.json...');
+  loadVoiceRecordingManifest(true).then(() => {
+    updateVoicePackStatusUI(config.captureSound);
+    if (typeof renderEventPresetsAdmin === 'function') renderEventPresetsAdmin();
+    const statusBox = document.getElementById('cfg-sound-voice-status');
+    setSoundPreviewStatusUI(statusBox ? statusBox.textContent : 'Voice recordings checked.');
+  });
+}
+
+function setSoundPreviewStatusUI(msg) {
+  const statusEl = document.getElementById('cfg-sound-preview-status');
+  if (statusEl) statusEl.textContent = msg || '';
+  const stopBtn = document.getElementById('btn-stop-sound-preview');
+  if (stopBtn) {
+    const running = typeof isSoundPreviewActive === 'function' && isSoundPreviewActive();
+    stopBtn.hidden = !running;
+  }
+}
+
+function handlePreviewVoiceCountdown() {
+  if (typeof previewVoiceCountdown !== 'function') return;
+  const draftCfg = readCaptureSoundFromAdminUI();
+  previewVoiceCountdown(draftCfg, setSoundPreviewStatusUI).then(() => setSoundPreviewStatusUI(document.getElementById('cfg-sound-preview-status')?.textContent || ''));
+}
+
+function handlePreviewShutterSound() {
+  if (typeof previewShutterSound !== 'function') return;
+  const draftCfg = readCaptureSoundFromAdminUI();
+  previewShutterSound(draftCfg, setSoundPreviewStatusUI);
+}
+
+function handlePreviewCompleteSoundSequence() {
+  if (typeof previewCompleteCaptureSequence !== 'function') return;
+  const draftCfg = readCaptureSoundFromAdminUI();
+  const cdEl = document.getElementById('cfg-sound-cd-receipt') || document.getElementById('cfg-countdown-receipt');
+  const rawSec = cdEl ? parseInt(cdEl.value, 10) : 3;
+  const sec = Number.isFinite(rawSec) ? Math.min(5, Math.max(0, rawSec)) : 3;
+  previewCompleteCaptureSequence(draftCfg, sec, setSoundPreviewStatusUI).then(() => setSoundPreviewStatusUI(document.getElementById('cfg-sound-preview-status')?.textContent || ''));
+}
+
+function stopSoundPreview() {
+  if (typeof cancelAllCaptureAudio === 'function') cancelAllCaptureAudio();
+  setSoundPreviewStatusUI('Preview stopped.');
 }
 
 function toggleDigitalSettings() {
@@ -1732,6 +2039,11 @@ async function saveAdminSettings() {
     config.countdownReceipt = Number.isFinite(n) ? Math.min(15, Math.max(0, n)) : 5;
   }
   config.countdown = config.countdownReceipt ?? 5;
+  const sCd4r = document.getElementById('cfg-sound-cd-4r');
+  if (sCd4r) sCd4r.value = String(config.countdown4r ?? 5);
+  const sCdRec = document.getElementById('cfg-sound-cd-receipt');
+  if (sCdRec) sCdRec.value = String(config.countdownReceipt ?? 5);
+  config.captureSound = readCaptureSoundFromAdminUI();
 
   const rcptOrder = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
   const enabled = {};
@@ -1774,6 +2086,7 @@ async function saveAdminSettings() {
   applyAdminSettings();
   renderStatsAdmin();
   if (typeof updatePrinterPill === 'function') updatePrinterPill();
+  if (typeof commitLiveChangesToActivePreset === 'function') commitLiveChangesToActivePreset();
   const stored = saveConfig();
   showToast(stored
     ? "Settings saved successfully!"
@@ -2638,10 +2951,12 @@ function buildLayoutTiles() {
 
   const rcptMap = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
   const rcptOrder = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
-  const popularId = photoMode ? (adminDefault4RStyle || 'd') : 'receipt';
+  const popularId = photoMode ? (adminDefault4RStyle || 'd') : ((typeof config !== 'undefined' && config.eventDefaultReceiptLayout) || 'receipt');
 
   const allItems = photoMode
-    ? all4RTemplates().filter(t => config.enabled4RTemplates[t.id] !== false)
+    ? all4RTemplates().filter(t => (typeof isEvent4RTemplateAllowedForGuest === 'function'
+        ? isEvent4RTemplateAllowedForGuest(t.id)
+        : config.enabled4RTemplates[t.id] !== false))
         .map(t => {
           const item = {
             id: t.id,
@@ -2655,7 +2970,9 @@ function buildLayoutTiles() {
           item.formatLabel = layoutFormatLabel(true, item);
           return item;
         })
-    : rcptOrder.filter(id => rcptMap[id] && config.enabledLayouts[id] !== false)
+    : rcptOrder.filter(id => rcptMap[id] && (typeof isEventReceiptLayoutAllowedForGuest === 'function'
+        ? isEventReceiptLayoutAllowedForGuest(id)
+        : config.enabledLayouts[id] !== false))
         .map(id => {
           const L = rcptMap[id];
           const label = L.isCustom && L.code ? `${L.code} · ${L.name}` : L.name;
@@ -3105,6 +3422,7 @@ function openLayoutInspect(id) {
 function closeLayoutInspect() {
   const modal = document.getElementById('layout-inspect-modal');
   if (modal) modal.classList.remove('active');
+  if (typeof restoreEventPreviewModalBtn === 'function') restoreEventPreviewModalBtn();
 }
 
 /* =========================================================
@@ -3146,6 +3464,7 @@ function updateStepper(step) {
 // Two-tier admin navigation mapping (7 primary sections -> 13 functional views)
 const ADMIN_SECTIONS = {
   devices:    ['printer', 'print'],
+  events:     ['events'],
   appearance: ['style', 'theme', 'branding', 'display'],
   layouts:    ['designs', 'builder'],
   guestbook:  ['guestbook'],
@@ -3156,6 +3475,7 @@ const ADMIN_SECTIONS = {
 
 const ADMIN_TAB_TO_SECTION = {
   printer: 'devices', print: 'devices',
+  events: 'events',
   style: 'appearance', theme: 'appearance', branding: 'appearance', display: 'appearance',
   designs: 'layouts', builder: 'layouts',
   guestbook: 'guestbook',
@@ -3168,6 +3488,7 @@ let activeAdminTab = 'printer';
 let activeAdminSection = 'devices';
 const adminLastSubTab = {
   devices: 'printer',
+  events: 'events',
   appearance: 'style',
   layouts: 'designs',
   guestbook: 'guestbook',
@@ -3193,6 +3514,9 @@ function switchAdminTab(name, skipDirtyGuard) {
     }
   }
   if (name !== 'printer') stopAdminCamera();
+  if (name !== 'display' && name !== 'events' && typeof cancelAllCaptureAudio === 'function') {
+    cancelAllCaptureAudio();
+  }
 
   const section = ADMIN_TAB_TO_SECTION[name] || 'devices';
   activeAdminTab = name;
@@ -3234,6 +3558,17 @@ function switchAdminTab(name, skipDirtyGuard) {
   });
   if (name === 'builder' && typeof initLayoutBuilder === 'function') {
     requestAnimationFrame(() => initLayoutBuilder());
+  } else if (name === 'display') {
+    if (typeof preloadCaptureAudioAssets === 'function') preloadCaptureAudioAssets();
+    syncCaptureSoundAdminUI();
+    if (typeof loadVoiceRecordingManifest === 'function') {
+      loadVoiceRecordingManifest().then(() => updateVoicePackStatusUI(config.captureSound));
+    }
+  } else if (name === 'events' && typeof renderEventPresetsAdmin === 'function') {
+    requestAnimationFrame(() => renderEventPresetsAdmin());
+    if (typeof loadVoiceRecordingManifest === 'function') {
+      loadVoiceRecordingManifest().then(() => renderEventPresetsAdmin());
+    }
   } else if (name === 'branding' && typeof refreshAdminBrandPreview === 'function') {
     requestAnimationFrame(() => refreshAdminBrandPreview());
   } else if (name === 'designs' && typeof buildDesignUploadGrid === 'function') {
@@ -3359,6 +3694,8 @@ function goToStartPage() {
   if (typeof resetPaymentSession === 'function') resetPaymentSession();
   if (typeof syncPublicPaymentConfig === 'function') syncPublicPaymentConfig();
   resetRetakeState();
+  if (typeof cancelCaptureCountdown === 'function') cancelCaptureCountdown();
+  if (typeof cancelAllCaptureAudio === 'function') cancelAllCaptureAudio();
   stopWebcam();
   if (window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.clearRetainedPhotoReferences === 'function') {
     window.MemoryTabExternalCamera.clearRetainedPhotoReferences();
@@ -3392,17 +3729,44 @@ function beginGuestSession() {
   // wake the photo printer now, so it is ready when the photo is sent
   try { Promise.resolve(window.booth && window.booth.warmPrinter && window.booth.warmPrinter()).catch(() => {}); } catch (e) {}
   statBump('sessions');
-  // fresh guest: start from the admin's defaults, not the previous guest's edits
-  config.printMode = defaultPrintModeNow();
-  config.photo4rStyle = adminDefault4RStyle;
-  selected4RStyle = adminDefault4RStyle;
-  const rcptOrderNow = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
-  selectedLayout = rcptOrderNow.find(id => config.enabledLayouts[id] !== false) || 'receipt';
+  // fresh guest: start from the active event's defaults, not the previous guest's edits
+  const evtSel = (typeof resolveActiveEventDefaultSelection === 'function')
+    ? resolveActiveEventDefaultSelection()
+    : null;
+  if (evtSel) {
+    config.printMode = evtSel.printMode;
+    config.photo4rStyle = evtSel.styleId;
+    selected4RStyle = evtSel.styleId;
+    selectedLayout = evtSel.layoutId;
+  } else {
+    config.printMode = defaultPrintModeNow();
+    config.photo4rStyle = adminDefault4RStyle;
+    selected4RStyle = adminDefault4RStyle;
+    const rcptOrderNow = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
+    selectedLayout = rcptOrderNow.find(id => config.enabledLayouts[id] !== false) || 'receipt';
+  }
   selectedColorMode = 'color';
   clearGuestStickers(true);
   resetGuestPhotoPolish(true);
   resetGuest4RText();
   updatePrintModeUI();
+
+  // Admin Locked mode: guests cannot change design or format, proceed straight to payment/capture
+  if (typeof isEventAdminLocked === 'function' && isEventAdminLocked()) {
+    if (evtSel && !evtSel.allowed4RCount && !evtSel.allowedRcptCount) {
+      showToast('No templates are enabled for the active event. Ask staff for help.');
+      return;
+    }
+    if (typeof statRecordSessionStyle === 'function') {
+      statRecordSessionStyle(isPhoto4RMode() ? 'photo4r' : 'thermal');
+    }
+    if (typeof isPaymentGateActive === 'function' && isPaymentGateActive() && typeof openPaymentGatePage === 'function') {
+      openPaymentGatePage();
+      return;
+    }
+    goToCapturePage();
+    return;
+  }
   goToStylePage();
 }
 
@@ -3423,6 +3787,9 @@ function goToStylePage() {
 }
 
 function printModeAvailable(mode) {
+  if (typeof hasValidTemplatesForPrintMode === 'function') {
+    return hasValidTemplatesForPrintMode(mode);
+  }
   return mode === 'photo4r' ? config.enableColorPhoto !== false : config.enableReceiptStrip !== false;
 }
 
@@ -4072,6 +4439,8 @@ function updateCameraZoomPreview() {
 
 function stopWebcam() {
   guestCamOpToken++;
+  if (typeof cancelCaptureCountdown === 'function') cancelCaptureCountdown();
+  if (typeof cancelAllCaptureAudio === 'function') cancelAllCaptureAudio();
   let stopPromise = Promise.resolve();
   if (window.MemoryTabExternalCamera) {
     if (typeof window.MemoryTabExternalCamera.stopCcapiLiveView === 'function') {
@@ -4105,8 +4474,35 @@ function getShutterSeconds() {
   return Number.isFinite(n) ? Math.min(15, Math.max(0, n)) : 5;
 }
 
+let captureSessionInFlight = false;
+let captureCountdownGeneration = 0;
+let captureCountdownTimer = null;
+let captureCountdownResolve = null;
+
+function cancelCaptureCountdown() {
+  captureCountdownGeneration++;
+  if (captureCountdownTimer) {
+    clearTimeout(captureCountdownTimer);
+    captureCountdownTimer = null;
+  }
+  if (countdownEl) {
+    countdownEl.classList.remove('active');
+    countdownEl.innerText = '';
+  }
+  if (typeof cancelAllCaptureAudio === 'function') cancelAllCaptureAudio();
+  if (typeof captureCountdownResolve === 'function') {
+    const resolveFn = captureCountdownResolve;
+    captureCountdownResolve = null;
+    resolveFn({ cancelled: true });
+  }
+}
+
 // Replace one photo in an already-finished set, then go straight back to print.
 async function runSingleRetake() {
+  if (captureSessionInFlight) return;
+  captureSessionInFlight = true;
+  if (typeof unlockCaptureAudio === 'function') unlockCaptureAudio();
+  if (typeof cancelAllCaptureAudio === 'function') cancelAllCaptureAudio();
   const index = retakeIndex;
   const count = capturedPhotos.length;
   const startBtn = document.getElementById('start-btn');
@@ -4118,10 +4514,12 @@ async function runSingleRetake() {
 
   try {
     progress.innerText = 'Photo ' + (index + 1) + ' of ' + count;
-    await runCountdown(getShutterSeconds());
-    if (currentStep !== 'capture' || retakeIndex !== index) return;
+    const cdRes = await runCountdown(getShutterSeconds());
+    if ((cdRes && cdRes.cancelled) || currentStep !== 'capture' || retakeIndex !== index) return;
+    const effSound = typeof getEffectiveCaptureSoundConfig === 'function' ? getEffectiveCaptureSoundConfig() : null;
     triggerFlash();
-    playShutterSound();
+    if (typeof playCaptureShutter === 'function') playCaptureShutter(effSound);
+    else playShutterSound();
     let shot;
     if (window.MemoryTabExternalCamera && window.MemoryTabExternalCamera.isExternalSourceActive()) {
       try {
@@ -4146,6 +4544,7 @@ async function runSingleRetake() {
     resetRetakeState();
     returnToPrintAfterRetake();
   } finally {
+    captureSessionInFlight = false;
     if (currentStep === 'capture' && retakeIndex === index) {
       // Interrupted (e.g. user left mid-retake): restore controls.
       setCaptureLive(false);
@@ -4157,7 +4556,11 @@ async function runSingleRetake() {
 
 async function startPhotoSession() {
   if (currentStep !== 'capture') return;
+  if (captureSessionInFlight) return;
   if (retakeIndex !== null) { await runSingleRetake(); return; }
+  captureSessionInFlight = true;
+  if (typeof unlockCaptureAudio === 'function') unlockCaptureAudio();
+  if (typeof cancelAllCaptureAudio === 'function') cancelAllCaptureAudio();
   const count = getPhotoCount();
   const startBtn = document.getElementById('start-btn');
   const backBtn = document.getElementById('capture-back-btn');
@@ -4175,10 +4578,12 @@ async function startPhotoSession() {
     for (let i = 0; i < count; i++) {
       if (currentStep !== 'capture') return;
       progress.innerText = `Photo ${i + 1} of ${count}`;
-      await runCountdown(getShutterSeconds());
-      if (currentStep !== 'capture') return; // user left the page mid-session
+      const cdRes = await runCountdown(getShutterSeconds());
+      if ((cdRes && cdRes.cancelled) || currentStep !== 'capture') return; // user left or cancelled mid-countdown
+      const effSound = typeof getEffectiveCaptureSoundConfig === 'function' ? getEffectiveCaptureSoundConfig() : null;
       triggerFlash();
-      playShutterSound();
+      if (typeof playCaptureShutter === 'function') playCaptureShutter(effSound);
+      else playShutterSound();
       if (window.MemoryTabExternalCamera && window.MemoryTabExternalCamera.isExternalSourceActive()) {
         try {
           const extShot = await window.MemoryTabExternalCamera.capturePhotoboothShot(video);
@@ -4206,6 +4611,7 @@ async function startPhotoSession() {
     if (currentStep !== 'capture') return;
     goToPrintPage();
   } finally {
+    captureSessionInFlight = false;
     if (currentStep === 'capture') {
       // Only reached when the session was interrupted before handoff.
       setCaptureLive(false);
@@ -4216,42 +4622,85 @@ async function startPhotoSession() {
 }
 
 function runCountdown(seconds) {
+  cancelCaptureCountdown();
   return new Promise((resolve) => {
-    if (!countdownEl) { resolve(); return; }
+    const gen = captureCountdownGeneration;
+    captureCountdownResolve = resolve;
+    const finish = (cancelled) => {
+      if (gen !== captureCountdownGeneration) return;
+      if (captureCountdownTimer) {
+        clearTimeout(captureCountdownTimer);
+        captureCountdownTimer = null;
+      }
+      if (countdownEl) {
+        countdownEl.classList.remove('active');
+        countdownEl.innerText = '';
+      }
+      captureCountdownResolve = null;
+      resolve({ cancelled: !!cancelled });
+    };
+
+    const effSound = typeof getEffectiveCaptureSoundConfig === 'function' ? getEffectiveCaptureSoundConfig() : null;
     let count = Math.max(0, parseInt(seconds, 10) || 0);
-    if (count <= 0) {
-      countdownEl.classList.remove('active');
-      countdownEl.innerText = '';
-      resolve();
+    if (!countdownEl || count <= 0) {
+      if (effSound && effSound.profile !== 'silent' && effSound.voiceEnabled && effSound.voiceSmileEnabled && typeof playVoiceSmileAnnouncement === 'function') {
+        playVoiceSmileAnnouncement(effSound, { timeoutMs: 750 }).then(() => finish(currentStep !== 'capture'));
+        return;
+      }
+      finish(currentStep !== 'capture');
       return;
     }
+
     const showNum = (n) => {
       countdownEl.classList.remove('active');
       countdownEl.innerText = n;
       void countdownEl.offsetWidth;
       countdownEl.classList.add('active');
     };
-    showNum(count);
-    playBeepSound(count === 1);
-    const timer = setInterval(() => {
+
+    const tick = () => {
+      if (gen !== captureCountdownGeneration) return;
       if (currentStep !== 'capture') {
-        clearInterval(timer);
-        countdownEl.classList.remove('active');
-        countdownEl.innerText = '';
-        resolve();
+        cancelCaptureCountdown();
         return;
       }
-      count--;
       if (count > 0) {
-        showNum(count);
-        playBeepSound(count === 1);
+        const current = count;
+        const startedAt = Date.now();
+        showNum(current);
+        count--;
+        const cuePromise = typeof playCountdownCue === 'function'
+          ? playCountdownCue(current, effSound, { timeoutMs: 1800, fallbackBeep: true })
+          : Promise.resolve(playBeepSound(current === 1));
+        Promise.resolve(cuePromise).then((res) => {
+          if (gen !== captureCountdownGeneration) return;
+          if (currentStep !== 'capture') {
+            cancelCaptureCountdown();
+            return;
+          }
+          const playedRealVoice = res && (res.method === 'voice-buffer' || res.method === 'voice-html');
+          const elapsed = Date.now() - startedAt;
+          const waitMs = playedRealVoice ? Math.max(360, 1000 - elapsed) : Math.max(0, 1000 - elapsed);
+          captureCountdownTimer = setTimeout(tick, waitMs);
+        });
       } else {
-        clearInterval(timer);
-        countdownEl.classList.remove('active');
-        countdownEl.innerText = '';
-        resolve();
+        if (countdownEl) {
+          countdownEl.classList.remove('active');
+          countdownEl.innerText = '';
+        }
+        const hasAnn = effSound && effSound.profile !== 'silent' && effSound.voiceEnabled &&
+          (effSound.voiceFinalAnnouncement ? effSound.voiceFinalAnnouncement !== 'none' : !!effSound.voiceSmileEnabled);
+        if (hasAnn && typeof playVoiceSmileAnnouncement === 'function') {
+          playVoiceSmileAnnouncement(effSound, { timeoutMs: 2600 }).then(() => {
+            if (gen !== captureCountdownGeneration) return;
+            finish(currentStep !== 'capture');
+          });
+        } else {
+          finish(false);
+        }
       }
-    }, 1000);
+    };
+    tick();
   });
 }
 
@@ -6164,6 +6613,12 @@ window.onload = async () => {
   // First launch: guide the buyer through branding, security and delivery.
   if (config.setupComplete !== true) openSetupWizard(true);
   if (typeof initMemoryTabLicense === 'function') await initMemoryTabLicense();
+  if (typeof loadVoiceRecordingManifest === 'function') {
+    loadVoiceRecordingManifest().then(() => {
+      updateVoicePackStatusUI(config.captureSound);
+      if (typeof renderEventPresetsAdmin === 'function') renderEventPresetsAdmin();
+    });
+  }
 };
 
 function adjustPrintQty(change) {
