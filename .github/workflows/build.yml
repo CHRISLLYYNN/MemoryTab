@@ -33,7 +33,23 @@ jobs:
 
       - name: Verify bundled web app
         run: |
-          find build/Build/Products/Release-iphoneos/Encantar.app -name index.html -print
+          APP=build/Build/Products/Release-iphoneos/Encantar.app
+          for ASSET in \
+            "index.html" \
+            "js/license.js" \
+            "vendor/licenseseat.min.js" \
+            "js/layout-builder.js" \
+            "js/guestbook.js" \
+            "js/event-presets.js" \
+            "js/signature-collections.js" \
+            "js/photo-vault.js" \
+            "js/external-camera.js"; do
+            find "$APP" -path "*/$ASSET" -print | grep -q . || {
+              echo "::error::Missing required bundled web asset: $ASSET"
+              exit 1
+            }
+            echo "  OK: $ASSET"
+          done
 
       - name: Verify app icon
         run: |

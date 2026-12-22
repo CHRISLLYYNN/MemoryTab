@@ -385,6 +385,21 @@ final class ExternalCameraManager {
         purgeTempDirectory()
     }
 
+    func purgeExpiredTempFiles() {
+        let now = Date()
+        var expired: [TempFileEntry] = []
+        stateLock.lock()
+        for (token, entry) in tempFiles where now.timeIntervalSince(entry.createdAt) > tempFileTtlSeconds {
+            if let removed = tempFiles.removeValue(forKey: token) {
+                expired.append(removed)
+            }
+        }
+        stateLock.unlock()
+        for entry in expired {
+            try? FileManager.default.removeItem(at: entry.url)
+        }
+    }
+
     // MARK: - Task & Temp File Helpers
 
     private func registerTask(key: String, scope: String, task: URLSessionTask) {

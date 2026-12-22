@@ -21,7 +21,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = window
     }
 
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        LocalServer.shared.start()
+    }
+
     func sceneDidBecomeActive(_ scene: UIScene) {
+        LocalServer.shared.start()
         guard !didSyncInitialOrientation, let windowScene = scene as? UIWindowScene else { return }
         didSyncInitialOrientation = true
         // iPadOS 26 can restore the previous (landscape) window shape even when

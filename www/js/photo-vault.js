@@ -618,8 +618,12 @@
     });
   }
 
+  const PV_PAGE_SIZE = 24;
+  let pvVisibleCount = PV_PAGE_SIZE;
+
   window.setPhotoVaultStatusFilter = function (status) {
     pvFilterStatus = (status === 'queued' || status === 'uploaded' || status === 'local') ? status : 'all';
+    pvVisibleCount = PV_PAGE_SIZE;
     document.querySelectorAll('.pv-filter-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.pvFilter === pvFilterStatus);
     });
@@ -628,10 +632,11 @@
 
   window.setPhotoVaultEventFilter = function (val) {
     pvFilterEvent = val || 'all';
+    pvVisibleCount = PV_PAGE_SIZE;
     renderPhotoVaultAdmin();
   };
 
-  window.renderPhotoVaultAdmin = async function () {
+  const renderPhotoVaultAdmin = window.renderPhotoVaultAdmin = async function () {
     revokeVaultObjectUrls();
     const listEl = document.getElementById('pv-admin-list');
     if (!listEl) return;
@@ -717,7 +722,8 @@
       return;
     }
 
-    filtered.forEach(item => {
+    const visibleItems = filtered.slice(0, pvVisibleCount);
+    visibleItems.forEach(item => {
       const card = document.createElement('div');
       card.className = 'gb-admin-item pv-admin-item';
 
@@ -798,6 +804,7 @@
         img.src = url;
         img.alt = `${lbl} output for ${item.sessionId}`;
         img.loading = 'lazy';
+        img.decoding = 'async';
         const cap = document.createElement('span');
         cap.className = 'pv-thumb-cap';
         cap.textContent = lbl;
@@ -809,7 +816,34 @@
       card.appendChild(thumbs);
       listEl.appendChild(card);
     });
+
+    if (filtered.length > visibleItems.length) {
+      const moreWrap = document.createElement('div');
+      moreWrap.className = 'pv-load-more-wrap';
+      const remaining = filtered.length - visibleItems.length;
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'btn-secondary';
+      moreBtn.textContent = `Show More Sessions (${remaining} more)`;
+      moreBtn.onclick = () => {
+        pvVisibleCount += PV_PAGE_SIZE;
+        return renderPhotoVaultAdmin();
+      };
+      moreWrap.appendChild(moreBtn);
+      listEl.appendChild(moreWrap);
+    }
   };
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('boothMemoryWarning', () => {
+      if (!isVaultTabVisible()) {
+        revokeVaultObjectUrls();
+        const listEl = document.getElementById('pv-admin-list');
+        if (listEl) listEl.innerHTML = '';
+        pvVisibleCount = PV_PAGE_SIZE;
+      }
+    });
+  }
 
   window.downloadVaultAsset = async function (sessionId, kind) {
     const rec = await dbGetSession(sessionId);

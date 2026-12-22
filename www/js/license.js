@@ -128,9 +128,12 @@ async function resolvePersistentLicenseDevice() {
       const info = await booth.getLicenseDeviceInfo();
       if (info && info.deviceId) {
         try { localStorage.setItem(LICENSE_LOCAL_DEVICE_KEY, String(info.deviceId)); } catch {}
+        const fallbackName = (typeof window !== 'undefined' && window.boothNativeInfo && window.boothNativeInfo.platform === 'android')
+          ? 'MemoryTab Android'
+          : 'MemoryTab iPad';
         return {
           deviceId: String(info.deviceId),
-          deviceName: String(info.deviceName || 'MemoryTab iPad').slice(0, 200),
+          deviceName: String(info.deviceName || fallbackName).slice(0, 200),
           model: String(info.model || ''),
           systemName: String(info.systemName || ''),
           systemVersion: String(info.systemVersion || ''),
@@ -366,13 +369,13 @@ function formatLicenseError(err, fallbackMsg) {
     return 'This license key or offline token has expired. Connect to the internet to revalidate.';
   }
   if (code === 'clock_tamper') {
-    return 'Device clock appears to have moved backwards. Verify iPad Date & Time and connect to the internet.';
+    return 'Device clock appears to have moved backwards. Verify device Date & Time and connect to the internet.';
   }
   if (code === 'offline_expired' || code === 'grace_period_expired') {
     return 'The 30-day offline grace window has ended. Connect to the internet to revalidate this seat.';
   }
   if (code === 'not_yet_valid') {
-    return 'Offline token is not yet valid. Check iPad Date & Time settings.';
+    return 'Offline token is not yet valid. Check device Date & Time settings.';
   }
   if (code === 'signature_invalid' || code === 'token_mismatch') {
     return 'Cached offline token failed cryptographic verification. Connect to the internet to resync.';

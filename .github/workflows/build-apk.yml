@@ -127,7 +127,12 @@ jobs:
             "assets/index.html" \
             "assets/js/license.js" \
             "assets/vendor/licenseseat.min.js" \
-            "assets/js/layout-builder.js"; do
+            "assets/js/layout-builder.js" \
+            "assets/js/guestbook.js" \
+            "assets/js/event-presets.js" \
+            "assets/js/signature-collections.js" \
+            "assets/js/photo-vault.js" \
+            "assets/js/external-camera.js"; do
             unzip -l "$TARGET_APK" | grep -F "$ASSET" >/dev/null || {
               echo "::error::Missing required bundled asset: $ASSET"
               exit 1

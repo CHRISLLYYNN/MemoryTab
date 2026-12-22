@@ -985,8 +985,13 @@ function buildAdminLayoutToggles() {
   });
   if (typeof renderThemeStudio === 'function') renderThemeStudio();
 
-  renderLayoutReceiptOrderList();
-  renderLayout4ROrderList();
+  const designsCard = document.querySelector('#admin-grid .admin-card[data-group="designs"]');
+  const canBuildDesignGrid = (typeof isAdminOpen !== 'undefined' && isAdminOpen && typeof activeAdminTab === 'string' && activeAdminTab === 'designs')
+    || (designsCard && designsCard.hidden === false);
+  if (canBuildDesignGrid || (document.getElementById('layout-toggle-grid') || document.getElementById('layout4r-toggle-grid'))) {
+    renderLayoutReceiptOrderList();
+    renderLayout4ROrderList();
+  }
 
   const sel = document.getElementById('cfg-frame-override');
   sel.innerHTML = '<option value="auto">Auto (each layout uses its own style)</option>';
@@ -996,7 +1001,9 @@ function buildAdminLayoutToggles() {
     opt.textContent = FRAME_STYLES[key];
     sel.appendChild(opt);
   });
-  buildDesignUploadGrid();
+  if (canBuildDesignGrid) {
+    buildDesignUploadGrid();
+  }
   buildTemplateWordsUI();
 }
 
@@ -1572,12 +1579,14 @@ function syncAdminFields() {
   const fs = document.getElementById('lbl-footer-size');
   if (hs) hs.innerText = config.customHeaderSize;
   if (fs) fs.innerText = config.customFooterSize;
-  renderLayoutReceiptOrderList();
-  renderLayout4ROrderList();
-  all4RTemplates().forEach(t => {
-    const chk = document.getElementById('chk4r-' + t.id);
-    if (chk) chk.checked = config.enabled4RTemplates[t.id] !== false;
-  });
+  if (document.getElementById('layout-toggle-grid')) renderLayoutReceiptOrderList();
+  if (document.getElementById('layout4r-toggle-grid')) {
+    renderLayout4ROrderList();
+    all4RTemplates().forEach(t => {
+      const chk = document.getElementById('chk4r-' + t.id);
+      if (chk) chk.checked = config.enabled4RTemplates[t.id] !== false;
+    });
+  }
   if (typeof syncGuestbookAdminFields === 'function') syncGuestbookAdminFields();
 }
 
@@ -3137,6 +3146,9 @@ function buildDesignUploadGrid() {
   const rankMapRcpt = new Map();
   orderRcpt.forEach((id, i) => rankMapRcpt.set(id, i));
 
+  const catalogMap = new Map();
+  all.forEach(item => catalogMap.set(item.id, item));
+
   const pendingPreviewIds = [];
   filtered.forEach((t, idx) => {
     const isGuestVis = isDesignVisibleToGuests(t);
@@ -3222,31 +3234,43 @@ function buildDesignUploadGrid() {
       ? (typeof thumb4RCache !== 'undefined' && !!thumb4RCache[t.id])
       : (typeof thumbReceiptCache !== 'undefined' && !!thumbReceiptCache[`${pw}:${t.id}`]);
     if (isCached || idx < 8 || t.id === selectedDesignId) {
-      updateDesignPreview(t.id);
+      updateDesignPreview(t.id, t);
     } else {
       pendingPreviewIds.push(t.id);
     }
   });
-  queueDesignPreviews(pendingPreviewIds);
+  queueDesignPreviews(pendingPreviewIds, catalogMap);
   refreshDesignInspector();
 }
 
 let designPreviewQueueRaf = 0;
-function queueDesignPreviews(ids) {
+function cancelDesignPreviewQueue() {
   if (designPreviewQueueRaf) {
     cancelAnimationFrame(designPreviewQueueRaf);
     designPreviewQueueRaf = 0;
   }
+}
+
+function queueDesignPreviews(ids, prebuiltCatalogMap) {
+  cancelDesignPreviewQueue();
   const list = Array.isArray(ids) ? ids.slice() : [];
   if (!list.length) return;
+  let catalogMap = prebuiltCatalogMap instanceof Map ? prebuiltCatalogMap : null;
   let i = 0;
   const step = () => {
     designPreviewQueueRaf = 0;
     const grid = document.getElementById('design-upload-grid');
     if (!grid || !document.body.contains(grid)) return;
+    const card = typeof grid.closest === 'function' ? grid.closest('.admin-card') : null;
+    if (card && card.hidden) return;
+    if (!catalogMap) {
+      catalogMap = new Map();
+      getDesignLibraryCatalog().forEach(item => catalogMap.set(item.id, item));
+    }
     let count = 0;
     while (i < list.length && count < 3) {
-      updateDesignPreview(list[i++]);
+      const id = list[i++];
+      updateDesignPreview(id, catalogMap.get(id));
       count++;
     }
     if (i < list.length) {
@@ -3256,11 +3280,11 @@ function queueDesignPreviews(ids) {
   designPreviewQueueRaf = requestAnimationFrame(step);
 }
 
-function updateDesignPreview(id) {
+function updateDesignPreview(id, preloadedTpl) {
   const img = document.getElementById('design-preview-' + id);
   const tile = document.getElementById('design-tile-' + id);
   const metaLine = document.getElementById('design-meta-' + id);
-  const tpl = getDesignLibraryCatalog().find(x => x.id === id);
+  const tpl = preloadedTpl || getDesignLibraryCatalog().find(x => x.id === id);
   if (!tpl) return;
   const is4R = !!tpl.is4R;
   if (is4R) {
@@ -3283,10 +3307,16 @@ function updateDesignPreview(id) {
 }
 
 function refreshDesignPreviews() {
-  const ids = getDesignLibraryCatalog().map(t => t.id);
+  const grid = document.getElementById('design-upload-grid');
+  const card = grid && typeof grid.closest === 'function' ? grid.closest('.admin-card') : null;
+  if (!grid || (card && card.hidden)) return;
+  const all = getDesignLibraryCatalog();
+  const catalogMap = new Map();
+  all.forEach(item => catalogMap.set(item.id, item));
+  const ids = all.map(t => t.id);
   const immediate = ids.slice(0, 8);
-  immediate.forEach(id => updateDesignPreview(id));
-  queueDesignPreviews(ids.slice(8));
+  immediate.forEach(id => updateDesignPreview(id, catalogMap.get(id)));
+  queueDesignPreviews(ids.slice(8), catalogMap);
   refreshDesignInspector();
 }
 
@@ -3875,11 +3905,15 @@ function getLayoutThumbFast(photoMode, id, forceCompute) {
   return (forceCompute && typeof makeLayoutThumb === 'function') ? makeLayoutThumb(id) : '';
 }
 
-function scheduleLayoutThumbQueue(photoMode, items) {
+function cancelLayoutThumbQueue() {
   if (layoutThumbQueueRaf) {
     cancelAnimationFrame(layoutThumbQueueRaf);
     layoutThumbQueueRaf = 0;
   }
+}
+
+function scheduleLayoutThumbQueue(photoMode, items) {
+  cancelLayoutThumbQueue();
   const pending = (items || []).filter(item => !item.thumb);
   if (!pending.length) return;
   let cursor = 0;
@@ -3887,6 +3921,12 @@ function scheduleLayoutThumbQueue(photoMode, items) {
     layoutThumbQueueRaf = 0;
     const grid = document.getElementById('layout-grid');
     if (!grid || !document.body.contains(grid)) return;
+    if (typeof isAdminOpen !== 'undefined' && isAdminOpen) return;
+    const pageLayout = document.getElementById('page-layout');
+    if (pageLayout && pageLayout.classList && typeof pageLayout.classList.contains === 'function'
+        && currentStep !== 'layout' && !pageLayout.classList.contains('active')) {
+      return;
+    }
     let built = 0;
     while (cursor < pending.length && built < 2) {
       const item = pending[cursor++];
@@ -4597,6 +4637,8 @@ function switchAdminTab(name, skipDirtyGuard) {
     }
   }
   if (name !== 'printer') stopAdminCamera();
+  if (name !== 'designs' && typeof cancelDesignPreviewQueue === 'function') cancelDesignPreviewQueue();
+  if (name !== 'guestbook' && typeof window.stopGuestbookAdminMedia === 'function') window.stopGuestbookAdminMedia();
   if (name !== 'display' && name !== 'events' && typeof cancelAllCaptureAudio === 'function') {
     cancelAllCaptureAudio();
   }
@@ -4692,6 +4734,8 @@ function showStep(step) {
   stopAdminCamera();
   closeConfirmLeave(false);
   if (step !== 'guestbook' && typeof cleanupGuestbookSession === 'function') cleanupGuestbookSession();
+  if (step !== 'layout' && typeof cancelLayoutThumbQueue === 'function') cancelLayoutThumbQueue();
+  if (typeof cancelDesignPreviewQueue === 'function') cancelDesignPreviewQueue();
   if (typeof closeLayoutInspect === 'function') closeLayoutInspect();
   hideAllPages();
   clearQrTimer();
@@ -4779,6 +4823,7 @@ function goHomeWithConfirm() {
 
 function goToStartPage() {
   clearTimeout(idleTimer);
+  if (typeof window.stopGuestbookAdminMedia === 'function') window.stopGuestbookAdminMedia();
   if (typeof cleanupGuestbookSession === 'function') cleanupGuestbookSession();
   if (typeof resetPaymentSession === 'function') resetPaymentSession();
   if (typeof syncPublicPaymentConfig === 'function') syncPublicPaymentConfig();
@@ -4793,6 +4838,15 @@ function goToStartPage() {
   clearGuestStickers(true);
   resetGuestPhotoPolish(true);
   resetSessionAssets();
+  const printTarget = document.getElementById('print-image-target');
+  if (printTarget) printTarget.innerHTML = '';
+  const stripCanvas = document.getElementById('booth-strip-canvas');
+  if (stripCanvas && stripCanvas.width > 1) {
+    stripCanvas.width = 1;
+    stripCanvas.height = 1;
+  }
+  const qrDisplay = document.getElementById('qrcode-display') || document.getElementById('qrcode');
+  if (qrDisplay) qrDisplay.innerHTML = '';
   // every new guest starts from the admin's default choice
   config.printMode = defaultPrintModeNow();
   config.photo4rStyle = adminDefault4RStyle;
@@ -5398,22 +5452,25 @@ function startCameraPreview(key, sourceVideo, canvasId, getZoom) {
   stopCameraPreview(key);
   const canvas = document.getElementById(canvasId);
   if (!canvas || !sourceVideo) return;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d');
   const wrapper = canvas.parentElement;
-  const state = { raf: 0, active: true };
+  const state = { raf: 0, active: true, lastDrawTs: 0 };
   cameraPreviewLoops[key] = state;
-  const draw = () => {
+  const draw = (ts) => {
     if (!state.active) return;
     if (wrapper && sourceVideo.readyState >= 2) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.max(1, Math.round((wrapper.clientWidth || 1) * dpr));
-      const h = Math.max(1, Math.round((wrapper.clientHeight || 1) * dpr));
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
+      if (!ts || !state.lastDrawTs || (ts - state.lastDrawTs) >= 30) {
+        state.lastDrawTs = ts || performance.now();
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        const w = Math.max(1, Math.round((wrapper.clientWidth || 1) * dpr));
+        const h = Math.max(1, Math.round((wrapper.clientHeight || 1) * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        const zoom = typeof getZoom === 'function' ? getZoom() : 1;
+        drawCameraFrameToContext(ctx, w, h, sourceVideo, zoom);
       }
-      const zoom = typeof getZoom === 'function' ? getZoom() : 1;
-      drawCameraFrameToContext(ctx, w, h, sourceVideo, zoom);
     }
     state.raf = requestAnimationFrame(draw);
   };
@@ -7034,9 +7091,17 @@ function getEpsonBorderMarginPct() {
   return Math.max(0, Math.min(12, raw));
 }
 
+function isAndroidPlatform() {
+  return !!(
+    (typeof window !== 'undefined' && window.boothNativeInfo && window.boothNativeInfo.platform === 'android') ||
+    (typeof window !== 'undefined' && window.booth && typeof window.booth.discoverPhoto4RPrinters === 'function')
+  );
+}
+
 function syncPhotoPrinterAdminUI() {
   const profile = getPhotoPrinterProfile();
   const isEpson = profile === 'epson_l8050';
+  const isAndroid = isAndroidPlatform();
   document.querySelectorAll('.printer-profile-btn[data-printer-profile]').forEach(btn => {
     const active = btn.getAttribute('data-printer-profile') === profile;
     btn.classList.toggle('active', active);
@@ -7049,15 +7114,27 @@ function syncPhotoPrinterAdminUI() {
 
   const hintEl = document.getElementById('admin-photo-printer-hint');
   if (hintEl) {
-    hintEl.textContent = isEpson
-      ? 'Prints full-bleed borderless 4 × 6 photos to any AirPrint-compatible printer (e.g. Epson EcoTank L8050, Canon PIXMA, HP, Brother) over Wi-Fi, with Share Sheet fallback for printer apps.'
-      : 'Colour photos print through Apple AirPrint over Wi-Fi. Keep the Canon SELPHY CP1500 and the iPad on the same Wi-Fi network.';
+    if (isAndroid) {
+      hintEl.textContent = isEpson
+        ? 'Prints full-bleed borderless 4 × 6 photos over USB-C/OTG or Wi-Fi via Android Print Service (Epson EcoTank L8050, Canon, HP, Brother, Mopria), with Share fallback for printer apps.'
+        : 'Colour photos print over USB-C/OTG or Wi-Fi via Android Print Service. Keep the Canon SELPHY CP1500 connected on USB or the same Wi-Fi network.';
+    } else {
+      hintEl.textContent = isEpson
+        ? 'Prints full-bleed borderless 4 × 6 photos to any AirPrint-compatible printer (e.g. Epson EcoTank L8050, Canon PIXMA, HP, Brother) over Wi-Fi, with Share Sheet fallback for printer apps.'
+        : 'Colour photos print through Apple AirPrint over Wi-Fi. Keep the Canon SELPHY CP1500 and the iPad on the same Wi-Fi network.';
+    }
   }
   const guideEl = document.getElementById('admin-photo-printer-guide');
   if (guideEl) {
-    guideEl.innerHTML = isEpson
-      ? 'First time: tap <b>Send 4 × 6 Test Print</b>, select your printer and choose <b>4 × 6 in / 10 × 15 cm Borderless</b>. If AirPrint trims edges or hides the printer on your network, tap <b>Share to Printer App</b> to print straight through your printer&apos;s app (e.g. Epson Smart Panel, Canon PRINT, HP Smart).'
-      : 'First time: print a colour photo, choose <b>Canon SELPHY CP1500</b> in the AirPrint sheet and pick <b>4 × 6 in / 10 × 15 cm</b> paper. The app remembers it for later guests.';
+    if (isAndroid) {
+      guideEl.innerHTML = isEpson
+        ? 'First time: tap <b>Scan USB &amp; Wi-Fi 4 × 6 Printers</b> (or <b>Send 4 × 6 Test Print</b>), choose your printer, and select <b>4 × 6 in / 10 × 15 cm Borderless</b>. If needed, tap <b>Share 4 × 6 Test to Printer App</b> (e.g. Epson Smart Panel or Canon PRINT).'
+        : 'First time: tap <b>Scan USB &amp; Wi-Fi 4 × 6 Printers</b> or print a colour photo, choose <b>Canon SELPHY CP1500</b> in the Android Print Service dialog, and pick <b>4 × 6 in / 10 × 15 cm</b> paper.';
+    } else {
+      guideEl.innerHTML = isEpson
+        ? 'First time: tap <b>Send 4 × 6 Test Print</b>, select your printer and choose <b>4 × 6 in / 10 × 15 cm Borderless</b>. If AirPrint trims edges or hides the printer on your network, tap <b>Share to Printer App</b> to print straight through your printer&apos;s app (e.g. Epson Smart Panel, Canon PRINT, HP Smart).'
+        : 'First time: print a colour photo, choose <b>Canon SELPHY CP1500</b> in the AirPrint sheet and pick <b>4 × 6 in / 10 × 15 cm</b> paper. The app remembers it for later guests.';
+    }
   }
 }
 
@@ -7397,7 +7474,8 @@ function build4RTestSheetCanvas() {
   ctx.font = "700 62px 'Space Grotesk', sans-serif";
   ctx.fillText((config.eventTitle || 'Memory Tab').slice(0, 24), 600, 300);
   ctx.font = "400 38px 'Space Grotesk', sans-serif";
-  ctx.fillText(isEpson ? 'Borderless 4 × 6 · AirPrint test' : 'Canon SELPHY · 4 × 6 AirPrint test', 600, 372);
+  const transportLabel = isAndroidPlatform() ? '4 × 6 print test' : '4 × 6 AirPrint test';
+  ctx.fillText(isEpson ? `Borderless 4 × 6 · ${transportLabel}` : `Canon SELPHY · ${transportLabel}`, 600, 372);
   const bars = ['#e8341c', '#ffc400', '#2ed573', '#2f93bd', '#7f62d9', '#f0589f'];
   bars.forEach((col, i) => { ctx.fillStyle = col; ctx.fillRect(120 + i * 160, 500, 160, 240); });
   const grad = ctx.createLinearGradient(120, 820, 1080, 820);
@@ -7449,7 +7527,7 @@ async function testAirPrint() {
   setStatus('Opening the system print dialog…', 'var(--text-muted)');
   try {
     await browserPrint(c, true);
-    setStatus('Print dialog closed. In the built iPad app this goes straight to AirPrint.', 'var(--text-muted)');
+    setStatus('Print dialog closed. In the native iPad/Android app this routes straight to your 4 × 6 printer.', 'var(--text-muted)');
   } catch (e) {
     setStatus('Could not open the print dialog: ' + (e && e.message ? e.message : e), '#ff4757');
   }
@@ -7481,7 +7559,7 @@ async function forgetSelphy() {
     return;
   }
   if (!window.booth || typeof window.booth.forgetPrinter !== 'function') {
-    setStatus('Saved AirPrint printers can only be cleared inside the built iPad app.', 'var(--text-muted)');
+    setStatus('Saved 4 × 6 printers can only be cleared inside the native app.', 'var(--text-muted)');
     return;
   }
   try {
@@ -7753,7 +7831,7 @@ async function printStripInner() {
       ? `${partial}Printing was cancelled. Tap Print again whenever you are ready.${shareHint}`
       : (failure.reason === 'disconnected'
         ? `${partial}The printer isn't responding right now. Please ask the host for a hand - it may need to be switched on or moved closer.${shareHint}`
-        : `${partial}The printer didn't accept the print over AirPrint.${shareHint}`));
+        : `${partial}${isAndroidPlatform() ? "The printer didn't accept the 4 × 6 print job." : "The printer didn't accept the print over AirPrint."}${shareHint}`));
     setPrintButtonsBusy(false);
     printBtn.innerText = '🔄 Try printing again';
     updatePrintLimitUI();
@@ -7854,10 +7932,8 @@ window.onload = async () => {
   updatePrinterPill();
   renderStatsAdmin();
   tryRestorePairedPrinter();   // quietly reconnect to the remembered printer where the browser allows it
-  // once the canvas fonts are really loaded, redraw the tile previews with them
+  // once the canvas fonts are really loaded, mark font readiness cleanly
   await preloadCanvasFonts();
-  buildLayoutTiles();
-  renderCanvas();
   // First launch: guide the buyer through branding, security and delivery.
   if (config.setupComplete !== true) openSetupWizard(true);
   if (typeof initMemoryTabLicense === 'function') await initMemoryTabLicense();
@@ -7868,6 +7944,22 @@ window.onload = async () => {
     });
   }
 };
+
+window.addEventListener('boothMemoryWarning', () => {
+  if (typeof cancelLayoutThumbQueue === 'function') cancelLayoutThumbQueue();
+  if (typeof cancelDesignPreviewQueue === 'function') cancelDesignPreviewQueue();
+  if (typeof clear4RThumbCache === 'function') clear4RThumbCache();
+  if (typeof clearReceiptThumbCache === 'function') clearReceiptThumbCache();
+  filteredPhotoCache = new WeakMap();
+  if (typeof layoutTileCatalog !== 'undefined' && Array.isArray(layoutTileCatalog) && currentStep !== 'layout') {
+    layoutTileCatalog.forEach(item => { if (item) item.thumb = ''; });
+    lastBuiltPrintMode = null;
+  }
+  if (currentStep === 'start' && !isAdminOpen
+      && window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.clearRetainedPhotoReferences === 'function') {
+    window.MemoryTabExternalCamera.clearRetainedPhotoReferences();
+  }
+});
 
 function adjustPrintQty(change) {
   const max = Math.max(1, maxCopiesNow());

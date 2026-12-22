@@ -1852,12 +1852,15 @@ function drawBuilderPixels() {
   if (!canvas || !box) return null;
 
   const m = builderStageMetrics();
-  canvas.width = m.pageW;
-  canvas.height = m.pageH;
+  if (canvas.width !== m.pageW || canvas.height !== m.pageH) {
+    canvas.width = m.pageW;
+    canvas.height = m.pageH;
+  }
   box.style.width = m.dispW + 'px';
   box.style.height = m.dispH + 'px';
 
   const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, m.pageW, m.pageH);
   if (typeof drawCustomLayoutBackdrop === 'function') {
     drawCustomLayoutBackdrop(ctx, builderDraft, m.pageW, m.pageH, { isReceipt: builderDraft.size === 'receipt' });
   } else {
@@ -3654,7 +3657,7 @@ function builderOpenCatalogTemplate(id, is4R, skipGuard) {
   builderCropPanMode = false;
   const firstSel = (builderDraft.items || []).find(i => i.type === 'slot') || (builderDraft.items || [])[0];
   builderSetSelection(firstSel ? [firstSel.id] : []);
-  builderSavedSnap = JSON.stringify(builderDraft);
+  builderSavedSnap = builderSnapEncode(builderDraft);
   builderSyncBgCache();
   builderSyncMetaInputs();
   builderRenderSavedList();
@@ -3862,7 +3865,7 @@ function builderOpenSignatureTemplate(id, skipGuard) {
   builderCropPanMode = false;
   const firstSlot = (builderDraft.items || []).find(i => i.type === 'slot');
   builderSetSelection(firstSlot ? [firstSlot.id] : (builderDraft.items[0] ? [builderDraft.items[0].id] : []));
-  builderSavedSnap = JSON.stringify(builderDraft);
+  builderSavedSnap = builderSnapEncode(builderDraft);
   builderSyncBgCache();
   builderSyncMetaInputs();
   builderRenderSavedList();
@@ -3909,7 +3912,7 @@ function builderRenderSavedList() {
 }
 
 function builderSyncAfterChange(savedId) {
-  if (builderDraft) builderSavedSnap = JSON.stringify(builderDraft);
+  if (builderDraft) builderSavedSnap = builderSnapEncode(builderDraft);
   updateBuilderStatus();
   if (typeof thumb4RCache === 'object') Object.keys(thumb4RCache).forEach(k => delete thumb4RCache[k]);
   if (typeof clearReceiptThumbCache === 'function') clearReceiptThumbCache();
@@ -3987,7 +3990,7 @@ async function builderSaveLayout() {
     if (typeof normalizeCustomLayout === 'function') normalizeCustomLayout(toSave);
     if (typeof clear4RThumbCache === 'function') clear4RThumbCache();
     if (typeof clearReceiptThumbCache === 'function') clearReceiptThumbCache();
-    builderSavedSnap = JSON.stringify(builderDraft);
+    builderSavedSnap = builderSnapEncode(builderDraft);
     updateBuilderStatus();
     await persistHeavyConfig();
     if (typeof saveConfig === 'function') saveConfig();
@@ -4247,7 +4250,7 @@ function builderRestoreAutosaveDraft() {
   if (savedCopy) {
     const withBg = builderClone(savedCopy);
     withBg.bgImageData = (config.layoutDesigns4R && config.layoutDesigns4R[savedCopy.id]) || '';
-    builderSavedSnap = JSON.stringify(withBg);
+    builderSavedSnap = builderSnapEncode(withBg);
   }
   builderSetSelection(builderDraft.items[0] ? [builderDraft.items[0].id] : []);
   builderSyncBgCache();
@@ -4286,7 +4289,7 @@ async function builderResolveUnsaved(choice) {
     const ok = await builderSaveLayout();
     if (!ok) return;
   } else if (choice === 'discard') {
-    if (builderDraft) builderSavedSnap = JSON.stringify(builderDraft);
+    if (builderDraft) builderSavedSnap = builderSnapEncode(builderDraft);
     updateBuilderStatus();
   }
   if (cb) cb();
@@ -4657,6 +4660,56 @@ let builderLastSnap = null;
 let builderLastSnapTime = 0;
 let builderLastCoalesce = false;
 let builderSavedSnap = null;
+let builderSnapBgPool = new Map();
+let builderSnapBgRev = new Map();
+let builderSnapBgSeq = 0;
+
+function builderInternBgString(str) {
+  if (typeof str !== 'string' || str.length <= 2048) return null;
+  let ref = builderSnapBgRev.get(str);
+  if (!ref) {
+    ref = '__bgref_' + (++builderSnapBgSeq);
+    builderSnapBgRev.set(str, ref);
+    builderSnapBgPool.set(ref, str);
+  }
+  return ref;
+}
+
+function builderSnapEncode(draft) {
+  if (!draft) return '';
+  const ref = builderInternBgString(draft.bgImageData);
+  if (!ref) return JSON.stringify(draft);
+  return JSON.stringify(draft, (key, val) => (key === 'bgImageData' && val === draft.bgImageData ? ref : val));
+}
+
+function builderSnapDecode(snap) {
+  const parsed = JSON.parse(snap);
+  if (parsed && typeof parsed.bgImageData === 'string' && parsed.bgImageData.startsWith('__bgref_')) {
+    parsed.bgImageData = builderSnapBgPool.get(parsed.bgImageData) || '';
+  }
+  return parsed;
+}
+
+function builderPruneBgPool() {
+  if (!builderSnapBgPool.size) return;
+  const keep = new Set();
+  const extract = (snap) => {
+    if (typeof snap !== 'string') return;
+    const m = snap.match(/"bgImageData":"(__bgref_\d+)"/);
+    if (m && m[1]) keep.add(m[1]);
+  };
+  builderUndoStack.forEach(extract);
+  builderRedoStack.forEach(extract);
+  extract(builderLastSnap);
+  extract(builderSavedSnap);
+  if (keep.size >= builderSnapBgPool.size) return;
+  builderSnapBgPool.forEach((str, ref) => {
+    if (!keep.has(ref)) {
+      builderSnapBgPool.delete(ref);
+      if (builderSnapBgRev.get(str) === ref) builderSnapBgRev.delete(str);
+    }
+  });
+}
 
 function builderResetHistory() {
   builderUndoStack = [];
@@ -4665,11 +4718,14 @@ function builderResetHistory() {
   builderLastSnapTime = 0;
   builderLastCoalesce = false;
   builderSavedSnap = null;
+  builderSnapBgPool = new Map();
+  builderSnapBgRev = new Map();
+  builderSnapBgSeq = 0;
 }
 
 function builderTrackHistory(coalesce) {
   if (!builderDraft || builderDrag) return;
-  const snap = JSON.stringify(builderDraft);
+  const snap = builderSnapEncode(builderDraft);
   if (builderLastSnap === null) {
     builderLastSnap = snap;
     if (builderSavedSnap === null) builderSavedSnap = snap;
@@ -4678,18 +4734,23 @@ function builderTrackHistory(coalesce) {
   if (snap === builderLastSnap) return;
   const now = Date.now();
   const shouldCoalesce = !!coalesce && builderLastCoalesce && (now - builderLastSnapTime <= 600) && builderUndoStack.length > 0;
+  let shiftedOrCleared = builderRedoStack.length > 0;
   if (!shouldCoalesce) {
     builderUndoStack.push(builderLastSnap);
-    if (builderUndoStack.length > 50) builderUndoStack.shift();
+    if (builderUndoStack.length > 50) {
+      builderUndoStack.shift();
+      shiftedOrCleared = true;
+    }
   }
   builderLastCoalesce = !!coalesce;
   builderLastSnapTime = now;
   builderRedoStack = [];
   builderLastSnap = snap;
+  if (shiftedOrCleared) builderPruneBgPool();
 }
 
 function builderRestoreSnap(snap) {
-  builderDraft = JSON.parse(snap);
+  builderDraft = builderSnapDecode(snap);
   builderLastSnap = snap;
   builderLastSnapTime = 0;
   builderLastCoalesce = false;
@@ -4703,13 +4764,13 @@ function builderRestoreSnap(snap) {
 
 function builderUndo() {
   if (!builderDraft || !builderUndoStack.length) return;
-  builderRedoStack.push(JSON.stringify(builderDraft));
+  builderRedoStack.push(builderSnapEncode(builderDraft));
   builderRestoreSnap(builderUndoStack.pop());
 }
 
 function builderRedo() {
   if (!builderDraft || !builderRedoStack.length) return;
-  builderUndoStack.push(JSON.stringify(builderDraft));
+  builderUndoStack.push(builderSnapEncode(builderDraft));
   builderRestoreSnap(builderRedoStack.pop());
 }
 
@@ -4817,16 +4878,17 @@ function builderChangePaperWidth(val) {
 
 function builderIsDirty() {
   if (!builderDraft) return false;
+  const curSnap = builderSnapEncode(builderDraft);
   if (builderEventSession) {
-    return builderSavedSnap !== null && JSON.stringify(builderDraft) !== builderSavedSnap;
+    return builderSavedSnap !== null && curSnap !== builderSavedSnap;
   }
   if (builderDraft.originSignatureId && String(builderDraft.id || '').startsWith('sig_')) {
-    return builderSavedSnap !== null && JSON.stringify(builderDraft) !== builderSavedSnap;
+    return builderSavedSnap !== null && curSnap !== builderSavedSnap;
   }
   const inConfig = [...(config.customLayouts4R || []), ...(config.customReceiptLayouts || [])]
     .some(l => l.id === builderDraft.id);
   if (!inConfig) return true;
-  return builderSavedSnap !== null && JSON.stringify(builderDraft) !== builderSavedSnap;
+  return builderSavedSnap !== null && curSnap !== builderSavedSnap;
 }
 
 function updateBuilderStatus() {
@@ -5000,7 +5062,7 @@ function builderOpenForEvent(opts) {
     || (builderDraft.items || []).find(i => i.type === 'slot')
     || (builderDraft.items || [])[0];
   builderSetSelection(firstSel ? [firstSel.id] : []);
-  builderSavedSnap = JSON.stringify(builderDraft);
+  builderSavedSnap = builderSnapEncode(builderDraft);
 
   if (typeof switchAdminTab === 'function' && typeof document !== 'undefined' && document.getElementById('builder-canvas')) {
     switchAdminTab('builder', true);
@@ -5044,7 +5106,7 @@ async function builderFinishEventSession(save) {
     if (!ok) return false;
   }
   builderEventSession = null;
-  builderSavedSnap = builderDraft ? JSON.stringify(builderDraft) : null;
+  builderSavedSnap = builderDraft ? builderSnapEncode(builderDraft) : null;
   builderDraft = null;
   builderSyncEventChrome();
   if (typeof switchAdminTab === 'function' && typeof document !== 'undefined' && document.getElementById('event-preset-manager-root')) {

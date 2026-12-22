@@ -54,8 +54,12 @@ function updatePrinterPill() {
   } else if (printerExpected()) {
     cls = 'state-bad'; label = 'Printer disconnected';
   } else if (config.enableColorPhoto !== false && config.enableReceiptStrip === false) {
-    // SELPHY-only booth: the thermal pill is not relevant, show the AirPrint path.
-    cls = 'state-busy'; label = 'AirPrint (Wi-Fi)';
+    // 4R-only booth: show the Android Print Service or iOS AirPrint path instead of thermal Bluetooth status.
+    const isAndroid4R = !!(
+      (typeof window !== 'undefined' && window.boothNativeInfo && window.boothNativeInfo.platform === 'android') ||
+      (typeof window !== 'undefined' && window.booth && typeof window.booth.discoverPhoto4RPrinters === 'function')
+    );
+    cls = 'state-busy'; label = isAndroid4R ? '4×6 Printer Ready' : 'AirPrint (Wi-Fi)';
   }
 
   // estimated paper (the printer cannot report this itself)

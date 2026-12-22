@@ -643,6 +643,12 @@
       cancelAnimationFrame(gbZoomRaf);
       gbZoomRaf = null;
     }
+    if (gbZoomCanvas) {
+      try {
+        gbZoomCanvas.width = 0;
+        gbZoomCanvas.height = 0;
+      } catch (_) {}
+    }
     gbZoomCanvas = null;
     gbZoomCtx = null;
     gbSoftZoom = 1;
@@ -1071,6 +1077,9 @@
       if (isVideo && window.booth && typeof window.booth.startCamera === 'function') {
         try { await window.booth.startCamera(); } catch (_) {}
       }
+      if (window.booth && typeof window.booth.startMicrophone === 'function') {
+        try { await window.booth.startMicrophone(); } catch (_) {}
+      }
 
       const facing = (typeof config !== 'undefined' && config.cameraFacing === 'environment') ? 'environment' : 'user';
       const attempts = isVideo
@@ -1189,8 +1198,8 @@
       let msg = 'Could not access your microphone.';
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
         msg = isVideo
-          ? 'Camera and microphone access were blocked. Please allow access in your browser or iPad Settings and tap Retry.'
-          : 'Microphone access was blocked. Please allow microphone access in your browser or iPad Settings and tap Retry.';
+          ? 'Camera and microphone access were blocked. Please allow access in your browser or device Settings and tap Retry.'
+          : 'Microphone access was blocked. Please allow microphone access in your browser or device Settings and tap Retry.';
       } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
         msg = isVideo
           ? 'No working camera or microphone was found on this device.'
@@ -1557,11 +1566,27 @@
   };
 
   /* ---------- Admin Recordings Manager & Client ZIP Export ---------- */
+  let activeGbAdminPlayer = null;
+  let activeGbAdminSlot = null;
+
   function revokeAdminObjectUrls() {
     gbAdminObjectUrls.forEach(u => {
       try { URL.revokeObjectURL(u); } catch (_) {}
     });
     gbAdminObjectUrls = [];
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('boothMemoryWarning', () => {
+      const listEl = document.getElementById('gb-admin-list');
+      const card = listEl && typeof listEl.closest === 'function' ? listEl.closest('.admin-card') : null;
+      const isVisible = !!(listEl && (!card || !card.hidden) && typeof isAdminOpen !== 'undefined' && isAdminOpen && typeof activeAdminTab !== 'undefined' && activeAdminTab === 'guestbook');
+      if (!isVisible) {
+        if (typeof window.stopGuestbookAdminMedia === 'function') window.stopGuestbookAdminMedia();
+        else revokeAdminObjectUrls();
+        if (listEl) listEl.innerHTML = '';
+      }
+    });
   }
 
   window.setGuestbookAdminTypeFilter = function (type) {
@@ -1585,8 +1610,9 @@
     });
   }
 
-  window.renderGuestbookAdmin = async function () {
-    revokeAdminObjectUrls();
+  const renderGuestbookAdmin = window.renderGuestbookAdmin = async function () {
+    if (typeof window.stopGuestbookAdminMedia === 'function') window.stopGuestbookAdminMedia();
+    else revokeAdminObjectUrls();
     const listEl = document.getElementById('gb-admin-list');
     const countEl = document.getElementById('gb-stat-total');
     const vidCountEl = document.getElementById('gb-stat-video');
@@ -1636,6 +1662,25 @@
     }
 
     listEl.innerHTML = '';
+    const stopActiveAdminPlayer = () => {
+      if (activeGbAdminPlayer) {
+        try { activeGbAdminPlayer.pause(); } catch (_) {}
+        try {
+          activeGbAdminPlayer.removeAttribute('src');
+          if (typeof activeGbAdminPlayer.load === 'function') activeGbAdminPlayer.load();
+        } catch (_) {}
+        activeGbAdminPlayer = null;
+      }
+      if (activeGbAdminSlot) {
+        const prevBtn = activeGbAdminSlot._loadBtn;
+        activeGbAdminSlot.innerHTML = '';
+        if (prevBtn) activeGbAdminSlot.appendChild(prevBtn);
+        activeGbAdminSlot = null;
+      }
+      revokeAdminObjectUrls();
+    };
+    window.stopGuestbookAdminMedia = stopActiveAdminPlayer;
+
     filtered.forEach(rec => {
       const card = document.createElement('div');
       card.className = 'gb-admin-item';
@@ -1680,15 +1725,33 @@
       card.appendChild(head);
 
       if (rec.blob) {
-        const url = URL.createObjectURL(rec.blob);
-        gbAdminObjectUrls.push(url);
-        const player = document.createElement(rec.kind === 'video' ? 'video' : 'audio');
-        player.className = rec.kind === 'video' ? 'gb-admin-video-player' : 'gb-admin-audio-player';
-        player.controls = true;
-        player.preload = 'metadata';
-        if (rec.kind === 'video') player.playsInline = true;
-        player.src = url;
-        card.appendChild(player);
+        const playerSlot = document.createElement('div');
+        playerSlot.className = 'gb-admin-player-slot';
+        const playBtn = document.createElement('button');
+        playBtn.type = 'button';
+        playBtn.className = 'btn-secondary';
+        playBtn.textContent = rec.kind === 'video' ? '▶ Load & Play Video' : '▶ Load & Play Audio';
+        playerSlot._loadBtn = playBtn;
+        playBtn.onclick = () => {
+          stopActiveAdminPlayer();
+          const url = URL.createObjectURL(rec.blob);
+          gbAdminObjectUrls.push(url);
+          const player = document.createElement(rec.kind === 'video' ? 'video' : 'audio');
+          player.className = rec.kind === 'video' ? 'gb-admin-video-player' : 'gb-admin-audio-player';
+          player.controls = true;
+          player.preload = 'metadata';
+          if (rec.kind === 'video') player.playsInline = true;
+          player.src = url;
+          playerSlot.innerHTML = '';
+          playerSlot.appendChild(player);
+          activeGbAdminPlayer = player;
+          activeGbAdminSlot = playerSlot;
+          if (typeof player.play === 'function') {
+            Promise.resolve(player.play()).catch(() => {});
+          }
+        };
+        playerSlot.appendChild(playBtn);
+        card.appendChild(playerSlot);
       }
 
       listEl.appendChild(card);

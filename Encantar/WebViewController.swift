@@ -11,10 +11,30 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     private var pendingPrintPaperSize: CGSize?
     private var cachedSelphyPrinter: UIPrinter?
     private var activePrinterPicker: UIPrinterPickerController?
+    private var activePrintJobs = 0
     private let selphyPrinterURLKey = "selphyPrinterURL"
 
     deinit {
         ExternalCameraManager.shared.cleanup()
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        URLCache.shared.removeAllCachedResponses()
+        if activePrinterPicker == nil && activePrintJobs == 0 {
+            cachedSelphyPrinter = nil
+            printController = nil
+            pendingPrintPaperSize = nil
+        }
+        ExternalCameraManager.shared.purgeExpiredTempFiles()
+        let notifyJs = "window.dispatchEvent(new CustomEvent('boothMemoryWarning'));"
+        if Thread.isMainThread {
+            webView?.evaluateJavaScript(notifyJs, completionHandler: nil)
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.webView?.evaluateJavaScript(notifyJs, completionHandler: nil)
+            }
+        }
     }
 
     override func viewDidLoad() {
@@ -30,7 +50,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         configuration.userContentController.add(self, name: "boothBle")
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
-        let nativeInfo = "window.boothNativeInfo = { systemVersion: '\(UIDevice.current.systemVersion)', appVersion: '\(version)', appBuild: '\(build)', isNative: true };"
+        let nativeInfo = "window.boothNativeInfo = { platform: 'ios', systemVersion: '\(UIDevice.current.systemVersion)', appVersion: '\(version)', appBuild: '\(build)', isNative: true };"
         let injected = nativeInfo + "\n" + BlePolyfill.source + "\n" + NativeBridge.source
         configuration.userContentController.addUserScript(
             WKUserScript(source: injected, injectionTime: .atDocumentStart, forMainFrameOnly: false)
@@ -126,6 +146,11 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
                 self?.respond(id: id, ok: ok, value: message)
             }
 
+        case "startMicrophone":
+            requestMicrophoneAccess { [weak self] ok, message in
+                self?.respond(id: id, ok: ok, value: message)
+            }
+
         case "forgetPrinter":
             UserDefaults.standard.removeObject(forKey: selphyPrinterURLKey)
             UserDefaults.standard.removeObject(forKey: "selphyPrinterID")
@@ -194,7 +219,6 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     }
 
     private func respond(id: String, ok: Bool, value: Any?) {
-        guard let webView = self.webView else { return }
         let detail: [String: Any] = [
             "id": id,
             "ok": ok,
@@ -202,10 +226,14 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: detail, options: []),
               let jsonString = String(data: json, encoding: .utf8) else { return }
-        webView.evaluateJavaScript(
-            "window.dispatchEvent(new CustomEvent('boothNativeResponse', {detail: \(jsonString)}));",
-            completionHandler: nil
-        )
+        let script = "window.dispatchEvent(new CustomEvent('boothNativeResponse', {detail: \(jsonString)}));"
+        if Thread.isMainThread {
+            webView?.evaluateJavaScript(script, completionHandler: nil)
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.webView?.evaluateJavaScript(script, completionHandler: nil)
+            }
+        }
     }
 
     // MARK: - Camera permission
@@ -231,6 +259,26 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         }
     }
 
+    /// Asks iOS for microphone access so Audio & Video Guestbook greetings prompt cleanly.
+    private func requestMicrophoneAccess(completion: @escaping (Bool, String?) -> Void) {
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized:
+            DispatchQueue.main.async { completion(true, nil) }
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .audio) { granted in
+                DispatchQueue.main.async {
+                    completion(granted, granted ? nil : "Microphone access was denied.")
+                }
+            }
+        case .denied, .restricted:
+            DispatchQueue.main.async {
+                completion(false, "Microphone access is turned off for this app. Enable it in Settings > Privacy & Security > Microphone.")
+            }
+        @unknown default:
+            DispatchQueue.main.async { completion(false, "Microphone access is unavailable.") }
+        }
+    }
+
     // MARK: - AirPrint (Canon SELPHY CP1500)
 
     /// Wakes the saved SELPHY early (when the guest starts) so it is ready when the photo is sent.
@@ -251,9 +299,38 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         heightMm: Double,
         completion: @escaping (Bool, String?) -> Void
     ) {
-        guard let data = decodeDataURL(dataUrl), let image = UIImage(data: data) else {
-            completion(false, "The print image could not be read.")
-            return
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let data = self?.decodeDataURL(dataUrl), let image = UIImage(data: data) else {
+                DispatchQueue.main.async {
+                    completion(false, "The print image could not be read.")
+                }
+                return
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else {
+                    completion(false, "The print view is unavailable.")
+                    return
+                }
+                self.presentPrintJob(image: image, widthMm: widthMm, heightMm: heightMm, completion: completion)
+            }
+        }
+    }
+
+    private func presentPrintJob(
+        image: UIImage,
+        widthMm: Double,
+        heightMm: Double,
+        completion: @escaping (Bool, String?) -> Void
+    ) {
+        activePrintJobs += 1
+        var finished = false
+        let finishPrint: (Bool, String?) -> Void = { [weak self] ok, msg in
+            guard !finished else { return }
+            finished = true
+            if let self = self, self.activePrintJobs > 0 {
+                self.activePrintJobs -= 1
+            }
+            completion(ok, msg)
         }
 
         let controller = UIPrintInteractionController.shared
@@ -284,14 +361,17 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
             controller.printInfo = info
             controller.print(to: printer) { _, completed, error in
                 DispatchQueue.main.async {
+                    controller.printPageRenderer = nil
+                    self?.printController = nil
+                    self?.pendingPrintPaperSize = nil
                     if let error = error {
                         // Reset only the in-memory Bonjour handle on failure so the next print
                         // can re-contact the saved printer instead of forcing the picker dialog.
                         self?.cachedSelphyPrinter = nil
-                        completion(false, error.localizedDescription)
+                        finishPrint(false, error.localizedDescription)
                         return
                     }
-                    completion(completed, nil)
+                    finishPrint(completed, nil)
                 }
             }
         }
@@ -299,7 +379,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         let presentPicker: () -> Void = { [weak self] in
             DispatchQueue.main.async {
                 guard let self = self else {
-                    completion(false, "The print view is unavailable.")
+                    finishPrint(false, "The print view is unavailable.")
                     return
                 }
                 let picker = UIPrinterPickerController(initiallySelectedPrinter: self.cachedSelphyPrinter)
@@ -313,12 +393,15 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
                 picker.present(from: anchor, in: self.view, animated: true) { [weak self] ctrl, userDidSelect, error in
                     DispatchQueue.main.async {
                         guard let self = self else {
-                            completion(false, "The print view is unavailable.")
+                            finishPrint(false, "The print view is unavailable.")
                             return
                         }
                         self.activePrinterPicker = nil
                         guard userDidSelect, let selected = ctrl.selectedPrinter else {
-                            completion(false, error?.localizedDescription ?? "Printing was cancelled.")
+                            controller.printPageRenderer = nil
+                            self.printController = nil
+                            self.pendingPrintPaperSize = nil
+                            finishPrint(false, error?.localizedDescription ?? "Printing was cancelled.")
                             return
                         }
                         UserDefaults.standard.set(selected.url.absoluteString, forKey: self.selphyPrinterURLKey)
@@ -356,7 +439,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
                 printer.contactPrinter { [weak self] available in
                     DispatchQueue.main.async {
                         guard let self = self else {
-                            completion(false, "The print view is unavailable.")
+                            finishPrint(false, "The print view is unavailable.")
                             return
                         }
                         if (available && !printer.displayName.isEmpty) || !printer.displayName.isEmpty {
@@ -434,67 +517,72 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
             DispatchQueue.main.async { completion(ok, message) }
         }
 
-        guard let data = decodeDataURL(dataUrl), UIImage(data: data) != nil else {
-            finish(false, "The image could not be read.")
-            return
-        }
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized || status == .limited else {
-                finish(false, "Photo library access is turned off for this app. Enable it in Settings > Privacy & Security > Photos > Memory Tab.")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let data = self?.decodeDataURL(dataUrl), UIImage(data: data) != nil else {
+                finish(false, "The image could not be read.")
                 return
             }
-            PHPhotoLibrary.shared().performChanges({
-                // Store the original encoded bytes so animated GIFs and full-res JPEGs keep their format.
-                let request = PHAssetCreationRequest.forAsset()
-                request.addResource(with: .photo, data: data, options: nil)
-            }) { success, error in
-                finish(success, error?.localizedDescription)
+            PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+                guard status == .authorized || status == .limited else {
+                    finish(false, "Photo library access is turned off for this app. Enable it in Settings > Privacy & Security > Photos > Memory Tab.")
+                    return
+                }
+                PHPhotoLibrary.shared().performChanges({
+                    // Store the original encoded bytes so animated GIFs and full-res JPEGs keep their format.
+                    let request = PHAssetCreationRequest.forAsset()
+                    request.addResource(with: .photo, data: data, options: nil)
+                }) { success, error in
+                    finish(success, error?.localizedDescription)
+                }
             }
         }
     }
 
     private func saveFile(dataUrl: String, filename: String, completion: @escaping (Bool, String?) -> Void) {
-        guard let data = decodeDataURL(dataUrl) else {
-            DispatchQueue.main.async { completion(false, "Could not read file data.") }
-            return
-        }
-        let cleaned = filename.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "[^a-zA-Z0-9._-]", with: "_", options: .regularExpression)
-        let safeName = cleaned.isEmpty ? "memorytab-export.zip" : cleaned
-        let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent(safeName)
-
-        do {
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            DispatchQueue.main.async { completion(false, error.localizedDescription) }
-            return
-        }
-
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else {
-                completion(false, "The share view is unavailable.")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let data = self?.decodeDataURL(dataUrl) else {
+                DispatchQueue.main.async { completion(false, "Could not read file data.") }
                 return
             }
-            let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
-            if let popover = activity.popoverPresentationController {
-                popover.sourceView = self.view
-                popover.sourceRect = CGRect(
-                    x: self.view.bounds.midX - 1,
-                    y: self.view.bounds.midY - 1,
-                    width: 2,
-                    height: 2
-                )
-                popover.permittedArrowDirections = []
+            let cleaned = filename.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "[^a-zA-Z0-9._-]", with: "_", options: .regularExpression)
+            let safeName = cleaned.isEmpty ? "memorytab-export.zip" : cleaned
+            let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent(safeName)
+
+            do {
+                try data.write(to: fileURL, options: .atomic)
+            } catch {
+                DispatchQueue.main.async { completion(false, error.localizedDescription) }
+                return
             }
-            activity.completionWithItemsHandler = { _, completed, _, error in
-                try? FileManager.default.removeItem(at: fileURL)
-                if let error = error {
-                    completion(false, error.localizedDescription)
-                } else {
-                    completion(completed, nil)
+
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else {
+                    try? FileManager.default.removeItem(at: fileURL)
+                    completion(false, "The share view is unavailable.")
+                    return
                 }
+                let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+                if let popover = activity.popoverPresentationController {
+                    popover.sourceView = self.view
+                    popover.sourceRect = CGRect(
+                        x: self.view.bounds.midX - 1,
+                        y: self.view.bounds.midY - 1,
+                        width: 2,
+                        height: 2
+                    )
+                    popover.permittedArrowDirections = []
+                }
+                activity.completionWithItemsHandler = { _, completed, _, error in
+                    try? FileManager.default.removeItem(at: fileURL)
+                    if let error = error {
+                        completion(false, error.localizedDescription)
+                    } else {
+                        completion(completed, nil)
+                    }
+                }
+                self.present(activity, animated: true)
             }
-            self.present(activity, animated: true)
         }
     }
 

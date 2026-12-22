@@ -34,6 +34,12 @@ enum BlePolyfill {
               deviceId: deviceId, serviceId: serviceId, charId: info.id, data: bytes
             });
           },
+          writeValueWithResponse: function (value) {
+            return this.writeValue(value);
+          },
+          writeValueWithoutResponse: function (value) {
+            return this.writeValue(value);
+          },
           readValue: function () {
             return call('read', { deviceId: deviceId, serviceId: serviceId, charId: info.id });
           },
@@ -49,12 +55,13 @@ enum BlePolyfill {
           getCharacteristics: function () {
             return call('getCharacteristics', { deviceId: deviceId, serviceId: serviceId })
               .then(function (list) {
-                return list.map(function (c) { return makeCharacteristic(deviceId, serviceId, c); });
+                return (list || []).map(function (c) { return makeCharacteristic(deviceId, serviceId, c); });
               });
           },
           getCharacteristic: function (uuid) {
+            var target = String(uuid || '').toLowerCase();
             return this.getCharacteristics().then(function (list) {
-              return list.find(function (c) { return c.uuid === uuid; });
+              return list.find(function (c) { return String(c.uuid || '').toLowerCase() === target; });
             });
           }
         };
@@ -63,7 +70,7 @@ enum BlePolyfill {
       function makeDevice(info) {
         var deviceId = info.id, listeners = {};
         var gatt = {
-          connected: true,
+          connected: !!info.connected,
           connect: function () {
             return call('connect', { deviceId: deviceId }).then(function () {
               gatt.connected = true;
@@ -72,12 +79,13 @@ enum BlePolyfill {
           },
           getPrimaryServices: function () {
             return call('getServices', { deviceId: deviceId }).then(function (list) {
-              return list.map(function (s) { return makeService(deviceId, s); });
+              return (list || []).map(function (s) { return makeService(deviceId, s); });
             });
           },
           getPrimaryService: function (uuid) {
+            var target = String(uuid || '').toLowerCase();
             return gatt.getPrimaryServices().then(function (list) {
-              return list.find(function (s) { return s.uuid === uuid; });
+              return list.find(function (s) { return String(s.uuid || '').toLowerCase() === target; });
             });
           },
           disconnect: function () {
@@ -101,6 +109,7 @@ enum BlePolyfill {
         window.addEventListener('boothBleEvent', function (e) {
           var detail = e.detail || {};
           if (detail.deviceId !== deviceId) return;
+          if (detail.type === 'gattserverdisconnected') gatt.connected = false;
           (listeners[detail.type] || []).forEach(function (fn) {
             fn({ target: device, type: detail.type });
           });

@@ -4391,7 +4391,59 @@ function renderEvtWizardSelectedTray() {
   `;
 }
 
+let evtWizThumbQueueRaf = 0;
+
+function evtCancelWizardThumbQueue() {
+  if (evtWizThumbQueueRaf) {
+    cancelAnimationFrame(evtWizThumbQueueRaf);
+    evtWizThumbQueueRaf = 0;
+  }
+}
+
+function getCachedTemplateThumbSrc(item) {
+  if (!item) return '';
+  try {
+    if (item.is4R) {
+      return (typeof thumb4RCache !== 'undefined' && thumb4RCache[item.id]) ? thumb4RCache[item.id] : '';
+    }
+    const pw = (typeof config !== 'undefined' && config.paperWidth) || 576;
+    const key = `${pw}:${item.id}`;
+    return (typeof thumbReceiptCache !== 'undefined' && thumbReceiptCache[key]) ? thumbReceiptCache[key] : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function evtQueueWizardDesignThumbs(pendingItems) {
+  evtCancelWizardThumbQueue();
+  if (!pendingItems || !pendingItems.length || typeof requestAnimationFrame !== 'function') return;
+  let cursor = 0;
+  const step = () => {
+    evtWizThumbQueueRaf = 0;
+    const grid = document.getElementById('evt-wiz-design-grid');
+    if (!grid || !evtWizardDraft || evtWizardStep !== 2) return;
+    if (typeof document.body !== 'undefined' && document.body && typeof document.body.contains === 'function' && !document.body.contains(grid)) return;
+    let count = 0;
+    while (cursor < pendingItems.length && count < 3) {
+      const entry = pendingItems[cursor++];
+      const src = getTemplateThumbSrc(entry.item);
+      if (src && typeof grid.querySelector === 'function') {
+        const slot = grid.querySelector(`[data-evt-thumb-id="${entry.domId}"]`);
+        if (slot) {
+          slot.innerHTML = `<img src="${src}" alt="${evtEsc(entry.alt)}" loading="lazy" />`;
+        }
+      }
+      count++;
+    }
+    if (cursor < pendingItems.length) {
+      evtWizThumbQueueRaf = requestAnimationFrame(step);
+    }
+  };
+  evtWizThumbQueueRaf = requestAnimationFrame(step);
+}
+
 function renderEvtWizardDesignGridOnly() {
+  evtCancelWizardThumbQueue();
   const grid = document.getElementById('evt-wiz-design-grid');
   if (!grid || !evtWizardDraft) return;
   renderEvtWizardSelectionBar();
@@ -4406,19 +4458,28 @@ function renderEvtWizardDesignGridOnly() {
   const selSig = parseSignatureTemplateId(evtWizardDraft.selectedTemplateId);
   const multiMode = keys.length > 1;
   const effFilter = (evtWizardFormatFilter && evtWizardFormatFilter !== 'all') ? 'single' : evtWizardDesignCollection;
+  const pendingThumbs = [];
 
-  grid.innerHTML = list.map(item => {
+  grid.innerHTML = list.map((item, idx) => {
     const itemSig = parseSignatureTemplateId(item.id);
     const cardKey = getWizardCardSelectionKey(item, effFilter, evtWizardDesignSearch);
     const isSelected = isWizardKeyCovered(keys, cardKey);
     const isPartial = !isSelected && cardKey.startsWith('sigcol:') && isWizardColPartiallySelected(keys, cardKey.slice(7));
     const isDefault = (item.id === evtWizardDraft.selectedTemplateId && item.is4R === !!evtWizardDraft.selectedTemplateIs4R)
       || (selSig && itemSig && selSig.collection === itemSig.collection && (effFilter === 'all' || selSig.format === itemSig.format));
-    const thumb = getTemplateThumbSrc(item);
     const colMeta = getCollectionMeta(item.collection);
     const displayName = itemSig
       ? (effFilter === 'all' && !evtWizardDesignSearch ? colMeta.name : `${colMeta.name} — ${getFormatMeta(item.format).label}`)
       : item.name;
+    let thumb = getCachedTemplateThumbSrc(item);
+    const domId = `${item.is4R ? '4r' : 'rc'}_${evtEsc(item.id)}`;
+    if (!thumb) {
+      if (idx < 8 || isSelected || isDefault) {
+        thumb = getTemplateThumbSrc(item);
+      } else {
+        pendingThumbs.push({ item, domId, alt: displayName });
+      }
+    }
     const displayMeta = itemSig
       ? (effFilter === 'all' && !evtWizardDesignSearch
           ? '4 formats · 1–4 photos'
@@ -4435,10 +4496,12 @@ function renderEvtWizardDesignGridOnly() {
            onclick="evtWizardSelectTemplate(${item.is4R}, '${evtEsc(item.id)}', '${evtEsc(cardKey)}')"
            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();evtWizardSelectTemplate(${item.is4R}, '${evtEsc(item.id)}', '${evtEsc(cardKey)}');}">
         <div class="evt-wiz-tpl-thumb">
-          ${thumb
-            ? `<img src="${thumb}" alt="${evtEsc(displayName)}" loading="lazy" />`
-            : `<div class="evt-thumb-fallback">${evtEsc(colMeta.name)}</div>`
-          }
+          <span class="evt-wiz-tpl-thumb-media" data-evt-thumb-id="${domId}">
+            ${thumb
+              ? `<img src="${thumb}" alt="${evtEsc(displayName)}" loading="lazy" />`
+              : `<div class="evt-thumb-fallback">${evtEsc(colMeta.name)}</div>`
+            }
+          </span>
           ${badgeText ? `<span class="evt-selected-mark${isPartial ? ' is-partial' : ''}">${badgeText}</span>` : ''}
         </div>
         <div class="evt-wiz-tpl-info">
@@ -4455,6 +4518,10 @@ function renderEvtWizardDesignGridOnly() {
       </div>
     `;
   }).join('');
+
+  if (pendingThumbs.length) {
+    evtQueueWizardDesignThumbs(pendingThumbs);
+  }
 }
 
 function renderEventWizardHtml() {

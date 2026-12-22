@@ -12,6 +12,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.provider.MediaStore
 import android.util.Base64
 import android.view.ViewGroup
@@ -48,19 +50,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var photo4RPrinterManager: Photo4RPrinterManager
     private lateinit var externalCameraManager: ExternalCameraManager
     private var appVersionName: String = "1.4"
-    private var appBuildNumber: String = "1"
+    private var appBuildNumber: String = "5"
     private val activityAlive = AtomicBoolean(true)
 
-    private var pendingPermCallback: ((Boolean) -> Unit)? = null
+    private val permissionQueue = ArrayDeque<Pair<Array<String>, (Boolean) -> Unit>>()
+    private var activePermCallback: ((Boolean) -> Unit)? = null
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         val allGranted = results.values.all { it }
-        val cb = pendingPermCallback
-        pendingPermCallback = null
+        val cb = activePermCallback
+        activePermCallback = null
         cb?.invoke(allGranted)
+        pumpPermissionQueue()
     }
 
     private val fileChooserLauncher = registerForActivityResult(
@@ -222,6 +226,11 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl("https://appassets.androidplatform.net/index.html")
     }
 
+    override fun onResume() {
+        super.onResume()
+        applyImmersiveMode()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) applyImmersiveMode()
@@ -229,6 +238,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         activityAlive.set(false)
+        permissionQueue.clear()
+        activePermCallback = null
         externalCameraManager.cleanup()
         photo4RPrinterManager.cleanup()
         bleBridge.cleanup()
@@ -256,16 +267,34 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestPermissionsSequential(perms: Array<String>, onResult: (Boolean) -> Unit) {
-        val missing = perms.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isEmpty()) {
-            onResult(true)
-            return
-        }
         runOnUiThread {
-            pendingPermCallback = onResult
-            permissionLauncher.launch(missing.toTypedArray())
+            val missing = perms.filter {
+                ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+            }
+            if (missing.isEmpty()) {
+                onResult(true)
+                return@runOnUiThread
+            }
+            permissionQueue.addLast(missing.toTypedArray() to onResult)
+            if (activePermCallback == null) {
+                pumpPermissionQueue()
+            }
+        }
+    }
+
+    private fun pumpPermissionQueue() {
+        while (activePermCallback == null && permissionQueue.isNotEmpty()) {
+            val (perms, cb) = permissionQueue.removeFirst()
+            val stillMissing = perms.filter {
+                ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+            }
+            if (stillMissing.isEmpty()) {
+                cb(true)
+            } else {
+                activePermCallback = cb
+                permissionLauncher.launch(stillMissing.toTypedArray())
+                return
+            }
         }
     }
 
@@ -311,6 +340,35 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            "startMicrophone" -> {
+                ensurePermissionsGranted(arrayOf(Manifest.permission.RECORD_AUDIO)) { granted ->
+                    if (granted) {
+                        respondNative(id, true, null)
+                    } else {
+                        respondNative(
+                            id,
+                            false,
+                            "Microphone access is turned off. Enable Microphone in Android Settings > Apps > Memory Tab > Permissions."
+                        )
+                    }
+                }
+            }
+
+            "warmPrinter" -> {
+                respondNative(id, true, photo4RPrinterManager.getStatus())
+            }
+
+            "printWebView" -> {
+                val printManager = getSystemService(PrintManager::class.java)
+                if (printManager == null) {
+                    respondNative(id, false, "Android print service is unavailable.")
+                } else {
+                    val adapter = webView.createPrintDocumentAdapter("Memory Tab")
+                    printManager.print("Memory Tab", adapter, PrintAttributes.Builder().build())
+                    respondNative(id, true, null)
+                }
+            }
+
             "print" -> {
                 val dataUrl = payload.optString("dataUrl", "")
                 val widthMm = payload.optDouble("widthMm", 101.6)
@@ -326,7 +384,7 @@ class MainActivity : AppCompatActivity() {
 
             "saveFile" -> {
                 val dataUrl = payload.optString("dataUrl", "")
-                val filename = payload.optString("filename", "memorytab-backup.json")
+                val filename = payload.optString("filename", "memorytab-export.zip")
                 saveFileToDownloads(id, dataUrl, filename)
             }
 
@@ -510,21 +568,27 @@ class MainActivity : AppCompatActivity() {
             respondNative(id, false, "Could not read file data.")
             return
         }
-        val safeName = sanitizeFilename(rawFilename, "memorytab-backup.json")
+        val safeName = sanitizeFilename(rawFilename, "memorytab-export.zip")
+        val resolvedMime = inferMimeType(safeName, decoded.mime)
         val saveAction: () -> Unit = {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                        put(MediaStore.Downloads.MIME_TYPE, decoded.mime.ifBlank { "application/json" })
+                        put(MediaStore.Downloads.MIME_TYPE, resolvedMime)
                         put(
                             MediaStore.Downloads.RELATIVE_PATH,
                             Environment.DIRECTORY_DOWNLOADS + "/MemoryTab"
                         )
+                        put(MediaStore.Downloads.IS_PENDING, 1)
                     }
                     val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                         ?: throw IllegalStateException("Could not create download entry.")
                     contentResolver.openOutputStream(uri)?.use { it.write(decoded.bytes) }
+                        ?: throw IllegalStateException("Could not write download file.")
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    contentResolver.update(uri, values, null, null)
                 } else {
                     @Suppress("DEPRECATION")
                     val dir = File(
@@ -547,6 +611,27 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             saveAction()
+        }
+    }
+
+    private fun inferMimeType(filename: String, declaredMime: String): String {
+        val cleanDeclared = declaredMime.trim().lowercase()
+        if (cleanDeclared.isNotEmpty() && cleanDeclared != "application/octet-stream") {
+            return cleanDeclared
+        }
+        val lower = filename.lowercase()
+        return when {
+            lower.endsWith(".zip") -> "application/zip"
+            lower.endsWith(".json") -> "application/json"
+            lower.endsWith(".mp4") -> "video/mp4"
+            lower.endsWith(".m4a") -> "audio/mp4"
+            lower.endsWith(".webm") -> "video/webm"
+            lower.endsWith(".wav") -> "audio/wav"
+            lower.endsWith(".png") -> "image/png"
+            lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
+            lower.endsWith(".gif") -> "image/gif"
+            lower.endsWith(".csv") -> "text/csv"
+            else -> "application/octet-stream"
         }
     }
 

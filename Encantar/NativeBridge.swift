@@ -39,6 +39,8 @@ enum NativeBridge {
         return call('saveFile', { dataUrl: dataUrl, filename: filename || 'memorytab-export.zip' });
       };
       window.booth.startCamera = function () { return call('startCamera', {}); };
+      window.booth.startMicrophone = function () { return call('startMicrophone', {}); };
+      window.booth.warmPrinter = function () { return call('warmPrinter', {}); };
       window.booth.forgetPrinter = function () { return call('forgetPrinter', {}); };
       window.booth.getLicenseDeviceId = function () { return call('getLicenseDeviceId', {}); };
       window.booth.getLicenseDeviceInfo = function () { return call('getLicenseDeviceInfo', {}); };
@@ -90,11 +92,15 @@ enum NativeBridge {
               var reader = new FileReader();
               reader.onloadend = function () {
                 if (typeof reader.result === 'string') {
-                  window.booth.saveFile(reader.result, filename).catch(function () {});
+                  window.booth.saveFile(reader.result, filename).catch(function (err) {
+                    if (typeof showToast === 'function') showToast('Could not export file: ' + (err && err.message ? err.message : err));
+                  });
                 }
               };
               reader.readAsDataURL(blob);
-            }).catch(function () {});
+            }).catch(function (err) {
+              if (typeof showToast === 'function') showToast('Could not read export file: ' + (err && err.message ? err.message : err));
+            });
             return;
           }
         }

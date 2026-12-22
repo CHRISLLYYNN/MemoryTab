@@ -87,43 +87,71 @@
     return palette.slice(0, maxColors);
   }
 
-  function nearestIndex(r, g, b, palette) {
-    let best = 0;
-    let bestDist = Infinity;
-    for (let i = 0; i < palette.length; i++) {
-      const c = palette[i];
-      const dr = r - c[0], dg = g - c[1], db = b - c[2];
+  function nearestIndexSorted(r, g, b, palR, palG, palB, palL, len) {
+    const l = 0.30 * r + 0.59 * g + 0.11 * b;
+    let lo = 0;
+    let hi = len - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (palL[mid] < l) lo = mid + 1;
+      else hi = mid;
+    }
+    let best = lo;
+    let dr = r - palR[lo], dg = g - palG[lo], db = b - palB[lo];
+    let bestDist = dr * dr * 0.30 + dg * dg * 0.59 + db * db * 0.11;
+    for (let i = lo + 1; i < len; i++) {
+      const dl = palL[i] - l;
+      if (dl * dl >= bestDist) break;
+      dr = r - palR[i]; dg = g - palG[i]; db = b - palB[i];
+      const d = dr * dr * 0.30 + dg * dg * 0.59 + db * db * 0.11;
+      if (d < bestDist) { bestDist = d; best = i; }
+    }
+    for (let i = lo - 1; i >= 0; i--) {
+      const dl = l - palL[i];
+      if (dl * dl >= bestDist) break;
+      dr = r - palR[i]; dg = g - palG[i]; db = b - palB[i];
       const d = dr * dr * 0.30 + dg * dg * 0.59 + db * db * 0.11;
       if (d < bestDist) { bestDist = d; best = i; }
     }
     return best;
   }
 
-  function quantize(frame, palette, cache) {
+  function quantize(frame, palR, palG, palB, palL, palLen, qKeys, qVals) {
     const img = readFrame(frame);
+    const data = img.data;
     const count = img.width * img.height;
     const out = new Uint8Array(count);
     for (let p = 0, i = 0; p < count; p++, i += 4) {
-      if (img.data[i + 3] < 128) { out[p] = 0; continue; }
-      const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
+      if (data[i + 3] < 128) { out[p] = 0; continue; }
+      const r = data[i], g = data[i + 1], b = data[i + 2];
       const key = (r << 16) | (g << 8) | b;
-      let index = cache.get(key);
-      if (index === undefined) {
-        index = nearestIndex(r, g, b, palette);
-        cache.set(key, index);
+      const slot = ((key * 2654435761) >>> 16) & 65535;
+      let index;
+      if (qKeys[slot] === key) {
+        index = qVals[slot];
+      } else {
+        index = nearestIndexSorted(r, g, b, palR, palG, palB, palL, palLen);
+        qKeys[slot] = key;
+        qVals[slot] = index;
       }
       out[p] = index;
     }
     return out;
   }
 
+  const LZW_HASH_SIZE = 16384;
+  const LZW_HASH_MASK = LZW_HASH_SIZE - 1;
+  const lzwKeys = new Int32Array(LZW_HASH_SIZE);
+  const lzwVals = new Uint16Array(LZW_HASH_SIZE);
+
   // GIF's LZW: variable-width codes, little-endian bit packing.
   function lzwEncode(minCodeSize, pixels) {
     const clearCode = 1 << minCodeSize;
     const endCode = clearCode + 1;
     let codeSize = minCodeSize + 1;
+    let codeMask = (1 << codeSize) - 1;
     let nextCode = endCode + 1;
-    let dict = new Map();
+    lzwKeys.fill(-1);
     const bytes = [];
     let current = 0;
     let bitCount = 0;
@@ -139,9 +167,10 @@
     }
 
     function reset() {
-      dict = new Map();
+      lzwKeys.fill(-1);
       nextCode = endCode + 1;
       codeSize = minCodeSize + 1;
+      codeMask = (1 << codeSize) - 1;
     }
 
     write(clearCode);
@@ -149,13 +178,25 @@
       let prefix = pixels[0];
       for (let i = 1; i < pixels.length; i++) {
         const k = pixels[i];
-        const key = prefix * 256 + k;
-        const known = dict.get(key);
-        if (known !== undefined) { prefix = known; continue; }
+        const key = (prefix << 8) | k;
+        let idx = ((key * 2654435761) >>> 18) & LZW_HASH_MASK;
+        let existingKey = lzwKeys[idx];
+        while (existingKey !== -1 && existingKey !== key) {
+          idx = (idx + 1) & LZW_HASH_MASK;
+          existingKey = lzwKeys[idx];
+        }
+        if (existingKey === key) {
+          prefix = lzwVals[idx];
+          continue;
+        }
         write(prefix);
         if (nextCode < 4096) {
-          dict.set(key, nextCode++);
-          if (nextCode > (1 << codeSize) && codeSize < 12) codeSize++;
+          lzwKeys[idx] = key;
+          lzwVals[idx] = nextCode++;
+          if (nextCode - 1 > codeMask && codeSize < 12) {
+            codeSize++;
+            codeMask = (1 << codeSize) - 1;
+          }
         } else {
           write(clearCode);
           reset();
@@ -178,10 +219,11 @@
   }
 
   function pushSubBlocks(out, bytes) {
-    for (let i = 0; i < bytes.length; i += 255) {
-      const chunk = bytes.slice(i, i + 255);
-      out.push(chunk.length);
-      for (let j = 0; j < chunk.length; j++) out.push(chunk[j]);
+    const len = bytes.length;
+    for (let i = 0; i < len; i += 255) {
+      const end = Math.min(len, i + 255);
+      out.push(end - i);
+      for (let j = i; j < end; j++) out.push(bytes[j]);
     }
     out.push(0);
   }
@@ -190,7 +232,9 @@
     const opts = options || {};
     if (!frames || !frames.length) throw new Error('No GIF frames supplied');
     const maxColors = opts.colors || 256;
-    const palette = buildPalette(frames, maxColors);
+    const palette = buildPalette(frames, maxColors)
+      .slice()
+      .sort((a, b) => (0.30 * a[0] + 0.59 * a[1] + 0.11 * a[2]) - (0.30 * b[0] + 0.59 * b[1] + 0.11 * b[2]));
     const bits = 8; // palette is padded to 256 entries
     const first = readFrame(frames[0]);
     const width = first.width;
@@ -209,7 +253,21 @@
     pushString(out, 'NETSCAPE2.0');
     out.push(0x03, 0x01, 0x00, 0x00, 0x00);
 
-    const cache = new Map();
+    const palLen = palette.length;
+    const palR = new Uint8Array(palLen);
+    const palG = new Uint8Array(palLen);
+    const palB = new Uint8Array(palLen);
+    const palL = new Array(palLen);
+    for (let i = 0; i < palLen; i++) {
+      palR[i] = palette[i][0];
+      palG[i] = palette[i][1];
+      palB[i] = palette[i][2];
+      palL[i] = 0.30 * palR[i] + 0.59 * palG[i] + 0.11 * palB[i];
+    }
+    const qKeys = new Int32Array(65536);
+    qKeys.fill(-1);
+    const qVals = new Uint8Array(65536);
+
     frames.forEach(frame => {
       const delay = Math.max(2, Math.round((frame.delay || 100) / 10));
       out.push(0x21, 0xF9, 0x04, 0x04); // disposal = 1 (leave frame in place)
@@ -221,7 +279,7 @@
       push16(out, width); push16(out, height);
       out.push(0); // no local table, no interlace
 
-      const pixels = quantize(frame, palette, cache);
+      const pixels = quantize(frame, palR, palG, palB, palL, palLen, qKeys, qVals);
       out.push(bits);
       pushSubBlocks(out, lzwEncode(bits, pixels));
     });

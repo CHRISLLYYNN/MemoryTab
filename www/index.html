@@ -714,7 +714,7 @@
       </div>
       <div id="qr-offline" class="qr-offline" hidden>
         <p class="qr-offline-title" id="qr-offline-title">📴 No internet connection</p>
-        <p class="qr-offline-text" id="qr-offline-text">The QR digital copy needs internet, but your photos are safe. Save them to this iPad before you go.</p>
+        <p class="qr-offline-text" id="qr-offline-text">The QR digital copy needs internet, but your photos are safe. Save them to this device before you go.</p>
         <div class="controls">
           <button class="btn-secondary" onclick="savePhotoToDevice()">📥 Save Color</button>
           <button class="btn-secondary" onclick="saveGifToDevice()">🎞️ Save GIF</button>
@@ -873,7 +873,7 @@
         <div class="form-group">
           <button type="button" class="btn-secondary" style="width: 100%; padding: 10px;" onclick="testAirPrint()">🖨️ Send 4 × 6 Test Print</button>
           <button type="button" class="btn-secondary" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="shareTest4RPrint()">📤 Share 4 × 6 Test to Printer App</button>
-          <button type="button" class="btn-secondary" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="forgetSelphy()">🔁 Forget Saved AirPrint Printer</button>
+          <button type="button" class="btn-secondary" style="width: 100%; padding: 10px; margin-top: 8px;" onclick="forgetSelphy()">🔁 Forget Saved 4 × 6 Printer</button>
           <button type="button" class="btn-primary" style="width: 100%; margin-top: 8px;" onclick="saveAdminSettings()">💾 Save 4 × 6 Printer Settings</button>
         </div>
         <p class="hint" id="admin-photo-printer-guide" style="margin-top: 10px;">First time: print a colour photo, choose <b>Canon SELPHY CP1500</b> in the AirPrint sheet and pick <b>4 × 6 in / 10 × 15 cm</b> paper. The app remembers it for later guests.</p>
@@ -2454,7 +2454,7 @@
 
         <div class="license-device-row">
           <div class="license-device-id-wrap">
-            <span class="license-meta-label">Device UUID (Keychain)</span>
+            <span class="license-meta-label">Device UUID (Secure Store)</span>
             <code id="license-admin-device-id" class="license-device-code">—</code>
           </div>
           <button type="button" id="license-copy-device-btn" class="btn-secondary" onclick="copyLicenseDeviceId()">Copy ID</button>
@@ -2476,7 +2476,7 @@
             <button type="button" class="btn-danger" onclick="requestDeactivateMemoryTabLicense()">Deactivate Seat</button>
           </div>
           <div id="license-admin-deactivate-confirm" class="license-confirm-box" hidden>
-            <p class="hint">Release this device seat on LicenseSeat so this license can be activated on another iPad? This booth will return to activation lock.</p>
+            <p class="hint">Release this device seat on LicenseSeat so this license can be activated on another device? This booth will return to activation lock.</p>
             <div class="license-btn-row">
               <button type="button" class="btn-danger" onclick="confirmDeactivateMemoryTabLicense()">Confirm Deactivate</button>
               <button type="button" class="btn-secondary" onclick="cancelDeactivateMemoryTabLicense()">Cancel</button>
@@ -2490,7 +2490,7 @@
       <!-- SETUP WIZARD + WHITE-LABEL BRAND -->
       <div class="admin-card" data-group="setup">
         <h3>🚀 Booth Setup &amp; Brand</h3>
-        <p class="hint">Set the name this booth presents as. The setup wizard walks you through branding, the admin password, printing and digital copies — useful on a fresh iPad or when you resell the unit.</p>
+        <p class="hint">Set the name this booth presents as. The setup wizard walks you through branding, the admin password, printing and digital copies — useful on a fresh tablet or when you resell the unit.</p>
         <div class="form-group">
           <label for="cfg-studio-name">Studio / business name</label>
           <input type="text" id="cfg-studio-name" maxlength="40" placeholder="e.g. Memories by Ana" />
@@ -2514,14 +2514,14 @@
       <!-- BACKUP & STORAGE + OFFLINE APP CACHE & INSTALL -->
       <div class="admin-card" data-group="setup">
         <h3>💾 Backup &amp; Storage</h3>
-        <p class="hint">Save every setting, custom layout and uploaded image into one backup file. Use it to move the booth to a new iPad or to recover after deleting the app.</p>
+        <p class="hint">Save every setting, custom layout and uploaded image into one backup file. Use it to move the booth to a new device or to recover after deleting the app.</p>
         <p id="storage-status" class="hint"></p>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
           <button class="btn-secondary" style="flex: 1;" onclick="exportSettings()">⬇️ Export backup</button>
           <button class="btn-secondary" style="flex: 1;" onclick="document.getElementById('import-settings-file').click()">⬆️ Import backup</button>
         </div>
         <input type="file" id="import-settings-file" accept="application/json,.json" hidden onchange="importSettings(event)" />
-        <p class="hint" style="margin-top: 10px;">Backups include photos and layout artwork, so the file can be large. Keep a copy on iCloud Drive or email it to yourself after every new design.</p>
+        <p class="hint" style="margin-top: 10px;">Backups include photos and layout artwork, so the file can be large. Keep a copy on cloud storage or email it to yourself after every new design.</p>
         <div class="pwa-status-box">
           <strong>📲 Offline App Cache &amp; Install</strong>
           <p id="pwa-cache-status" class="hint" style="margin: 0;">Checking offline cache…</p>

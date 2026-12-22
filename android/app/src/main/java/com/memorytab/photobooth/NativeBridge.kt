@@ -46,9 +46,11 @@ object NativeBridge {
         return call('saveImage', { dataUrl: dataUrl, filename: filename || 'memorytab.png' });
       };
       window.booth.saveFile = function (dataUrl, filename) {
-        return call('saveFile', { dataUrl: dataUrl, filename: filename || 'memorytab-backup.json' });
+        return call('saveFile', { dataUrl: dataUrl, filename: filename || 'memorytab-export.zip' });
       };
       window.booth.startCamera = function () { return call('startCamera', {}); };
+      window.booth.startMicrophone = function () { return call('startMicrophone', {}); };
+      window.booth.warmPrinter = function () { return call('warmPrinter', {}); };
       window.booth.forgetPrinter = function () { return call('forgetPrinter', {}); };
       window.booth.getLicenseDeviceId = function () { return call('getLicenseDeviceId', {}); };
       window.booth.getLicenseDeviceInfo = function () { return call('getLicenseDeviceInfo', {}); };
@@ -73,14 +75,13 @@ object NativeBridge {
       window.booth.releaseExternalCameraFile = function (token) { return call('releaseExternalCameraFile', { token: token || '' }); };
       window.booth.cancelCcapiRequests = function (scope) { return call('cancelCcapiRequests', { scope: scope || '' }); };
 
-      // Route 4R window.print() jobs through Android's native PrintHelper
-      var realPrint = window.print;
+      // Route 4R window.print() jobs through Android's native PrintHelper, and fallback web prints via PrintManager.
       window.print = function () {
         var box = document.getElementById('print-image-target');
         var img = box && box.querySelector('img');
         var photoClass = box && /(^|\s)mode-(4r|4r-land|2x6)(\s|$)/.test(box.className);
         if (!photoClass || !img || !img.src || img.src.indexOf('data:image/') !== 0 || !window.booth.print) {
-          return realPrint ? realPrint() : undefined;
+          return call('printWebView', {});
         }
         var page = (typeof photo4rPage === 'function' && typeof config !== 'undefined')
           ? photo4rPage(config.photo4rStyle) : null;
@@ -106,11 +107,15 @@ object NativeBridge {
               var reader = new FileReader();
               reader.onloadend = function () {
                 if (typeof reader.result === 'string') {
-                  window.booth.saveFile(reader.result, filename).catch(function () {});
+                  window.booth.saveFile(reader.result, filename).catch(function (err) {
+                    if (typeof showToast === 'function') showToast('Could not export file: ' + (err && err.message ? err.message : err));
+                  });
                 }
               };
               reader.readAsDataURL(blob);
-            }).catch(function () {});
+            }).catch(function (err) {
+              if (typeof showToast === 'function') showToast('Could not read export file: ' + (err && err.message ? err.message : err));
+            });
             return;
           }
         }

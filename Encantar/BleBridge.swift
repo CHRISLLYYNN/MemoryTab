@@ -111,13 +111,14 @@ final class BleBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
             self.central.stopScan()
             self.scanId = nil
             let chosen = self.discovered.first { BleBridge.looksLikePrinter($0.name) } ?? self.discovered.first
+            self.discovered.removeAll()
             guard let peripheral = chosen else {
                 self.reject(scanId, "No Bluetooth printer was found. Switch the printer on and try again.")
                 return
             }
             let did = peripheral.identifier.uuidString
             self.peripherals[did] = peripheral
-            self.resolve(scanId, ["id": did, "name": peripheral.name ?? "Vozy G80"])
+            self.resolve(scanId, ["id": did, "name": peripheral.name ?? "Vozy G80", "connected": peripheral.state == .connected])
         }
         scanTimer = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: timer)
@@ -139,8 +140,9 @@ final class BleBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
                 guard let name = peripheral.name, !name.isEmpty else { continue }
                 let did = peripheral.identifier.uuidString
                 self.peripherals[did] = peripheral
-                list.append(["id": did, "name": name])
+                list.append(["id": did, "name": name, "connected": peripheral.state == .connected])
             }
+            self.discovered.removeAll()
             self.resolve(id, list)
         }
     }
@@ -150,7 +152,7 @@ final class BleBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
               let uuid = UUID(uuidString: saved) else { resolve(id, []); return }
         let found = central.retrievePeripherals(withIdentifiers: [uuid])
         for peripheral in found { peripherals[peripheral.identifier.uuidString] = peripheral }
-        resolve(id, found.map { ["id": $0.identifier.uuidString, "name": $0.name ?? "Vozy G80"] })
+        resolve(id, found.map { ["id": $0.identifier.uuidString, "name": $0.name ?? "Vozy G80", "connected": $0.state == .connected] })
     }
 
     private func connect(_ id: String, _ deviceId: String) {
@@ -279,20 +281,28 @@ final class BleBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
         let detail: [String: Any] = ["id": id, "ok": ok, "value": value]
         guard let json = try? JSONSerialization.data(withJSONObject: detail, options: []),
               let jsonString = String(data: json, encoding: .utf8) else { return }
-        webView?.evaluateJavaScript(
-            "window.dispatchEvent(new CustomEvent('boothBleResponse', {detail: \(jsonString)}));",
-            completionHandler: nil
-        )
+        let script = "window.dispatchEvent(new CustomEvent('boothBleResponse', {detail: \(jsonString)}));"
+        if Thread.isMainThread {
+            webView?.evaluateJavaScript(script, completionHandler: nil)
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.webView?.evaluateJavaScript(script, completionHandler: nil)
+            }
+        }
     }
 
     private func emit(_ type: String, deviceId: String) {
         let detail: [String: Any] = ["type": type, "deviceId": deviceId]
         guard let json = try? JSONSerialization.data(withJSONObject: detail, options: []),
               let jsonString = String(data: json, encoding: .utf8) else { return }
-        webView?.evaluateJavaScript(
-            "window.dispatchEvent(new CustomEvent('boothBleEvent', {detail: \(jsonString)}));",
-            completionHandler: nil
-        )
+        let script = "window.dispatchEvent(new CustomEvent('boothBleEvent', {detail: \(jsonString)}));"
+        if Thread.isMainThread {
+            webView?.evaluateJavaScript(script, completionHandler: nil)
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.webView?.evaluateJavaScript(script, completionHandler: nil)
+            }
+        }
     }
 
     private static func looksLikePrinter(_ name: String?) -> Bool {
@@ -303,7 +313,11 @@ final class BleBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
     // MARK: - CBCentralManagerDelegate
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        if central.state != .poweredOn { scanTimer?.cancel(); scanId = nil }
+        if central.state != .poweredOn {
+            scanTimer?.cancel()
+            scanId = nil
+            discovered.removeAll()
+        }
     }
 
     func centralManager(
@@ -319,9 +333,10 @@ final class BleBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
         scanTimer?.cancel()
         central.stopScan()
         self.scanId = nil
+        self.discovered.removeAll()
         let did = peripheral.identifier.uuidString
         peripherals[did] = peripheral
-        resolve(scanId, ["id": did, "name": peripheral.name ?? "Vozy G80"])
+        resolve(scanId, ["id": did, "name": peripheral.name ?? "Vozy G80", "connected": peripheral.state == .connected])
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
@@ -333,6 +348,7 @@ final class BleBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         let did = peripheral.identifier.uuidString
+        discoveryRemaining.removeValue(forKey: did)
         if let waiter = connectWaiters.removeValue(forKey: did) {
             waiter(.failure(error ?? BridgeError.unavailable("Could not connect to the printer.")))
         }
@@ -344,7 +360,21 @@ final class BleBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
             writeJob = nil
             finish(job.id, .failure(BridgeError.unavailable("Printer disconnected.")))
         }
-        servicesByDevice.removeValue(forKey: did)
+        discoveryRemaining.removeValue(forKey: did)
+        if let removedServices = servicesByDevice.removeValue(forKey: did) {
+            for serviceId in removedServices.keys {
+                if let removedChars = charsByService.removeValue(forKey: serviceId) {
+                    for charUuid in removedChars.keys {
+                        if let w = writeWaiters.removeValue(forKey: charUuid) {
+                            w(.failure(BridgeError.unavailable("Printer disconnected.")))
+                        }
+                        if let r = readWaiters.removeValue(forKey: charUuid) {
+                            r(.failure(BridgeError.unavailable("Printer disconnected.")))
+                        }
+                    }
+                }
+            }
+        }
         if let waiter = connectWaiters.removeValue(forKey: did) {
             waiter(.failure(error ?? BridgeError.unavailable("Printer disconnected.")))
         }
