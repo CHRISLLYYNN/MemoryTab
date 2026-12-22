@@ -315,7 +315,49 @@
     });
   }
 
-  async function dbGetAllSessions() {
+  function isRecordRecycled(rec) {
+    return !!(rec && rec.recycledForEventId);
+  }
+
+  function currentActiveEventId() {
+    if (typeof config === 'undefined' || !config) return '';
+    return String(config.activeEventPresetId || '').trim();
+  }
+
+  function doesVaultRecordBelongToEvent(rec, preset, allPresets) {
+    if (!rec || !preset || !preset.id) return false;
+    if (rec.eventId) return rec.eventId === preset.id;
+    const presetList = Array.isArray(allPresets)
+      ? allPresets
+      : (typeof config !== 'undefined' && Array.isArray(config.eventPresets) ? config.eventPresets : []);
+    const s = preset.settings || {};
+    const names = [preset.name, s.printEventName, s.eventTitle]
+      .map(v => String(v || '').trim().toLowerCase())
+      .filter(Boolean);
+    const slugs = names.map(v => slugify(v)).filter(Boolean);
+    const recSlug = String(rec.eventSlug || '').trim().toLowerCase();
+    const recName = String(rec.eventName || '').trim().toLowerCase();
+    const matchesTarget = (recSlug && slugs.includes(recSlug)) || (recName && names.includes(recName));
+    if (!matchesTarget) return false;
+
+    // Never touch un-tagged legacy records if multiple saved presets share the same name/slug
+    let matchingPresets = 0;
+    for (let i = 0; i < presetList.length; i++) {
+      const p = presetList[i];
+      if (!p || !p.id) continue;
+      const ps = p.settings || {};
+      const pNames = [p.name, ps.printEventName, ps.eventTitle]
+        .map(v => String(v || '').trim().toLowerCase())
+        .filter(Boolean);
+      const pSlugs = pNames.map(v => slugify(v)).filter(Boolean);
+      if ((recSlug && pSlugs.includes(recSlug)) || (recName && pNames.includes(recName))) {
+        matchingPresets++;
+      }
+    }
+    return matchingPresets <= 1;
+  }
+
+  async function dbGetAllSessionsRaw() {
     try {
       const db = await openVaultDb();
       return await new Promise((resolve, reject) => {
@@ -332,6 +374,11 @@
       console.warn('Photo vault read warning:', e);
       return [];
     }
+  }
+
+  async function dbGetAllSessions() {
+    const all = await dbGetAllSessionsRaw();
+    return all.filter(rec => !isRecordRecycled(rec));
   }
 
   async function dbDeleteSession(sessionId) {
@@ -363,6 +410,7 @@
       const parts = dateStampParts(now);
       const eventName = existing ? existing.eventName : currentEventLabel();
       const eventSlug = existing ? existing.eventSlug : slugify(eventName);
+      const eventId = existing ? (existing.eventId || '') : (opts.eventId !== undefined ? String(opts.eventId || '') : currentActiveEventId());
 
       const is4R = typeof isPhoto4RMode === 'function' && isPhoto4RMode();
       const layoutId = existing
@@ -384,6 +432,7 @@
 
       const record = {
         sessionId: opts.sessionId,
+        eventId,
         eventName,
         eventSlug,
         eventDate: existing ? existing.eventDate : parts.dateStr,
@@ -424,6 +473,120 @@
     } catch (e) {
       console.warn('Could not update vault status:', e);
       return null;
+    }
+  };
+
+  window.MemoryTabVaultEventApi = {
+    doesRecordBelongToEvent: doesVaultRecordBelongToEvent,
+    async inspectEvent(preset, allPresets) {
+      const raw = await dbGetAllSessionsRaw();
+      const nowMs = Date.now();
+      let activeSessions = 0;
+      let activeFiles = 0;
+      let recycledSessions = 0;
+      let recycledFiles = 0;
+      let recycledAt = 0;
+      let recycleExpiresAt = 0;
+      const sessionIds = [];
+
+      for (let i = 0; i < raw.length; i++) {
+        const rec = raw[i];
+        const fileCount = (rec.colorBlob ? 1 : 0) + (rec.bwBlob ? 1 : 0) + (rec.gifBlob ? 1 : 0);
+        if (rec.recycledForEventId === preset.id) {
+          if (rec.recycleExpiresAt && rec.recycleExpiresAt < nowMs) continue;
+          recycledSessions++;
+          recycledFiles += fileCount;
+          if (!recycledAt || (rec.recycledAt && rec.recycledAt > recycledAt)) recycledAt = rec.recycledAt || 0;
+          if (!recycleExpiresAt || (rec.recycleExpiresAt && rec.recycleExpiresAt > recycleExpiresAt)) {
+            recycleExpiresAt = rec.recycleExpiresAt || 0;
+          }
+          continue;
+        }
+        if (isRecordRecycled(rec)) continue;
+        if (doesVaultRecordBelongToEvent(rec, preset, allPresets)) {
+          activeSessions++;
+          activeFiles += fileCount;
+          sessionIds.push(rec.sessionId);
+        }
+      }
+      return {
+        sessionsCount: activeSessions,
+        filesCount: activeFiles,
+        sessionIds,
+        recycledSessions,
+        recycledFiles,
+        recycledAt,
+        recycleExpiresAt
+      };
+    },
+    async clearEventSessions(preset, allPresets, opts) {
+      const raw = await dbGetAllSessionsRaw();
+      const permanent = !!(opts && opts.permanent);
+      const retentionDays = Math.max(1, Number((opts && opts.retentionDays) || 7));
+      const nowMs = Date.now();
+      const expiresMs = nowMs + retentionDays * 86400000;
+      let clearedSessions = 0;
+      let clearedFiles = 0;
+      const affectedIds = [];
+
+      for (let i = 0; i < raw.length; i++) {
+        const rec = raw[i];
+        if (isRecordRecycled(rec)) {
+          if (rec.recycledForEventId === preset.id && permanent) {
+            await dbDeleteSession(rec.sessionId);
+          }
+          continue;
+        }
+        if (!doesVaultRecordBelongToEvent(rec, preset, allPresets)) continue;
+        const fileCount = (rec.colorBlob ? 1 : 0) + (rec.bwBlob ? 1 : 0) + (rec.gifBlob ? 1 : 0);
+        affectedIds.push(rec.sessionId);
+        if (permanent) {
+          await dbDeleteSession(rec.sessionId);
+        } else {
+          const marked = Object.assign({}, rec, {
+            recycledForEventId: preset.id,
+            recycledAt: nowMs,
+            recycleExpiresAt: expiresMs
+          });
+          await dbPutSession(marked);
+        }
+        clearedSessions++;
+        clearedFiles += fileCount;
+      }
+      if (isVaultTabVisible()) renderPhotoVaultAdmin();
+      return { clearedSessions, clearedFiles, affectedIds, permanent };
+    },
+    async restoreEventSessions(presetId) {
+      if (!presetId) return 0;
+      const raw = await dbGetAllSessionsRaw();
+      let restored = 0;
+      for (let i = 0; i < raw.length; i++) {
+        const rec = raw[i];
+        if (rec.recycledForEventId === presetId) {
+          const clean = Object.assign({}, rec);
+          delete clean.recycledForEventId;
+          delete clean.recycledAt;
+          delete clean.recycleExpiresAt;
+          await dbPutSession(clean);
+          restored++;
+        }
+      }
+      if (isVaultTabVisible()) renderPhotoVaultAdmin();
+      return restored;
+    },
+    async purgeRecycledEventSessions(presetId) {
+      if (!presetId) return 0;
+      const raw = await dbGetAllSessionsRaw();
+      let purged = 0;
+      for (let i = 0; i < raw.length; i++) {
+        const rec = raw[i];
+        if (rec.recycledForEventId === presetId) {
+          await dbDeleteSession(rec.sessionId);
+          purged++;
+        }
+      }
+      if (isVaultTabVisible()) renderPhotoVaultAdmin();
+      return purged;
     }
   };
 

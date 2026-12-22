@@ -237,7 +237,9 @@
 
   function shouldMirrorCurrentSource() {
     const src = getCameraSource();
-    if (src === CAMERA_SOURCES.BUILTIN) return true;
+    if (src === CAMERA_SOURCES.BUILTIN) {
+      return getConfigObj().cameraFacing !== 'environment';
+    }
     return Boolean(getConfigObj().externalCameraMirror);
   }
 
@@ -865,9 +867,44 @@
 
   // ---------- Image Decoding & Optimized Print-Sized Canvases ----------
 
+  function getManualRotationDegrees() {
+    const val = getConfigObj().cameraRotation;
+    if (val === undefined || val === null || val === '' || val === 'auto') return 0;
+    const deg = parseInt(val, 10);
+    return isNaN(deg) ? 0 : (((deg % 360) + 360) % 360);
+  }
+
+  function drawSourceWithRotationAndMirror(source, srcW, srcH, maxEdge, mirror, rotationDeg) {
+    const rot = (((rotationDeg || 0) % 360) + 360) % 360;
+    const swap = rot === 90 || rot === 270;
+    const baseW = swap ? srcH : srcW;
+    const baseH = swap ? srcW : srcH;
+    const limit = maxEdge || PRINT_CANVAS_MAX_EDGE;
+    const scale = Math.min(1, limit / Math.max(baseW, baseH, 1));
+    const outW = Math.max(1, Math.round(baseW * scale));
+    const outH = Math.max(1, Math.round(baseH * scale));
+    const c = document.createElement('canvas');
+    c.width = outW;
+    c.height = outH;
+    const ctx = c.getContext('2d');
+    ctx.save();
+    if (mirror) {
+      ctx.translate(outW, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.scale(outW / baseW, outH / baseH);
+    ctx.translate(baseW / 2, baseH / 2);
+    if (rot) ctx.rotate((rot * Math.PI) / 180);
+    ctx.translate(-srcW / 2, -srcH / 2);
+    ctx.drawImage(source, 0, 0, srcW, srcH);
+    ctx.restore();
+    return { canvas: c, origW: baseW, origH: baseH, outW, outH };
+  }
+
   function imageUrlToCanvas(srcUrl, canvas, mirror) {
     return new Promise((resolve, reject) => {
       const img = new Image();
+      if (img.style) img.style.imageOrientation = 'from-image';
       img.onload = () => {
         try {
           canvas.width = img.naturalWidth || img.width;
@@ -890,29 +927,15 @@
     });
   }
 
-  function imageUrlToScaledCanvas(srcUrl, maxEdge, mirror) {
+  function imageUrlToScaledCanvas(srcUrl, maxEdge, mirror, rotationDeg) {
     return new Promise((resolve, reject) => {
       const img = new Image();
+      if (img.style) img.style.imageOrientation = 'from-image';
       img.onload = () => {
         try {
           const origW = img.naturalWidth || img.width;
           const origH = img.naturalHeight || img.height;
-          const limit = maxEdge || PRINT_CANVAS_MAX_EDGE;
-          const scale = Math.min(1, limit / Math.max(origW, origH, 1));
-          const outW = Math.max(1, Math.round(origW * scale));
-          const outH = Math.max(1, Math.round(origH * scale));
-          const c = document.createElement('canvas');
-          c.width = outW;
-          c.height = outH;
-          const ctx = c.getContext('2d');
-          ctx.save();
-          if (mirror) {
-            ctx.translate(outW, 0);
-            ctx.scale(-1, 1);
-          }
-          ctx.drawImage(img, 0, 0, outW, outH);
-          ctx.restore();
-          resolve({ canvas: c, origW, origH, outW, outH });
+          resolve(drawSourceWithRotationAndMirror(img, origW, origH, maxEdge, mirror, rotationDeg || 0));
         } catch (err) {
           reject(err);
         }
@@ -1253,17 +1276,32 @@
       throw new Error('External camera preview is not ready yet.');
     }
     const mirror = shouldMirrorCurrentSource();
+    // External cameras never get the iPadOS 26 built-in auto rotation workaround;
+    // only apply an explicit manual admin override (90 / -90 / 180) so capture matches preview.
+    const rotation = getManualRotationDegrees();
 
     // Prefer ImageCapture API (Chromium/Android WebView) for max still resolution on UVC webcams.
     if (sourceType === CAMERA_SOURCES.UVC_WEBCAM && typeof ImageCapture === 'function' && videoEl.srcObject) {
       const track = videoEl.srcObject.getVideoTracks()[0];
       if (track) {
         let objUrl = '';
+        let bitmap = null;
         try {
           const ic = new ImageCapture(track);
           const blob = await ic.takePhoto();
-          objUrl = URL.createObjectURL(blob);
-          const decoded = await imageUrlToScaledCanvas(objUrl, PRINT_CANVAS_MAX_EDGE, mirror);
+          let decoded;
+          if (typeof createImageBitmap === 'function') {
+            try {
+              bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+              decoded = drawSourceWithRotationAndMirror(bitmap, bitmap.width, bitmap.height, PRINT_CANVAS_MAX_EDGE, mirror, rotation);
+            } catch {
+              bitmap = null;
+            }
+          }
+          if (!decoded) {
+            objUrl = URL.createObjectURL(blob);
+            decoded = await imageUrlToScaledCanvas(objUrl, PRINT_CANVAS_MAX_EDGE, mirror, rotation);
+          }
           const meta = {
             source: sourceType,
             protocol: 'uvc_image_capture',
@@ -1275,6 +1313,7 @@
             originalHeight: decoded.origH,
             bytes: blob.size,
             mirrored: mirror,
+            rotation,
             timestamp: new Date().toISOString()
           };
           state.lastResolution = `${decoded.outW}×${decoded.outH}`;
@@ -1283,6 +1322,9 @@
         } catch {
           // Fall through cleanly to highest-resolution video frame below.
         } finally {
+          if (bitmap && typeof bitmap.close === 'function') {
+            try { bitmap.close(); } catch {}
+          }
           if (objUrl) {
             try { URL.revokeObjectURL(objUrl); } catch {}
           }
@@ -1292,20 +1334,7 @@
 
     const vw = videoEl.videoWidth || 1280;
     const vh = videoEl.videoHeight || 720;
-    const scale = Math.min(1, PRINT_CANVAS_MAX_EDGE / Math.max(vw, vh, 1));
-    const outW = Math.max(1, Math.round(vw * scale));
-    const outH = Math.max(1, Math.round(vh * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = outW;
-    canvas.height = outH;
-    const ctx = canvas.getContext('2d');
-    ctx.save();
-    if (mirror) {
-      ctx.translate(outW, 0);
-      ctx.scale(-1, 1);
-    }
-    ctx.drawImage(videoEl, 0, 0, outW, outH);
-    ctx.restore();
+    const drawn = drawSourceWithRotationAndMirror(videoEl, vw, vh, PRINT_CANVAS_MAX_EDGE, mirror, rotation);
 
     const isHdmi = sourceType === CAMERA_SOURCES.HDMI_CAPTURE;
     const meta = {
@@ -1313,14 +1342,15 @@
       protocol: isHdmi ? 'uvc_hdmi' : 'uvc_video',
       captureKind: isHdmi ? 'hdmi_video_frame' : 'uvc_frame',
       label: isHdmi ? 'HDMI Capture Video Frame (not original DSLR still)' : 'UVC Webcam Frame Capture',
-      width: outW,
-      height: outH,
+      width: drawn.outW,
+      height: drawn.outH,
       mirrored: mirror,
+      rotation,
       timestamp: new Date().toISOString()
     };
-    state.lastResolution = `${outW}×${outH}`;
+    state.lastResolution = `${drawn.outW}×${drawn.outH}`;
     state.lastCaptureMeta = meta;
-    return { canvas, meta };
+    return { canvas: drawn.canvas, meta };
   }
 
   async function capturePhotoboothShot(videoEl) {

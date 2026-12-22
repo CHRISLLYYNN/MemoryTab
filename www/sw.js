@@ -4,7 +4,7 @@
    images, and bundled fonts so the app boots and works offline.
    ========================================================= */
 
-const CACHE_NAME = 'memorytab-booth-v16';
+const CACHE_NAME = 'memorytab-booth-v29';
 
 const PRECACHE_URLS = [
   '/',
@@ -21,6 +21,7 @@ const PRECACHE_URLS = [
   '/js/audio.js',
   '/js/templates.js',
   '/js/photo4r.js',
+  '/js/signature-collections.js',
   '/js/layout-builder.js',
   '/js/layout-import.js',
   '/js/bluetooth.js',

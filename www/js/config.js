@@ -832,8 +832,19 @@ const TEMPLATE_WORD_GROUPS = [
 function mtStudioBrand() {
   if (typeof config === 'undefined') return 'Memory Tab';
   const studio = String(config.studioName || '').trim();
+  if (studio && !/^encantar$/i.test(studio)) return studio;
+  const activePreset = (typeof getActiveEventPreset === 'function') ? getActiveEventPreset() : null;
+  if (activePreset) {
+    const event = String(config.eventTitle || '').trim();
+    if (event && !/^encantar$/i.test(event)) return event;
+    if (activePreset.name && !/^encantar$/i.test(activePreset.name)) return activePreset.name;
+  }
   const event = String(config.eventTitle || '').trim();
-  return studio || event || 'Memory Tab';
+  if (event && !/^encantar$/i.test(event) && event !== 'Memory Tab') {
+    const isPresetName = Array.isArray(config.eventPresets) && config.eventPresets.some(p => p && p.name === event);
+    if (!isPresetName) return event;
+  }
+  return 'Memory Tab';
 }
 
 function mtStudioHandle(prefixAt) {
@@ -1011,12 +1022,20 @@ let config = {
     versions: {}
   },
 
-  // audio & video guestbook (optional prompt after printing)
+  // audio & video guestbook (post-print and standalone access on Style Selection)
   guestbookEnabled: true,
-  guestbookMode: "both",     // "both" | "video" | "audio"
-  guestbookMaxSeconds: 30,   // max recording duration per greeting (seconds)
-  guestbookPromptTitle: "",  // optional custom heading; blank uses event title
-  guestbookPromptSub: "",    // optional custom subtitle
+  guestbookMode: "both",                // "both" | "video" | "audio" (kept synced with independent flags)
+  guestbookAudioEnabled: true,          // independent Audio Guestbook toggle
+  guestbookVideoEnabled: true,          // independent Video Guestbook toggle
+  guestbookStandaloneEnabled: true,     // show Audio/Video Guestbook cards on Style Selection screen
+  guestbookShowOnWelcome: true,         // legacy alias kept for saved config compatibility (never rendered on Welcome screen)
+  guestbookAnimationsEnabled: true,     // enable subtle Guestbook animations
+  guestbookAnimationStyle: "editorial-luxury", // "editorial-luxury" | "modern-minimal" | "playful"
+  guestbookAnimationSpeed: "normal",    // "slow" | "normal"
+  guestbookMaxSeconds: 30,              // max recording duration per greeting (seconds)
+  guestbookPromptTitle: "",             // optional custom heading; blank uses event title
+  guestbookPromptSub: "",               // optional custom subtitle
+  guestbookDefaultSettings: null,       // saved Appearance defaults restored when events end
 
   // package limits + paper
   maxCopies: 5,              // copies one guest can print
@@ -1087,9 +1106,17 @@ let config = {
   order4RTemplates: [],
   // Custom display order of Receipt layout IDs (empty = built-in order + custom layouts)
   orderReceiptLayouts: [],
+  // Default guest visibility & preselected layouts when NO Event Preset is active
+  // Maps store explicit overrides ({ [id]: false } hides from guests; missing/true = visible)
+  guestDefaultVisible4R: {},
+  guestDefaultVisibleReceipt: {},
+  guestDefault4RLayoutId: "",
+  guestDefaultReceiptLayoutId: "",
+  guestLayoutPrefsMigrated: false,
 
   // Event Design Preset Manager (persisted across restarts; separate per event)
   eventPresets: [],
+  eventCustomLayouts: {},
   activeEventPresetId: "",
   previousActiveEventSnapshot: null,
   eventGuestMode: "select", // "select" (Guest Selection) | "locked" (Admin Locked)
@@ -1109,12 +1136,17 @@ let config = {
     sage_botanical: true,
     soft_picnic: true,
     editorial_bw: true,
+    seoul_four_cut: true,
+    champagne_wedding: true,
+    film_35mm: true,
     existing: true
   },
   eventDefaultReceiptLayout: "receipt",
   eventDefaultFormat: "auto", // "auto" | "4x6" | "4x6l" | "2x6" | "receipt"
   eventDefaultPhotoCount: 0,  // 0 = any
   eventCollectionBg4R: "",    // "" | "sage-botanical" | "soft-picnic" | "editorial-bw" (non-destructive fallback)
+  boothAcceptingGuests: true, // false when owner completes/closes active event until restarted
+  boothClosedEventName: "",
 
   // Capture Sound & Voice Countdown System (Admin -> Appearance Settings defaults)
   captureSound: {

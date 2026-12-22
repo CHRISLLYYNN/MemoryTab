@@ -55,7 +55,22 @@ function drawThumbSlot(ctx, x, y, w, h) {
 
 // name shown on prints: the client's event name if set, otherwise the studio title
 function evName() {
-  return ((config.printEventName || '').trim()) || config.eventTitle;
+  const activePreset = (typeof getActiveEventPreset === 'function') ? getActiveEventPreset() : null;
+  if (!activePreset) {
+    const studio = (config && config.studioName ? config.studioName : '').trim();
+    if (studio && !/^encantar$/i.test(studio)) return studio;
+    const title = (config && config.eventTitle ? config.eventTitle : '').trim();
+    if (title && !/^encantar$/i.test(title) && title !== 'Memory Tab') {
+      const isPresetName = config && Array.isArray(config.eventPresets) && config.eventPresets.some(p => p && (p.name === title || (p.settings && p.settings.eventTitle === title)));
+      if (!isPresetName) return title;
+    }
+    return 'Memory Tab';
+  }
+  const printName = (config && config.printEventName ? config.printEventName : '').trim();
+  if (printName && !/^encantar$/i.test(printName)) return printName;
+  const evtTitle = (config && config.eventTitle ? config.eventTitle : '').trim();
+  if (evtTitle && !/^encantar$/i.test(evtTitle)) return evtTitle;
+  return (activePreset.name && !/^encantar$/i.test(activePreset.name)) ? activePreset.name : 'Memory Tab';
 }
 // the event date as a Date (typed date if it can be understood, otherwise today)
 function evDateObj() {
@@ -4193,8 +4208,90 @@ function renderCustomReceiptLayout(ctx, width, layout) {
   ctx.restore();
 }
 
+function renderHybridClassicReceipt(ctx, width, layout) {
+  const height = layout.canvasH || NATIVE_H;
+  const fit = layout.bgFit || 'cover';
+  const orig = layout.originClassicId ? LAYOUTS[layout.originClassicId] : null;
+  ctx.save();
+  if (typeof drawCustomLayoutBackdrop === 'function') {
+    drawCustomLayoutBackdrop(ctx, layout, width, height, { isReceipt: true });
+  } else {
+    ctx.fillStyle = layout.bgColor || (orig && orig.bg) || '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+  }
+  if (typeof draw4RDesign === 'function') {
+    draw4RDesign(ctx, layout.id, width, height, 'backdrop', false, fit);
+  }
+
+  if (orig && typeof orig.render === 'function') {
+    orig.render(ctx, width);
+  }
+
+  const fakeEnv = {
+    ctx,
+    W: width,
+    H: height,
+    photos: capturedPhotos || [],
+    isReceipt: true,
+    text: {
+      title: evName(),
+      sub: evDateText(evDateObj().toLocaleDateString()),
+      note: (config.printMessage || config.receiptFooterText || '').trim()
+    }
+  };
+  if (typeof drawCustomLayoutItems === 'function') {
+    drawCustomLayoutItems(fakeEnv, layout.items || []);
+  }
+  if (typeof draw4RDesign === 'function') {
+    draw4RDesign(ctx, layout.id, width, height, 'overlay', false, fit);
+  }
+  ctx.restore();
+}
+
+function eventCustomReceiptAsDescriptor(layout) {
+  if (!layout || layout.size !== 'receipt') return null;
+  if (typeof normalizeCustomLayout === 'function') normalizeCustomLayout(layout);
+  const orig = layout.originClassicId ? LAYOUTS[layout.originClassicId] : null;
+  return {
+    name: layout.name || (orig && orig.name) || 'Event Receipt',
+    code: layout.code || 'EV',
+    photoCount: orig ? orig.photoCount : customReceiptPoseCount(layout),
+    height: layout.canvasH || (orig && orig.height) || NATIVE_H,
+    bg: layout.bgColor || (orig && orig.bg) || '#ffffff',
+    frame: orig && orig.frame ? orig.frame : undefined,
+    usesFrame: !!(orig && orig.usesFrame),
+    collection: layout.collection || '',
+    isCustom: true,
+    isEventCustom: true,
+    originClassicId: layout.originClassicId || '',
+    customLayout: layout,
+    render: (ctx, width) => layout.originClassicId
+      ? renderHybridClassicReceipt(ctx, width, layout)
+      : renderCustomReceiptLayout(ctx, width, layout)
+  };
+}
+
+function resolveGuestReceiptLayout(id) {
+  if (!id) return null;
+  if (typeof config !== 'undefined' && config.eventCustomLayouts && config.eventCustomLayouts[id]) {
+    const l = config.eventCustomLayouts[id];
+    if (l && l.size === 'receipt') return eventCustomReceiptAsDescriptor(l);
+  }
+  const activePreset = (typeof getActiveEventPreset === 'function') ? getActiveEventPreset() : null;
+  if (activePreset && activePreset.settings && Array.isArray(activePreset.settings.eventLayouts)) {
+    const match = activePreset.settings.eventLayouts.find(el =>
+      el && el.format === 'receipt' && (el.customLayoutId === id || el.sourceId === id) && el.customLayoutId && config.eventCustomLayouts && config.eventCustomLayouts[el.customLayoutId]
+    );
+    if (match) return eventCustomReceiptAsDescriptor(config.eventCustomLayouts[match.customLayoutId]);
+  }
+  return allReceiptLayoutsMap()[id] || null;
+}
+
 function allReceiptLayoutsMap() {
   const map = Object.assign({}, LAYOUTS);
+  if (typeof getSignatureReceiptMap === 'function') {
+    Object.assign(map, getSignatureReceiptMap());
+  }
   const custom = (typeof config !== 'undefined' && Array.isArray(config.customReceiptLayouts))
     ? config.customReceiptLayouts
     : [];
@@ -4207,6 +4304,7 @@ function allReceiptLayoutsMap() {
       photoCount: customReceiptPoseCount(layout),
       height: layout.canvasH || NATIVE_H,
       bg: layout.bgColor || '#ffffff',
+      collection: layout.collection || '',
       isCustom: true,
       render: (ctx, width) => renderCustomReceiptLayout(ctx, width, layout)
     };
@@ -4215,10 +4313,13 @@ function allReceiptLayoutsMap() {
 }
 
 function allReceiptLayoutOrder() {
+  const sigOrder = (typeof getSignatureReceiptLayouts === 'function')
+    ? getSignatureReceiptLayouts().map(l => l.id).filter(Boolean)
+    : [];
   const custom = (typeof config !== 'undefined' && Array.isArray(config.customReceiptLayouts))
     ? config.customReceiptLayouts.map(l => l.id).filter(Boolean)
     : [];
-  const raw = LAYOUT_ORDER.concat(custom);
+  const raw = LAYOUT_ORDER.concat(sigOrder, custom);
   const savedOrder = (typeof config !== 'undefined' && Array.isArray(config.orderReceiptLayouts))
     ? config.orderReceiptLayouts
     : [];
@@ -4253,7 +4354,7 @@ function drawLayoutContent(ctx, L, width, height, bg, ink) {
 }
 
 function paintLayout(canvas, id, photos, thumb) {
-  const L = allReceiptLayoutsMap()[id];
+  const L = resolveGuestReceiptLayout(id);
   if (!L) return;
   const width = config.paperWidth;
   const totalH = config.paperHeight || NATIVE_H;   // target total paper height (same for all layouts)
@@ -4323,7 +4424,18 @@ function renderCanvas() {
   }
 }
 
+const thumbReceiptCache = {};
+
+function clearReceiptThumbCache() {
+  Object.keys(thumbReceiptCache).forEach(k => delete thumbReceiptCache[k]);
+}
+
 function makeLayoutThumb(id) {
+  const pw = (typeof config !== 'undefined' && config.paperWidth) || 576;
+  const resolved = resolveGuestReceiptLayout(id);
+  const evSuffix = (resolved && resolved.isEventCustom && resolved.customLayout) ? `::${resolved.customLayout.id}` : '';
+  const cacheKey = `${pw}:${id}${evSuffix}`;
+  if (thumbReceiptCache[cacheKey]) return thumbReceiptCache[cacheKey];
   const full = document.createElement('canvas');
   paintLayout(full, id, [], true);
   const small = document.createElement('canvas');
@@ -4333,7 +4445,10 @@ function makeLayoutThumb(id) {
   const sctx = small.getContext('2d');
   sctx.imageSmoothingQuality = 'high';
   sctx.drawImage(full, 0, 0, small.width, small.height);
-  return small.toDataURL('image/png');
+  const dataUrl = small.toDataURL('image/png');
+  thumbReceiptCache[cacheKey] = dataUrl;
+  if (!evSuffix) thumbReceiptCache[`${pw}:${id}`] = dataUrl;
+  return dataUrl;
 }
 
 // Make sure the web fonts used on the canvas are really loaded before drawing

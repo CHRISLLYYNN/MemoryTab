@@ -161,7 +161,7 @@ const BUILTIN_4R_BACKGROUNDS = [
   { id: 'sunset-pastel',  name: 'Sunset Pastel',    swatch: 'linear-gradient(135deg,#ffe2cf,#ffd1dc)', dark: false },
   { id: 'lavender-mist',  name: 'Lavender Mist',    swatch: 'linear-gradient(135deg,#f2ecff,#e2d8fc)', dark: false },
   { id: 'retro-checker',  name: 'Retro Checker',    swatch: 'repeating-conic-gradient(#1b1b1b 0 25%,#f4efe6 0 50%) 50% / 14px 14px', dark: false },
-  { id: 'soft-picnic',    name: 'Soft Picnic Gingham', swatch: 'repeating-linear-gradient(0deg,rgba(218,165,172,0.28) 0 12px,transparent 12px 24px),repeating-linear-gradient(90deg,rgba(218,165,172,0.28) 0 12px,transparent 12px 24px),#fffdf8', dark: false },
+  { id: 'soft-picnic',    name: 'Soft Picnic Trim', swatch: 'linear-gradient(180deg,rgba(216,156,166,0.42) 0 18%,#fffdf7 18% 82%,rgba(122,148,119,0.34) 82% 100%)', dark: false },
   { id: 'editorial-bw',   name: 'Editorial B&W',    swatch: 'linear-gradient(135deg,#ffffff 0%,#f2f2f0 52%,#161616 100%)', dark: false },
   { id: 'custom-color',   name: 'Solid Color',      swatch: '#f5ebe0', dark: false }
 ];
@@ -361,21 +361,31 @@ function drawBuiltin4RBackground(ctx, presetId, customColor, w, h, doubleStrip) 
         }
       }
     } else if (presetId === 'soft-picnic') {
-      // Soft woven pastel gingham backdrop for picnic/casual events
-      ctx.fillStyle = '#fffdf8';
+      // Warm ivory picnic card with gingham border ribbons (never a full-canvas gingham wallpaper)
+      ctx.fillStyle = '#fffdf7';
       ctx.fillRect(rx, 0, rw, h);
-      const stripe = Math.max(26, Math.round(Math.min(rw, h) / 22));
-      ctx.fillStyle = 'rgba(222, 174, 180, 0.24)';
-      for (let y = 0; y < h; y += stripe * 2) {
-        ctx.fillRect(rx, y, rw, stripe);
-      }
-      ctx.fillStyle = 'rgba(222, 174, 180, 0.22)';
-      for (let x = 0; x < rw; x += stripe * 2) {
-        ctx.fillRect(rx + x, 0, stripe, h);
-      }
-      ctx.strokeStyle = 'rgba(130, 148, 126, 0.32)';
-      ctx.lineWidth = Math.max(2, Math.round(Math.min(rw, h) / 360));
-      ctx.strokeRect(rx + 22, 22, rw - 44, h - 44);
+      const trimH = Math.max(28, Math.round(h * 0.048));
+      const stripe = Math.max(18, Math.round(Math.min(rw, h) / 34));
+      const drawTrimBand = (by, bh, tint) => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(rx, by, rw, bh);
+        ctx.clip();
+        ctx.fillStyle = tint;
+        for (let y = by; y < by + bh; y += stripe * 2) ctx.fillRect(rx, y, rw, stripe);
+        for (let x = 0; x < rw; x += stripe * 2) ctx.fillRect(rx + x, by, stripe, bh);
+        ctx.restore();
+      };
+      drawTrimBand(0, trimH, 'rgba(216, 156, 166, 0.24)');
+      drawTrimBand(h - trimH, trimH, 'rgba(158, 143, 178, 0.22)');
+      const insetX = Math.max(18, Math.round(rw * 0.025));
+      const insetY = trimH + Math.max(14, Math.round(h * 0.015));
+      ctx.strokeStyle = 'rgba(122, 148, 119, 0.36)';
+      ctx.lineWidth = Math.max(2, Math.round(Math.min(rw, h) / 420));
+      ctx.strokeRect(rx + insetX, insetY, rw - insetX * 2, h - insetY * 2);
+      const sc = Math.min(rw, h) / 920;
+      drawFloralSprig(ctx, rx + insetX + 34 * sc, insetY + 34 * sc, sc * 0.55, 0.35, '#d89ca6', '#7a9477');
+      drawFloralSprig(ctx, rx + rw - insetX - 34 * sc, h - insetY - 34 * sc, sc * 0.55, -2.7, '#9e8fb2', '#7a9477');
     } else if (presetId === 'editorial-bw') {
       // Crisp monochrome gallery mat with double hairline border and corner registration ticks
       ctx.fillStyle = '#fcfcfb';
@@ -5235,7 +5245,13 @@ const LEGACY_4R_IDS = {
 const BUILDER_FONTS = [
   { label: 'Space Grotesk',    value: "'Space Grotesk', sans-serif" },
   { label: 'Playfair Display', value: "'Playfair Display', serif" },
+  { label: 'Cormorant Garamond', value: "'Cormorant Garamond', serif" },
+  { label: 'Bodoni Moda',      value: "'Bodoni Moda', serif" },
+  { label: 'Libre Baskerville',value: "'Libre Baskerville', serif" },
   { label: 'Montserrat',       value: "'Montserrat', sans-serif" },
+  { label: 'DM Sans',          value: "'DM Sans', sans-serif" },
+  { label: 'Poppins',          value: "'Poppins', sans-serif" },
+  { label: 'Noto Sans',        value: "'Noto Sans', sans-serif" },
   { label: 'Baloo 2',          value: "'Baloo 2', sans-serif" },
   { label: 'Fredoka',          value: "'Fredoka', sans-serif" },
   { label: 'Pacifico',         value: "'Pacifico', cursive" },
@@ -5346,6 +5362,13 @@ const BUILDER_STICKERS = [
   { key: 'moon',          kind: 'vector', category: 'icons',   label: 'Crescent Moon',defaultColor: '#C2A676', tags: 'night space celestial' },
   { key: 'sunburst',      kind: 'vector', category: 'icons',   label: 'Sunburst',     defaultColor: '#D97706', tags: 'rays editorial summer' },
   { key: 'leaves',        kind: 'vector', category: 'icons',   label: 'Botanical Sprig',defaultColor: '#3B523F', tags: 'leaf branch minimalist' },
+  { key: 'olive-branch',  kind: 'vector', category: 'icons',   label: 'Olive Branch',   defaultColor: '#5F7460', tags: 'sage botanical wedding leaf' },
+  { key: 'wildflower',    kind: 'vector', category: 'icons',   label: 'Wildflower Stem',defaultColor: '#D89CA6', tags: 'picnic floral meadow' },
+  { key: 'picnic-ribbon', kind: 'vector', category: 'ribbons', label: 'Delicate Ribbon',defaultColor: '#9E8FB2', tags: 'bow ribbon picnic soft' },
+  { key: 'wedding-crest', kind: 'vector', category: 'ribbons', label: 'Wedding Crest',  defaultColor: '#B6965D', tags: 'champagne wreath monogram' },
+  { key: 'floral-divider',kind: 'vector', category: 'ribbons', label: 'Floral Divider', defaultColor: '#B6965D', tags: 'divider ornament line wedding' },
+  { key: 'seoul-badge',   kind: 'vector', category: 'ribbons', label: 'Seoul 4-Cut Mark',defaultColor: '#1A1A1A', tags: 'korean seoul four cut studio' },
+  { key: 'film-sprocket-bar', kind: 'vector', category: 'ribbons', label: '35mm Sprocket Bar', defaultColor: '#1A1917', tags: '35mm film analog perforation' },
   { key: 'disco',         kind: 'vector', category: 'icons',   label: 'Disco Mirror', defaultColor: '#64748B', tags: 'party mirrorball dance' },
   // Emoji stickers
   { key: 'em-spark', kind: 'emoji', category: 'stickers', emoji: '✨', label: 'Sparkles', tags: 'emoji twinkle' },
@@ -5407,6 +5430,8 @@ const ELEMENT_LIBRARY_ITEMS = [
   { id: 'frm-botanical',itemType: 'frame', key: 'botanical-border', category: 'frames', label: 'Botanical Vine',  tags: 'leaf corner wedding' },
   { id: 'frm-tick',     itemType: 'frame', key: 'tick-border',      category: 'frames', label: 'Ruler Ticks',     tags: 'swiss precision border' },
   { id: 'frm-polaroid', itemType: 'frame', key: 'polaroid',         category: 'frames', label: 'Polaroid Frame',  tags: 'classic instant card' },
+  { id: 'frm-scallop',  itemType: 'frame', key: 'scallop-lace',     category: 'frames', label: 'Scallop Lace',    tags: 'picnic soft wavy border' },
+  { id: 'frm-filmh',    itemType: 'frame', key: 'film-sprocket-h',  category: 'frames', label: '35mm Strip Horizontal', tags: '35mm landscape analog' },
   // Patterns
   { id: 'pat-polka',    itemType: 'pattern', key: 'polka',            category: 'patterns', label: 'Polka Dots',       tags: 'dots texture background' },
   { id: 'pat-checker',  itemType: 'pattern', key: 'checker',          category: 'patterns', label: 'Checkerboard',     tags: 'chess check retro' },
@@ -5806,6 +5831,133 @@ function drawVectorSticker(c, key, w, h, color) {
     c.moveTo(cx - r * 0.42, cy - r * 0.70); c.quadraticCurveTo(cx - r * 0.22, cy, cx - r * 0.42, cy + r * 0.70);
     c.moveTo(cx + r * 0.42, cy - r * 0.70); c.quadraticCurveTo(cx + r * 0.22, cy, cx + r * 0.42, cy + r * 0.70);
     c.stroke();
+  } else if (key === 'olive-branch') {
+    c.lineWidth = Math.max(2, Math.min(w, h) * 0.028);
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(w * 0.14, h * 0.88);
+    c.bezierCurveTo(w * 0.34, h * 0.60, w * 0.62, h * 0.38, w * 0.88, h * 0.12);
+    c.stroke();
+    const pairs = [
+      [0.27, 0.72, -0.85, 0.15], [0.36, 0.77, 0.45, 0.14],
+      [0.43, 0.54, -0.82, 0.17], [0.54, 0.60, 0.42, 0.16],
+      [0.60, 0.36, -0.78, 0.15], [0.71, 0.42, 0.40, 0.14],
+      [0.77, 0.21, -0.70, 0.13], [0.85, 0.23, 0.35, 0.12]
+    ];
+    pairs.forEach(([lx, ly, ang, sz]) => {
+      c.save();
+      c.translate(w * lx, h * ly);
+      c.rotate(ang);
+      c.beginPath();
+      c.ellipse(0, 0, Math.min(w, h) * sz, Math.min(w, h) * sz * 0.42, 0, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    });
+  } else if (key === 'wildflower') {
+    c.lineWidth = Math.max(2, Math.min(w, h) * 0.026);
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(cx, h * 0.90);
+    c.quadraticCurveTo(w * 0.44, h * 0.62, cx, h * 0.36);
+    c.stroke();
+    c.beginPath();
+    c.ellipse(w * 0.38, h * 0.68, r * 0.22, r * 0.09, -0.55, 0, Math.PI * 2);
+    c.ellipse(w * 0.62, h * 0.60, r * 0.20, r * 0.09, 0.55, 0, Math.PI * 2);
+    c.fill();
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+      c.beginPath();
+      c.ellipse(cx + Math.cos(a) * r * 0.28, h * 0.30 + Math.sin(a) * r * 0.28, r * 0.22, r * 0.14, a, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.fillStyle = '#FAF3D4';
+    c.beginPath();
+    c.arc(cx, h * 0.30, r * 0.15, 0, Math.PI * 2);
+    c.fill();
+  } else if (key === 'picnic-ribbon') {
+    c.lineWidth = Math.max(2, Math.min(w, h) * 0.045);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(cx, h * 0.42);
+    c.bezierCurveTo(w * 0.12, h * 0.14, w * 0.14, h * 0.62, cx, h * 0.42);
+    c.bezierCurveTo(w * 0.86, h * 0.62, w * 0.88, h * 0.14, cx, h * 0.42);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(cx, h * 0.42); c.quadraticCurveTo(w * 0.36, h * 0.66, w * 0.26, h * 0.88);
+    c.moveTo(cx, h * 0.42); c.quadraticCurveTo(w * 0.64, h * 0.66, w * 0.74, h * 0.88);
+    c.stroke();
+    c.beginPath();
+    c.arc(cx, h * 0.42, Math.max(3, r * 0.10), 0, Math.PI * 2);
+    c.fill();
+  } else if (key === 'wedding-crest') {
+    c.lineWidth = Math.max(1.5, Math.min(w, h) * 0.025);
+    c.beginPath();
+    c.arc(cx, cy, r * 0.74, 0.25 * Math.PI, 0.80 * Math.PI);
+    c.stroke();
+    c.beginPath();
+    c.arc(cx, cy, r * 0.74, 0.20 * Math.PI, -0.75 * Math.PI, true);
+    c.stroke();
+    for (let i = 0; i < 10; i++) {
+      const side = i < 5 ? -1 : 1;
+      const idx = i % 5;
+      const ang = (Math.PI * 0.65) + side * (idx * 0.28 + 0.22);
+      const px = cx + Math.cos(ang + Math.PI * 0.5) * r * 0.74;
+      const py = cy + Math.sin(ang + Math.PI * 0.5) * r * 0.74;
+      c.save();
+      c.translate(px, py);
+      c.rotate(ang);
+      c.beginPath();
+      c.ellipse(0, 0, r * 0.14, r * 0.055, 0, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+    c.beginPath();
+    c.arc(cx, cy + r * 0.74, r * 0.06, 0, Math.PI * 2);
+    c.fill();
+  } else if (key === 'floral-divider') {
+    c.lineWidth = Math.max(1.5, h * 0.08);
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(w * 0.06, cy);
+    c.lineTo(w * 0.42, cy);
+    c.moveTo(w * 0.58, cy);
+    c.lineTo(w * 0.94, cy);
+    c.stroke();
+    c.save();
+    c.translate(cx, cy);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      c.beginPath();
+      c.ellipse(Math.cos(a) * h * 0.24, Math.sin(a) * h * 0.24, h * 0.22, h * 0.10, a, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.beginPath();
+    c.arc(0, 0, Math.max(2, h * 0.12), 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+  } else if (key === 'seoul-badge') {
+    const bw = w * 0.88, bh = h * 0.78, bx = (w - bw) / 2, by = (h - bh) / 2;
+    c.lineWidth = Math.max(2, Math.min(w, h) * 0.05);
+    c.strokeRect(bx, by, bw, bh);
+    const cellW = (bw - bw * 0.22) / 4;
+    const cellH = bh * 0.56;
+    for (let i = 0; i < 4; i++) {
+      c.fillRect(bx + bw * 0.06 + i * (cellW + bw * 0.03), by + bh * 0.22, cellW, cellH);
+    }
+  } else if (key === 'film-sprocket-bar') {
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#F7F5EE';
+    const holeH = h * 0.48;
+    const holeY = (h - holeH) / 2;
+    const holeW = Math.max(8, h * 0.55);
+    const pitch = holeW * 2.15;
+    for (let px = pitch * 0.4; px < w - holeW * 0.8; px += pitch) {
+      c.beginPath();
+      if (c.roundRect) c.roundRect(px, holeY, holeW, holeH, Math.max(2, holeW * 0.18));
+      else c.rect(px, holeY, holeW, holeH);
+      c.fill();
+    }
   }
   c.restore();
 }
@@ -6313,6 +6465,48 @@ function drawDecorativeFrameBox(c, w, h, style, color, secondary, sw, rad) {
     c.strokeStyle = 'rgba(0,0,0,0.12)';
     c.lineWidth = 1.5;
     c.strokeRect(-w / 2 - side, -h / 2 - side, w + side * 2, h + side + bot);
+  } else if (style === 'scallop-lace') {
+    c.lineWidth = lw;
+    c.strokeStyle = col;
+    const step = Math.max(22, Math.min(w, h) * 0.055);
+    const drawEdgeScallops = (x1, y1, x2, y2, nx, ny) => {
+      const dist = Math.hypot(x2 - x1, y2 - y1);
+      const count = Math.max(4, Math.round(dist / step));
+      const rad = dist / count / 2;
+      for (let i = 0; i < count; i++) {
+        const cxm = x1 + ((x2 - x1) * (i + 0.5)) / count;
+        const cym = y1 + ((y2 - y1) * (i + 0.5)) / count;
+        const baseAngle = Math.atan2(ny, nx);
+        c.beginPath();
+        c.arc(cxm, cym, rad, baseAngle - Math.PI / 2, baseAngle + Math.PI / 2);
+        c.stroke();
+      }
+    };
+    drawEdgeScallops(-w / 2, -h / 2, w / 2, -h / 2, 0, -1);
+    drawEdgeScallops(w / 2, -h / 2, w / 2, h / 2, 1, 0);
+    drawEdgeScallops(w / 2, h / 2, -w / 2, h / 2, 0, 1);
+    drawEdgeScallops(-w / 2, h / 2, -w / 2, -h / 2, -1, 0);
+    c.strokeStyle = sec;
+    c.lineWidth = Math.max(1, lw * 0.55);
+    c.strokeRect(-w / 2 + 10, -h / 2 + 10, w - 20, h - 20);
+  } else if (style === 'film-sprocket-h') {
+    const band = Math.max(18, Math.min(w, h) * 0.08);
+    c.fillStyle = col;
+    c.fillRect(-w / 2, -h / 2 - band, w, band);
+    c.fillRect(-w / 2, h / 2, w, band);
+    c.fillRect(-w / 2 - 4, -h / 2 - band, 4, h + band * 2);
+    c.fillRect(w / 2, -h / 2 - band, 4, h + band * 2);
+    c.fillStyle = sec === '#C2A676' ? '#F5F2EB' : sec;
+    const step = Math.max(24, band * 1.35);
+    const holeH = band * 0.52, holeW = step * 0.52;
+    for (let x = -w / 2 + step * 0.25; x < w / 2 - holeW; x += step) {
+      c.beginPath();
+      if (c.roundRect) c.roundRect(x, -h / 2 - band * 0.76, holeW, holeH, 3);
+      else c.rect(x, -h / 2 - band * 0.76, holeW, holeH);
+      if (c.roundRect) c.roundRect(x, h / 2 + band * 0.24, holeW, holeH, 3);
+      else c.rect(x, h / 2 + band * 0.24, holeW, holeH);
+      c.fill();
+    }
   }
   c.restore();
 }
@@ -6475,8 +6669,22 @@ function drawFilteredSlotImage(c, img, x, y, w, h, item) {
 
 function resolveCustomLayoutText(raw, e) {
   const textObj = (e && e.text) || {};
+  const activePreset = (typeof getActiveEventPreset === 'function') ? getActiveEventPreset() : null;
+  let fallbackTitle = 'MEMORY TAB';
+  if (activePreset && activePreset.name && !/^encantar$/i.test(activePreset.name)) {
+    fallbackTitle = activePreset.name;
+  } else if (typeof config !== 'undefined' && config.studioName && !/^encantar$/i.test(config.studioName)) {
+    fallbackTitle = config.studioName;
+  }
+  let resolvedEventName = textObj.title || fallbackTitle;
+  if (!activePreset && /^encantar$/i.test(resolvedEventName)) {
+    resolvedEventName = (typeof config !== 'undefined' && config.studioName && !/^encantar$/i.test(config.studioName)) ? config.studioName : 'MEMORY TAB';
+  }
+  const studioName = (typeof config !== 'undefined' && (config.receiptHeaderTitle || config.eventTitle)) || 'MEMORY TAB STUDIO';
+  const cleanStudio = /^encantar/i.test(studioName) ? 'MEMORY TAB STUDIO' : studioName;
   return String(raw == null ? '' : raw)
-    .replace(/\{eventName\}/gi, textObj.title || 'MEMORY TAB')
+    .replace(/\{eventName\}/gi, resolvedEventName)
+    .replace(/\{studio\}/gi, cleanStudio)
     .replace(/\{date\}/gi, textObj.sub || '')
     .replace(/\{note\}/gi, textObj.note || '');
 }
@@ -6893,6 +7101,9 @@ function normalizeAllCustomLayouts() {
   if (Array.isArray(config.customReceiptLayouts)) {
     config.customReceiptLayouts.forEach(normalizeCustomLayout);
   }
+  if (config.eventCustomLayouts && typeof config.eventCustomLayouts === 'object') {
+    Object.values(config.eventCustomLayouts).forEach(normalizeCustomLayout);
+  }
 }
 
 function drawCustomLayoutItems(e, items) {
@@ -6922,6 +7133,108 @@ function drawCustomLayout4R(e, layout) {
   }
 }
 
+function resolveHybridClassicText(e, layout) {
+  const baseText = Object.assign(default4RText(), (e && e.text) || {});
+  const ct = (layout && layout.classicTexts) || {};
+  if (typeof ct.title === 'string' && ct.title.trim()) {
+    baseText.title = resolveCustomLayoutText(ct.title, { text: baseText });
+  }
+  if (typeof ct.sub === 'string' && ct.sub.trim()) {
+    baseText.sub = resolveCustomLayoutText(ct.sub, { text: baseText });
+  }
+  if (typeof ct.note === 'string' && ct.note.trim()) {
+    baseText.note = resolveCustomLayoutText(ct.note, { text: baseText });
+  }
+  return baseText;
+}
+
+function drawHybridClassic4R(e, layout) {
+  const ctx = e.ctx;
+  const orig = layout && layout.originClassicId
+    ? PHOTO4R_TEMPLATES.find(t => t.id === layout.originClassicId)
+    : null;
+  const page = { w: e.W, h: e.H };
+  const t = Object.assign({}, e.t || photo4rTheme());
+  const text = resolveHybridClassicText(e, layout);
+
+  if (!e.backdropDrawn && !e.design && !blankMode) {
+    drawCustomLayoutBackdrop(ctx, layout, e.W, e.H, { isReceipt: false });
+  }
+
+  const hideSharedHF = !!(layout && layout.classicHideHeaderFooter);
+  if (orig && !orig.fullBleed && !hideSharedHF) {
+    ctx.fillStyle = t.accent;
+    ctx.fillRect(0, 0, page.w, 18);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = t.muted;
+    ctx.font = "700 22px 'Space Grotesk', sans-serif";
+    ctx.fillText(word4r('header', 'P H O T O B O O T H   M E M O R I E S'), page.w / 2, 72);
+    ctx.fillStyle = t.accent;
+    fitFont(ctx, text.title.toUpperCase(), 66, page.w - 140, "'Playfair Display', serif", 900);
+    ctx.fillText(text.title.toUpperCase(), page.w / 2, 152);
+    ctx.fillStyle = t.muted;
+    ctx.font = "500 24px 'Space Grotesk', sans-serif";
+    ctx.fillText(text.sub.toUpperCase(), page.w / 2, 194);
+    ctx.strokeStyle = t.border; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(60, 214); ctx.lineTo(page.w - 60, 214); ctx.stroke();
+  }
+
+  if (orig && typeof orig.draw === 'function') {
+    const classicEnv = Object.assign({}, e, {
+      t,
+      text,
+      backdropDrawn: true
+    });
+    orig.draw(classicEnv);
+  }
+
+  if (orig && !orig.fullBleed && !hideSharedHF) {
+    const footerLineY = page.h - 170;
+    const footerTextY = page.h - 100;
+    ctx.strokeStyle = t.border;
+    ctx.beginPath(); ctx.moveTo(60, footerLineY); ctx.lineTo(page.w - 60, footerLineY); ctx.stroke();
+    if (text.note) {
+      ctx.fillStyle = t.muted; ctx.textAlign = 'center';
+      fitFont(ctx, text.note, 36, page.w - 140, "'Caveat', cursive", 400);
+      ctx.fillText(text.note, page.w / 2, footerTextY);
+    }
+    ctx.fillStyle = t.accent;
+    ctx.fillRect(0, page.h - 18, page.w, 18);
+  }
+
+  // Canva overlay layers stack seamlessly above the classic layout
+  drawCustomLayoutItems(e, (layout && layout.items) || []);
+  if (layout && layout.doubleStrip && layout.cutLine !== false) {
+    p4cut(e);
+  }
+}
+
+function eventCustom4RAsTemplate(layout) {
+  if (!layout || layout.size === 'receipt') return null;
+  normalizeCustomLayout(layout);
+  const orig = layout.originClassicId
+    ? PHOTO4R_TEMPLATES.find(t => t.id === layout.originClassicId)
+    : null;
+  const poseCount = orig
+    ? orig.poses
+    : (Number(layout.photoVariation) || customLayoutPoseCount(layout));
+  return {
+    id: layout.id,
+    code: layout.code || (orig && orig.code) || 'EV',
+    name: layout.name || (orig && orig.name) || 'Event Design',
+    poses: Math.max(1, poseCount || 1),
+    size: layout.size === '4x6l' ? '4x6l' : '4x6',
+    doubleStrip: !!(layout.doubleStrip || (orig && orig.doubleStrip)),
+    collection: layout.collection || (orig && orig.collection) || '',
+    fullBleed: true,
+    isCustom: true,
+    isEventCustom: true,
+    originClassicId: layout.originClassicId || '',
+    customLayout: layout,
+    draw: (e) => layout.originClassicId ? drawHybridClassic4R(e, layout) : drawCustomLayout4R(e, layout)
+  };
+}
+
 function customTemplatesAs4R() {
   const list = (typeof config !== 'undefined' && Array.isArray(config.customLayouts4R))
     ? config.customLayouts4R
@@ -6935,6 +7248,7 @@ function customTemplatesAs4R() {
       poses: customLayoutPoseCount(layout),
       size: layout.size === '4x6l' ? '4x6l' : '4x6',
       doubleStrip: !!layout.doubleStrip,
+      collection: layout.collection || '',
       fullBleed: true,
       isCustom: true,
       customLayout: layout,
@@ -6944,7 +7258,8 @@ function customTemplatesAs4R() {
 }
 
 function all4RTemplates() {
-  const raw = PHOTO4R_TEMPLATES.concat(customTemplatesAs4R());
+  const sig4R = (typeof getSignature4RTemplates === 'function') ? getSignature4RTemplates() : [];
+  const raw = PHOTO4R_TEMPLATES.concat(sig4R, customTemplatesAs4R());
   const savedOrder = (typeof config !== 'undefined' && Array.isArray(config.order4RTemplates))
     ? config.order4RTemplates
     : [];
@@ -6965,24 +7280,42 @@ function all4RTemplates() {
   return ordered;
 }
 
+function resolveGuest4RTemplate(id) {
+  if (!id) return null;
+  if (typeof config !== 'undefined' && config.eventCustomLayouts && config.eventCustomLayouts[id]) {
+    return eventCustom4RAsTemplate(config.eventCustomLayouts[id]);
+  }
+  const activePreset = (typeof getActiveEventPreset === 'function') ? getActiveEventPreset() : null;
+  if (activePreset && activePreset.settings && Array.isArray(activePreset.settings.eventLayouts)) {
+    const match = activePreset.settings.eventLayouts.find(el =>
+      el && el.format !== 'receipt' && (el.customLayoutId === id || el.sourceId === id) && el.customLayoutId && config.eventCustomLayouts && config.eventCustomLayouts[el.customLayoutId]
+    );
+    if (match) return eventCustom4RAsTemplate(config.eventCustomLayouts[match.customLayoutId]);
+  }
+  return all4RTemplates().find(x => x.id === id) || null;
+}
+
 function photo4rPickStyle(requested) {
   if (LEGACY_4R_IDS[requested]) return LEGACY_4R_IDS[requested];
+  if (requested && typeof config !== 'undefined' && config.eventCustomLayouts && config.eventCustomLayouts[requested]) {
+    if (config.eventCustomLayouts[requested].size !== 'receipt') return requested;
+  }
   const list = all4RTemplates();
   return list.some(t => t.id === requested) ? requested : 'd';
 }
 
 function photo4rChoiceCount(style) {
-  const t = all4RTemplates().find(x => x.id === photo4rPickStyle(style));
+  const t = resolveGuest4RTemplate(photo4rPickStyle(style));
   return t ? t.poses : 3;
 }
 
 function photo4rTemplateName(style) {
-  const t = all4RTemplates().find(x => x.id === photo4rPickStyle(style));
+  const t = resolveGuest4RTemplate(photo4rPickStyle(style));
   return t ? `${t.code} · ${t.name}` : 'Colour Photo';
 }
 
 function photo4rIsDoubled(style) {
-  const t = all4RTemplates().find(x => x.id === photo4rPickStyle(style));
+  const t = resolveGuest4RTemplate(photo4rPickStyle(style));
   return !!(t && t.doubleStrip);
 }
 
@@ -6993,7 +7326,7 @@ function render4RPhoto(canvas, photos, style, colorMode, texts) {
   if (!canvas) return;
   const id = photo4rPickStyle(style);
   const list = all4RTemplates();
-  const template = list.find(x => x.id === id) || list[0];
+  const template = resolveGuest4RTemplate(id) || list.find(x => x.id === id) || list[0];
   const page = PHOTO4R_PAGES[template.size] || PHOTO4R_PAGES['4x6'];
   canvas.width = page.w;
   canvas.height = page.h;
@@ -7099,9 +7432,14 @@ function grayscaleCanvas(canvas) {
 
 // cached thumbnails for the guest gallery
 const thumb4RCache = {};
+function clear4RThumbCache() {
+  Object.keys(thumb4RCache).forEach(k => delete thumb4RCache[k]);
+}
 function make4RThumb(style) {
   const id = photo4rPickStyle(style);
-  if (thumb4RCache[id]) return thumb4RCache[id];
+  const resolved = resolveGuest4RTemplate(id);
+  const cacheKey = (resolved && resolved.id && resolved.id !== id) ? `${id}::${resolved.id}` : id;
+  if (thumb4RCache[cacheKey]) return thumb4RCache[cacheKey];
   const prev = thumbMode;
   thumbMode = true;
   try {
@@ -7114,8 +7452,10 @@ function make4RThumb(style) {
     const s = small.getContext('2d');
     s.imageSmoothingQuality = 'high';
     s.drawImage(full, 0, 0, small.width, small.height);
-    thumb4RCache[id] = small.toDataURL('image/png');
-    return thumb4RCache[id];
+    const dataUrl = small.toDataURL('image/png');
+    thumb4RCache[cacheKey] = dataUrl;
+    if (cacheKey === id) thumb4RCache[id] = dataUrl;
+    return dataUrl;
   } finally {
     thumbMode = prev;
   }

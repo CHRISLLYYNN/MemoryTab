@@ -135,6 +135,7 @@ const HEAVY_CONFIG_KEYS = [
   'layoutDesigns4R',
   'customLayouts4R',
   'customReceiptLayouts',
+  'eventCustomLayouts',
   'customStickerImages4R',
   'customLayoutAssets',
   'customFonts4R',
@@ -254,7 +255,7 @@ function loadConfig() {
     // drop template ids from older versions (c1–c7) so only current templates stay configurable
     const templates4r = Object.assign({}, config.enabled4RTemplates);
     Object.keys(saved.enabled4RTemplates || {}).forEach(id => {
-      if (Object.prototype.hasOwnProperty.call(templates4r, id) || id.startsWith('custom_')) {
+      if (Object.prototype.hasOwnProperty.call(templates4r, id) || id.startsWith('custom_') || id.startsWith('sig_')) {
         templates4r[id] = saved.enabled4RTemplates[id];
       }
     });
@@ -270,8 +271,33 @@ function loadConfig() {
     config.layoutDesignSettings4R = designMeta4r;
     if (!Array.isArray(config.customLayouts4R)) config.customLayouts4R = [];
     if (!Array.isArray(config.customReceiptLayouts)) config.customReceiptLayouts = [];
+    if (!config.eventCustomLayouts || typeof config.eventCustomLayouts !== 'object') config.eventCustomLayouts = {};
     if (!Array.isArray(config.order4RTemplates)) config.order4RTemplates = [];
     if (!Array.isArray(config.orderReceiptLayouts)) config.orderReceiptLayouts = [];
+    if (!config.guestDefaultVisible4R || typeof config.guestDefaultVisible4R !== 'object' || Array.isArray(config.guestDefaultVisible4R)) {
+      config.guestDefaultVisible4R = {};
+    }
+    if (!config.guestDefaultVisibleReceipt || typeof config.guestDefaultVisibleReceipt !== 'object' || Array.isArray(config.guestDefaultVisibleReceipt)) {
+      config.guestDefaultVisibleReceipt = {};
+    }
+    if (typeof config.guestDefault4RLayoutId !== 'string') config.guestDefault4RLayoutId = '';
+    if (typeof config.guestDefaultReceiptLayoutId !== 'string') config.guestDefaultReceiptLayoutId = '';
+    // One-time migration from legacy Appearance -> Display visibility checkboxes (zero loss of prior selections)
+    if (!saved.guestLayoutPrefsMigrated && !saved.activeEventPresetId) {
+      Object.keys(layouts).forEach(id => {
+        if (layouts[id] === false && !Object.prototype.hasOwnProperty.call(config.guestDefaultVisibleReceipt, id)) {
+          config.guestDefaultVisibleReceipt[id] = false;
+        }
+      });
+      Object.keys(templates4r).forEach(id => {
+        if (templates4r[id] === false && !Object.prototype.hasOwnProperty.call(config.guestDefaultVisible4R, id)) {
+          config.guestDefaultVisible4R[id] = false;
+        }
+      });
+      config.guestLayoutPrefsMigrated = true;
+    } else {
+      config.guestLayoutPrefsMigrated = true;
+    }
     if (!config.customLayoutAssets || typeof config.customLayoutAssets !== 'object') config.customLayoutAssets = {};
     if (!Array.isArray(config.customFonts4R)) config.customFonts4R = [];
     if (!config.brandKit || typeof config.brandKit !== 'object') {
@@ -290,9 +316,53 @@ function loadConfig() {
     if (typeof normalizeCaptureSoundConfig === 'function') {
       config.captureSound = normalizeCaptureSoundConfig(config.captureSound);
     }
+    // Derive independent Audio/Video Guestbook flags from legacy config when upgrading
+    const legacyGbEn = saved.guestbookEnabled !== false;
+    const legacyGbMode = String(saved.guestbookMode || 'both');
+    if (typeof saved.guestbookAudioEnabled !== 'boolean') {
+      config.guestbookAudioEnabled = legacyGbEn && (legacyGbMode === 'both' || legacyGbMode === 'audio');
+    }
+    if (typeof saved.guestbookVideoEnabled !== 'boolean') {
+      config.guestbookVideoEnabled = legacyGbEn && (legacyGbMode === 'both' || legacyGbMode === 'video');
+    }
+    if (typeof saved.guestbookStandaloneEnabled !== 'boolean') config.guestbookStandaloneEnabled = true;
+    if (typeof saved.guestbookShowOnWelcome !== 'boolean') config.guestbookShowOnWelcome = true;
+    if (typeof saved.guestbookAnimationsEnabled !== 'boolean') config.guestbookAnimationsEnabled = true;
+    if (!['editorial-luxury', 'modern-minimal', 'playful'].includes(saved.guestbookAnimationStyle)) {
+      config.guestbookAnimationStyle = 'editorial-luxury';
+    }
+    if (saved.guestbookAnimationSpeed !== 'slow' && saved.guestbookAnimationSpeed !== 'normal') {
+      config.guestbookAnimationSpeed = 'normal';
+    }
+    if (typeof syncGuestbookLegacyFlags === 'function') syncGuestbookLegacyFlags();
+    if (!config.activeEventPresetId && (!config.guestbookDefaultSettings || typeof config.guestbookDefaultSettings !== 'object')) {
+      if (typeof captureGuestbookExperienceSettings === 'function') {
+        config.guestbookDefaultSettings = captureGuestbookExperienceSettings();
+      }
+    }
     if (typeof normalizeAllCustomLayouts === 'function') normalizeAllCustomLayouts();
     // the receipt header used to default to the studio name; move it to the new title
     if (config.receiptHeaderTitle === 'AESTHETIC STUDIO') config.receiptHeaderTitle = 'Memory Tab';
+
+    // Sanitize any legacy Encantar titles from earlier app builds or saved storage
+    if (/^encantar$/i.test(config.eventTitle)) config.eventTitle = 'Memory Tab';
+    if (/^encantar$/i.test(config.headerTitle)) config.headerTitle = 'Memory Tab';
+    if (/^encantar$/i.test(config.receiptHeaderTitle)) config.receiptHeaderTitle = 'Memory Tab';
+    if (/^encantar$/i.test(config.printEventName)) config.printEventName = '';
+    if (/^encantar$/i.test(config.studioName)) config.studioName = '';
+
+    // If no event preset is currently active, ensure printEventName is clear and stale event titles are not displayed
+    if (!config.activeEventPresetId) {
+      config.printEventName = '';
+      if (Array.isArray(config.eventPresets) && config.eventPresets.some(p => p && (p.name === config.eventTitle || (p.settings && p.settings.eventTitle === config.eventTitle)))) {
+        config.eventTitle = (config.studioName && !/^encantar$/i.test(config.studioName)) ? config.studioName : 'Memory Tab';
+        config.headerTitle = config.eventTitle;
+        config.receiptHeaderTitle = config.eventTitle;
+      }
+    }
+    if (typeof clear4RThumbCache === 'function') clear4RThumbCache();
+    if (typeof clearReceiptThumbCache === 'function') clearReceiptThumbCache();
+
     // older installs had a working link but no on/off flag
     if (saved.digitalCopyEnabled === undefined) config.digitalCopyEnabled = !!config.galleryUrl;
     // existing booths are already configured: never show the first-run wizard to them
@@ -600,7 +670,8 @@ function guestBack() {
   if (isAdminOpen) { exitAdmin(); return; }
   if (currentStep === 'style') { goToStartPage(); return; }
   if (currentStep === 'layout') {
-    if (availablePrintModes().length > 1) goToStylePage();
+    const showGb = typeof shouldShowStyleGuestbookSection === 'function' && shouldShowStyleGuestbookSection();
+    if (availablePrintModes().length > 1 || showGb) goToStylePage();
     else goToStartPage();
     return;
   }
@@ -632,11 +703,15 @@ function guestBack() {
   }
   if (currentStep === 'guestbook') {
     const promptEl = document.getElementById('gb-stage-prompt');
-    if (promptEl && promptEl.hidden && typeof cancelGuestbookRecording === 'function') {
+    const isStandaloneGb = typeof getGuestbookEntrySource === 'function' && getGuestbookEntrySource() === 'standalone';
+    const bothEnabled = typeof isGuestbookAudioEnabled === 'function' && typeof isGuestbookVideoEnabled === 'function'
+      && isGuestbookAudioEnabled() && isGuestbookVideoEnabled();
+    if (promptEl && promptEl.hidden && !(isStandaloneGb && !bothEnabled) && typeof cancelGuestbookRecording === 'function') {
       cancelGuestbookRecording();
       return;
     }
-    if (typeof skipGuestbookToQr === 'function') skipGuestbookToQr();
+    if (typeof exitGuestbook === 'function') exitGuestbook();
+    else if (typeof skipGuestbookToQr === 'function') skipGuestbookToQr();
     else goToStartPage();
     return;
   }
@@ -712,7 +787,7 @@ async function importSettings(event) {
     const layouts = Object.assign({}, config.enabledLayouts, incoming.enabledLayouts || {});
     const templates4r = Object.assign({}, config.enabled4RTemplates);
     Object.keys(incoming.enabled4RTemplates || {}).forEach(id => {
-      if (Object.prototype.hasOwnProperty.call(templates4r, id) || id.startsWith('custom_')) {
+      if (Object.prototype.hasOwnProperty.call(templates4r, id) || id.startsWith('custom_') || id.startsWith('sig_')) {
         templates4r[id] = incoming.enabled4RTemplates[id];
       }
     });
@@ -729,6 +804,7 @@ async function importSettings(event) {
     });
     if (!Array.isArray(config.customLayouts4R)) config.customLayouts4R = [];
     if (!Array.isArray(config.customReceiptLayouts)) config.customReceiptLayouts = [];
+    if (!config.eventCustomLayouts || typeof config.eventCustomLayouts !== 'object') config.eventCustomLayouts = {};
     if (!Array.isArray(config.order4RTemplates)) config.order4RTemplates = [];
     if (!Array.isArray(config.orderReceiptLayouts)) config.orderReceiptLayouts = [];
     if (!config.customStickerImages4R || typeof config.customStickerImages4R !== 'object') config.customStickerImages4R = {};
@@ -1126,22 +1202,19 @@ function moveCustom4RFirst() {
 }
 
 function toggleAll4RVisibility(showAll) {
-  const grid4r = document.getElementById('layout4r-toggle-grid');
-  if (!grid4r) return;
+  ensureGuestVisibilityState();
+  const visible = !!showAll;
   all4RTemplates().forEach(t => {
-    const chk = document.getElementById('chk4r-' + t.id);
-    if (chk) {
-      chk.checked = !!showAll;
-      const row = chk.closest('.layout-order-row');
-      if (row) row.classList.toggle('is-hidden-tpl', !chk.checked);
-    }
-    config.enabled4RTemplates[t.id] = !!showAll;
+    config.guestDefaultVisible4R[t.id] = visible;
+    if (!visible && config.guestDefault4RLayoutId === t.id) config.guestDefault4RLayoutId = '';
+    if (!hasActiveEventPresetNow()) config.enabled4RTemplates[t.id] = visible;
   });
+  if (typeof buildDesignUploadGrid === 'function') buildDesignUploadGrid();
   saveConfig();
   if (typeof buildLayoutTiles === 'function' && currentStep === 'layout' && isPhoto4RMode()) {
     buildLayoutTiles();
   }
-  if (typeof showToast === 'function') showToast('All 4R layouts set visible.');
+  if (typeof showToast === 'function') showToast(visible ? 'All 4R layouts set visible.' : 'All 4R layouts hidden from guests.');
 }
 
 function reset4ROrder() {
@@ -1328,25 +1401,22 @@ function moveCustomReceiptFirst() {
 }
 
 function toggleAllReceiptVisibility(showAll) {
-  const grid = document.getElementById('layout-toggle-grid');
-  if (!grid) return;
+  ensureGuestVisibilityState();
+  const visible = !!showAll;
   const rcptMap = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
   const ids = (typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER)
     .filter(id => !!rcptMap[id]);
   ids.forEach(id => {
-    const chk = document.getElementById('chk-' + id);
-    if (chk) {
-      chk.checked = !!showAll;
-      const row = chk.closest('.layout-order-row');
-      if (row) row.classList.toggle('is-hidden-tpl', !chk.checked);
-    }
-    config.enabledLayouts[id] = !!showAll;
+    config.guestDefaultVisibleReceipt[id] = visible;
+    if (!visible && config.guestDefaultReceiptLayoutId === id) config.guestDefaultReceiptLayoutId = '';
+    if (!hasActiveEventPresetNow()) config.enabledLayouts[id] = visible;
   });
+  if (typeof buildDesignUploadGrid === 'function') buildDesignUploadGrid();
   saveConfig();
   if (typeof buildLayoutTiles === 'function' && currentStep === 'layout' && !isPhoto4RMode()) {
     buildLayoutTiles();
   }
-  if (typeof showToast === 'function') showToast('All receipt layouts set visible.');
+  if (typeof showToast === 'function') showToast(visible ? 'All receipt layouts set visible.' : 'All receipt layouts hidden from guests.');
 }
 
 function resetReceiptOrder() {
@@ -1396,6 +1466,7 @@ function buildTemplateWordsUI() {
 function syncAdminFields() {
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
   set('cfg-event-title', config.eventTitle);
+  set('cfg-header-title', config.headerTitle || 'Memory Tab');
   set('cfg-celebration-name', config.celebrationName || '');
   set('cfg-celebration-age', config.celebrationAge || '');
   set('cfg-studio-name', config.studioName || '');
@@ -1480,6 +1551,7 @@ function syncAdminFields() {
   set('cfg-roll-length', config.rollLengthM);
   set('cfg-camera-zoom', config.cameraZoom);
   set('cfg-camera-rotation', config.cameraRotation || 'auto');
+  set('cfg-camera-facing', config.cameraFacing === 'environment' ? 'environment' : 'user');
   set('cfg-camera-source', config.cameraSource || 'builtin');
   set('cfg-dslr-adapter', config.dslrAdapter || 'canon_ccapi');
   set('cfg-dslr-endpoint', config.dslrEndpointUrl || '');
@@ -1867,7 +1939,10 @@ async function copyUploadScript() {
 
 async function saveAdminSettings() {
   config.eventTitle = document.getElementById('cfg-event-title').value;
-  config.headerTitle = document.getElementById('cfg-event-title').value;
+  const headerTitleInput = document.getElementById('cfg-header-title');
+  config.headerTitle = headerTitleInput
+    ? (headerTitleInput.value.trim() || 'Memory Tab')
+    : (config.headerTitle || 'Memory Tab');
   const celebNameEl = document.getElementById('cfg-celebration-name');
   if (celebNameEl) config.celebrationName = celebNameEl.value.trim();
   const celebAgeEl = document.getElementById('cfg-celebration-age');
@@ -2008,6 +2083,8 @@ async function saveAdminSettings() {
   config.cameraZoom = Math.min(3, Math.max(1, parseFloat(document.getElementById('cfg-camera-zoom').value) || 1));
   const rotationSelect = document.getElementById('cfg-camera-rotation');
   config.cameraRotation = rotationSelect ? rotationSelect.value : (config.cameraRotation || 'auto');
+  const facingSelect = document.getElementById('cfg-camera-facing');
+  config.cameraFacing = (facingSelect && facingSelect.value === 'environment') ? 'environment' : 'user';
   const camSrcSel = document.getElementById('cfg-camera-source');
   if (camSrcSel) config.cameraSource = camSrcSel.value || 'builtin';
   const dslrAdapterSel = document.getElementById('cfg-dslr-adapter');
@@ -2045,43 +2122,18 @@ async function saveAdminSettings() {
   if (sCdRec) sCdRec.value = String(config.countdownReceipt ?? 5);
   config.captureSound = readCaptureSoundFromAdminUI();
 
-  const rcptOrder = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
-  const enabled = {};
-  rcptOrder.forEach(id => {
-    const chk = document.getElementById('chk-' + id);
-    enabled[id] = chk ? chk.checked : (config.enabledLayouts[id] !== false);
-  });
-  const enabled4R = {};
-  all4RTemplates().forEach(t => {
-    const chk = document.getElementById('chk4r-' + t.id);
-    enabled4R[t.id] = chk ? chk.checked : (config.enabled4RTemplates[t.id] !== false);
-  });
-  if (!Object.values(enabled).some(Boolean)) {
-    alert("At least one Black & White receipt layout must stay enabled. Layout visibility was not changed.");
-  } else if (!Object.values(enabled4R).some(Boolean)) {
-    alert("At least one Coloured 4R template must stay enabled. Layout visibility was not changed.");
-  } else {
-    config.enabledLayouts = enabled;
-    config.enabled4RTemplates = enabled4R;
-    if (Array.isArray(config.order4RTemplates) && config.order4RTemplates.length) {
-      config.order4RTemplates = all4RTemplates().map(t => t.id);
-    }
-    if (Array.isArray(config.orderReceiptLayouts) && config.orderReceiptLayouts.length) {
-      config.orderReceiptLayouts = (typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER);
-    }
-    // never leave the admin default pointing at a template guests can no longer see
-    if (!enabled4R[config.photo4rStyle]) {
-      const first = all4RTemplates().find(t => enabled4R[t.id]);
-      if (first) {
-        config.photo4rStyle = first.id;
-        document.getElementById('cfg-photo4r-style').value = first.id;
-      }
-    }
+  // Guest layout visibility, display ordering, and defaults are consolidated in Layouts -> Layout Library.
+  if (typeof syncRuntimeGuestMapIfNoActiveEvent === 'function') {
+    syncRuntimeGuestMapIfNoActiveEvent();
   }
-  renderLayoutReceiptOrderList();
-  renderLayout4ROrderList();
+  if (typeof buildDesignUploadGrid === 'function' && document.getElementById('design-upload-grid')) {
+    buildDesignUploadGrid();
+  }
 
   if (typeof readGuestbookAdminFields === 'function') readGuestbookAdminFields();
+  if (!config.activeEventPresetId && typeof captureGuestbookExperienceSettings === 'function') {
+    config.guestbookDefaultSettings = captureGuestbookExperienceSettings();
+  }
 
   applyAdminSettings();
   renderStatsAdmin();
@@ -2102,6 +2154,8 @@ function resetTemplateWords() {
 
 function applyAdminSettings() {
   document.getElementById('display-event-title').innerText = config.eventTitle;
+  const brandWordmark = document.getElementById('brand-wordmark') || document.querySelector('#brand-hotspot .brand-wordmark');
+  if (brandWordmark) brandWordmark.textContent = (config.headerTitle || '').trim() || 'Memory Tab';
   document.body.classList.toggle('layout-editorial', config.startLayout === 'editorial' || config.startLayout === 'strip');
   document.body.classList.toggle('layout-strip', config.startLayout === 'strip');
   const pickerStyle = getLayoutPickerStyle();
@@ -2115,6 +2169,7 @@ function applyAdminSettings() {
   const edTitle = document.getElementById('ed-title');
   if (edTitle) edTitle.innerText = config.eventTitle || 'Memory Tab';
   document.title = config.eventTitle || config.studioName || 'Memory Tab';
+  if (typeof syncBoothClosedStartUI === 'function') syncBoothClosedStartUI();
   adminDefaultPrintMode = config.printMode || 'thermal';
   if (!printModeAvailable(adminDefaultPrintMode)) {
     adminDefaultPrintMode = availablePrintModes()[0] || adminDefaultPrintMode;
@@ -2200,6 +2255,8 @@ function applyAdminSettings() {
   updateBrandFooters();
   updateSetupStatus();
   if (typeof syncPhotoPrinterAdminUI === 'function') syncPhotoPrinterAdminUI();
+  if (typeof syncStyleGuestbookOptions === 'function') syncStyleGuestbookOptions();
+  if (typeof applyGuestbookAnimationAttrs === 'function') applyGuestbookAnimationAttrs();
   refreshSelphyStatus();
 }
 
@@ -2265,6 +2322,14 @@ function onCelebrationFieldInput() {
   if (typeof renderWelcomePreviewStage === 'function') renderWelcomePreviewStage();
 }
 
+function onHeaderTitleInput() {
+  const headerTitleInput = document.getElementById('cfg-header-title');
+  const brandWordmark = document.getElementById('brand-wordmark') || document.querySelector('#brand-hotspot .brand-wordmark');
+  if (brandWordmark && headerTitleInput) {
+    brandWordmark.textContent = headerTitleInput.value.trim() || 'Memory Tab';
+  }
+}
+
 async function uploadStartIllustration(event) {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
@@ -2322,46 +2387,273 @@ function clearStartBackground(kind) {
     ========================================================= */
 
 let designFilterKey = 'all';
+let designFilterFormat = 'all';
+let designFilterCollection = 'all';
+let designFilterCount = 'all';
+let designSearchQuery = '';
 let selectedDesignId = 'd';
 let designDropBound = false;
 
+const DESIGN_COLLECTION_LABELS = {
+  sage_botanical: 'Sage & Botanical',
+  soft_picnic: 'Soft Picnic',
+  editorial_bw: 'Editorial Black & White',
+  seoul_four_cut: 'Seoul Four Cut',
+  champagne_wedding: 'Champagne Wedding',
+  film_35mm: '35mm Film',
+  existing: 'Classic Templates',
+  custom: 'Customer-Created Layouts'
+};
+
 function designTemplateGroupKey(t) {
   if (!t) return '4x6';
-  if (t.doubleStrip || t.size === '2x6') return '2x6';
-  if (t.size === '4x6l') return '4x6l';
+  if (t.format === 'receipt' || t.size === 'receipt' || t.is4R === false) return 'receipt';
+  if (t.doubleStrip || t.size === '2x6' || t.format === '2x6') return '2x6';
+  if (t.size === '4x6l' || t.format === '4x6l') return '4x6l';
   return '4x6';
 }
 
 function designTemplateGroupLabel(t) {
   const g = designTemplateGroupKey(t);
-  if (g === '2x6') return '2×6 Strip (×2)';
-  if (g === '4x6l') return '4×6 Landscape';
-  return '4×6 Portrait';
+  if (g === 'receipt') return 'Thermal Receipt';
+  if (g === '2x6') return '2×6 Double Strip';
+  if (g === '4x6l') return '4R Landscape';
+  return '4R Portrait';
+}
+
+function designCollectionKeyForItem(raw) {
+  if (!raw) return 'existing';
+  if (raw.isCustom) return 'custom';
+  const idStr = String(raw.id || '');
+  const sigInfo = (typeof parseSignatureTemplateId === 'function') ? parseSignatureTemplateId(idStr) : null;
+  if (sigInfo && sigInfo.collection) return sigInfo.collection;
+  if (raw.isSignaturePreset || idStr.startsWith('sig_')) {
+    if (raw.collection && DESIGN_COLLECTION_LABELS[raw.collection]) return raw.collection;
+    const match = idStr.match(/^sig_(sage_botanical|soft_picnic|editorial_bw|seoul_four_cut|champagne_wedding|film_35mm)_/);
+    if (match) return match[1];
+  }
+  return 'existing';
+}
+
+function getDesignLibraryCatalog() {
+  // Admin Layout Library is always independent of active Event Presets, guest filters, and boothAcceptingGuests.
+  const out = [];
+  const list4R = (typeof all4RTemplates === 'function')
+    ? all4RTemplates()
+    : (typeof PHOTO4R_TEMPLATES !== 'undefined' && Array.isArray(PHOTO4R_TEMPLATES) ? PHOTO4R_TEMPLATES : []);
+  list4R.forEach(t => {
+    if (!t || !t.id) return;
+    const format = designTemplateGroupKey(t);
+    const isCustom = !!t.isCustom;
+    const isSig = !!(t.isSignaturePreset || String(t.id).startsWith('sig_'));
+    const collection = designCollectionKeyForItem({ id: t.id, isCustom, isSignaturePreset: isSig, collection: t.collection });
+    const count = Number(t.poses) || 1;
+    out.push({
+      id: t.id,
+      is4R: true,
+      code: t.code || (isCustom ? 'CU' : '4R'),
+      name: t.code ? `${t.code} · ${t.name}` : (t.name || t.id),
+      shortName: t.name || t.id,
+      format,
+      size: t.size || (format === '4x6l' ? '4x6l' : '4x6'),
+      doubleStrip: !!t.doubleStrip,
+      count,
+      poses: count,
+      collection,
+      collectionLabel: DESIGN_COLLECTION_LABELS[collection] || 'Classic Templates',
+      formatLabel: designTemplateGroupLabel({ format }),
+      isCustom,
+      isSignaturePreset: isSig
+    });
+  });
+
+  const rcptMap = (typeof allReceiptLayoutsMap === 'function')
+    ? allReceiptLayoutsMap()
+    : (typeof LAYOUTS !== 'undefined' ? LAYOUTS : {});
+  const rcptOrder = (typeof allReceiptLayoutOrder === 'function')
+    ? allReceiptLayoutOrder()
+    : (typeof LAYOUT_ORDER !== 'undefined' ? LAYOUT_ORDER : Object.keys(rcptMap));
+  rcptOrder.forEach(id => {
+    const L = rcptMap[id];
+    if (!L) return;
+    const isCustom = !!L.isCustom;
+    const isSig = !!(L.isSignaturePreset || String(id).startsWith('sig_'));
+    const collection = designCollectionKeyForItem({ id, isCustom, isSignaturePreset: isSig, collection: L.collection });
+    const count = Number(L.photoCount) || 1;
+    out.push({
+      id,
+      is4R: false,
+      code: L.code || (isCustom ? 'CR' : 'RC'),
+      name: (L.isCustom && L.code) ? `${L.code} · ${L.name}` : (L.name || id),
+      shortName: L.name || id,
+      format: 'receipt',
+      size: 'receipt',
+      doubleStrip: false,
+      count,
+      poses: count,
+      collection,
+      collectionLabel: DESIGN_COLLECTION_LABELS[collection] || 'Classic Templates',
+      formatLabel: 'Thermal Receipt',
+      isCustom,
+      isSignaturePreset: isSig
+    });
+  });
+  return out;
+}
+
+function getFilteredDesignLibraryCatalog(catalog) {
+  const all = Array.isArray(catalog) ? catalog : getDesignLibraryCatalog();
+  const fmt = designFilterFormat || 'all';
+  const col = designFilterCollection || 'all';
+  const cnt = designFilterCount == null || designFilterCount === '' ? 'all' : String(designFilterCount);
+  const q = String(designSearchQuery || '').trim().toLowerCase();
+
+  return all.filter(item => {
+    if (fmt !== 'all' && item.format !== fmt) return false;
+    if (col === 'custom') {
+      if (!item.isCustom) return false;
+    } else if (col === 'existing') {
+      if (item.isCustom || item.isSignaturePreset) return false;
+    } else if (col !== 'all') {
+      if (item.collection !== col) return false;
+    }
+    if (cnt !== 'all' && Number(item.count) !== Number(cnt)) return false;
+    if (q) {
+      const haystack = [
+        item.name,
+        item.shortName,
+        item.code,
+        item.id,
+        item.collectionLabel,
+        item.formatLabel,
+        item.format === '2x6' ? '2x6 2×6 strip double strip' : '',
+        item.format === '4x6l' ? '4x6 landscape 4r landscape' : '',
+        item.format === '4x6' ? '4x6 portrait 4r portrait' : '',
+        item.format === 'receipt' ? 'thermal receipt strip' : '',
+        item.isCustom ? 'custom customer-created' : '',
+        !item.isCustom && !item.isSignaturePreset ? 'classic' : '',
+        `${item.count} photo${item.count === 1 ? '' : 's'}`,
+        `${item.count}p`
+      ].join(' ').toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+    return true;
+  });
 }
 
 function designTileMetaText(t) {
   const g = designTemplateGroupKey(t);
-  const sizeLabel = g === '2x6' ? '2×6 ×2' : (g === '4x6l' ? '4×6 Land' : '4×6');
+  const sizeLabel = g === 'receipt' ? 'Receipt' : (g === '2x6' ? '2×6 ×2' : (g === '4x6l' ? '4×6 Land' : '4×6 Port'));
+  const cnt = Number(t.count || t.poses) || 1;
+  const parts = [sizeLabel, `${cnt}P`];
+  if (g === 'receipt') {
+    parts.push(t.isCustom ? 'Custom' : (t.isSignaturePreset ? 'Signature' : 'Classic'));
+    return parts.join(' · ');
+  }
   const hasImg = !!(config.layoutDesigns4R && config.layoutDesigns4R[t.id]);
   const meta = (typeof get4RDesignSettings === 'function') ? get4RDesignSettings(t.id) : { presetId: 'none', layer: 'backdrop' };
-  const parts = [sizeLabel];
   if (hasImg) {
     parts.push(meta.layer === 'overlay' ? 'PNG Overlay' : 'Custom Backdrop');
   } else if (meta.presetId && meta.presetId !== 'none') {
     const p = (typeof BUILTIN_4R_BACKGROUNDS !== 'undefined') && BUILTIN_4R_BACKGROUNDS.find(x => x.id === meta.presetId);
     parts.push(p ? p.name : 'Custom Theme');
-  } else {
-    parts.push('Default');
+  } else if (t.isCustom) {
+    parts.push('Custom');
   }
   return parts.join(' · ');
 }
 
-function setDesignFilterTab(key) {
-  designFilterKey = key || 'all';
+function syncDesignFilterControls() {
   document.querySelectorAll('#design-filter-tabs .design-ftab').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.filter === designFilterKey);
+    const key = btn.dataset.format || btn.dataset.filter || 'all';
+    btn.classList.toggle('active', key === designFilterFormat);
+    btn.setAttribute('aria-selected', key === designFilterFormat ? 'true' : 'false');
   });
+  document.querySelectorAll('#design-collection-tabs .layout-lib-chip').forEach(btn => {
+    const key = btn.dataset.collection || 'all';
+    btn.classList.toggle('active', key === designFilterCollection);
+    btn.setAttribute('aria-selected', key === designFilterCollection ? 'true' : 'false');
+  });
+  const countSel = document.getElementById('design-count-filter');
+  if (countSel && countSel.value !== String(designFilterCount)) {
+    countSel.value = String(designFilterCount);
+  }
+  const searchEl = document.getElementById('design-search-input');
+  if (searchEl && searchEl.value !== designSearchQuery) {
+    searchEl.value = designSearchQuery;
+  }
+  const hasFilter = designFilterFormat !== 'all'
+    || designFilterCollection !== 'all'
+    || String(designFilterCount) !== 'all'
+    || String(designSearchQuery).trim() !== '';
+  const resetBtn = document.getElementById('design-filter-reset-btn');
+  if (resetBtn) resetBtn.hidden = !hasFilter;
+}
+
+function setDesignFormatFilter(fmt) {
+  designFilterFormat = fmt || 'all';
+  designFilterKey = designFilterFormat;
+  syncDesignFilterControls();
   buildDesignUploadGrid();
+}
+
+function setDesignCollectionFilter(col) {
+  designFilterCollection = col || 'all';
+  syncDesignFilterControls();
+  buildDesignUploadGrid();
+}
+
+function setDesignCountFilter(cnt) {
+  designFilterCount = (cnt == null || cnt === '') ? 'all' : String(cnt);
+  syncDesignFilterControls();
+  buildDesignUploadGrid();
+}
+
+function setDesignSearch(query) {
+  designSearchQuery = String(query || '');
+  syncDesignFilterControls();
+  buildDesignUploadGrid();
+}
+
+function resetDesignFilters() {
+  designFilterFormat = 'all';
+  designFilterCollection = 'all';
+  designFilterCount = 'all';
+  designSearchQuery = '';
+  designFilterKey = 'all';
+  syncDesignFilterControls();
+  buildDesignUploadGrid();
+}
+
+function setDesignFilterTab(key) {
+  const k = key || 'all';
+  if (k === 'custom') {
+    designFilterFormat = 'all';
+    designFilterCollection = 'custom';
+  } else {
+    designFilterFormat = k;
+  }
+  designFilterKey = k;
+  syncDesignFilterControls();
+  buildDesignUploadGrid();
+}
+
+function openDesignInLayoutStudio(id) {
+  const item = getDesignLibraryCatalog().find(x => x.id === id);
+  if (!item) return;
+  if (typeof builderOpenCatalogTemplate === 'function') {
+    builderOpenCatalogTemplate(item.id, item.is4R);
+    return;
+  }
+  if (item.isSignaturePreset && typeof builderOpenSignatureTemplate === 'function') {
+    if (typeof switchAdminTab === 'function') switchAdminTab('builder', true);
+    builderOpenSignatureTemplate(item.id);
+    return;
+  }
+  if (item.isCustom && typeof builderLoadLayout === 'function') {
+    if (typeof switchAdminTab === 'function') switchAdminTab('builder', true);
+    builderLoadLayout(item.id);
+  }
 }
 
 function selectDesignTemplate(id) {
@@ -2384,16 +2676,45 @@ function buildDesignPresetSwatches() {
 }
 
 function refreshDesignInspector() {
-  const list = all4RTemplates();
+  const list = getDesignLibraryCatalog();
   const tpl = list.find(t => t.id === selectedDesignId) || list[0];
   if (!tpl) return;
   selectedDesignId = tpl.id;
 
-  const page = (typeof photo4rPage === 'function') ? photo4rPage(tpl.id) : { w: 1200, h: 1800 };
+  const is4R = !!tpl.is4R;
+  const page = is4R
+    ? ((typeof photo4rPage === 'function') ? photo4rPage(tpl.id) : { w: 1200, h: 1800 })
+    : { w: (typeof config !== 'undefined' && config.paperWidth) || 576, h: 'auto' };
   const titleEl = document.getElementById('design-insp-title');
   const metaEl = document.getElementById('design-insp-meta');
-  if (titleEl) titleEl.innerText = `${tpl.code} · ${tpl.name}`;
-  if (metaEl) metaEl.innerText = `${designTemplateGroupLabel(tpl)} · ${page.w} × ${page.h} px`;
+  if (titleEl) titleEl.innerText = tpl.name;
+  if (metaEl) {
+    metaEl.innerText = is4R
+      ? `${tpl.formatLabel} · ${tpl.count}P · ${tpl.collectionLabel} · ${page.w} × ${page.h} px`
+      : `${tpl.formatLabel} · ${tpl.count}P · ${tpl.collectionLabel} · ${page.w}px Thermal`;
+  }
+
+  const canvaBtn = document.getElementById('design-insp-canva-btn');
+  const controls4R = document.getElementById('design-inspector-4r-controls');
+  const rcptNote = document.getElementById('design-inspector-rcpt-note');
+  const canvas = document.getElementById('design-inspector-canvas');
+  const imgPrev = document.getElementById('design-inspector-img');
+
+  if (canvaBtn) canvaBtn.hidden = !is4R;
+  if (controls4R) controls4R.hidden = !is4R;
+  if (rcptNote) rcptNote.hidden = is4R;
+
+  if (!is4R) {
+    if (canvas) canvas.hidden = true;
+    if (imgPrev) {
+      imgPrev.hidden = false;
+      if (typeof makeLayoutThumb === 'function') imgPrev.src = makeLayoutThumb(tpl.id);
+    }
+    return;
+  }
+
+  if (canvas) canvas.hidden = false;
+  if (imgPrev) imgPrev.hidden = true;
 
   const meta = (typeof get4RDesignSettings === 'function') ? get4RDesignSettings(tpl.id) : { presetId: 'none', color: '#f5ebe0', layer: 'backdrop' };
   document.querySelectorAll('#design-preset-grid .design-preset-chip').forEach(chip => {
@@ -2424,7 +2745,6 @@ function refreshDesignInspector() {
   const batchBtn = document.getElementById('design-batch-btn');
   if (batchBtn) batchBtn.innerText = `Apply to All ${designTemplateGroupLabel(tpl)} Layouts`;
 
-  const canvas = document.getElementById('design-inspector-canvas');
   if (canvas && typeof render4RPhoto === 'function') {
     const prevThumb = typeof thumbMode !== 'undefined' ? thumbMode : false;
     try {
@@ -2436,10 +2756,346 @@ function refreshDesignInspector() {
   }
 }
 
+function ensureGuestVisibilityState() {
+  if (typeof config === 'undefined' || !config) return;
+  if (!config.guestDefaultVisible4R || typeof config.guestDefaultVisible4R !== 'object' || Array.isArray(config.guestDefaultVisible4R)) {
+    config.guestDefaultVisible4R = {};
+  }
+  if (!config.guestDefaultVisibleReceipt || typeof config.guestDefaultVisibleReceipt !== 'object' || Array.isArray(config.guestDefaultVisibleReceipt)) {
+    config.guestDefaultVisibleReceipt = {};
+  }
+  if (typeof config.guestDefault4RLayoutId !== 'string') config.guestDefault4RLayoutId = '';
+  if (typeof config.guestDefaultReceiptLayoutId !== 'string') config.guestDefaultReceiptLayoutId = '';
+}
+
+function isDesignVisibleToGuests(itemOrId, explicitIs4R) {
+  ensureGuestVisibilityState();
+  const item = (itemOrId && typeof itemOrId === 'object')
+    ? itemOrId
+    : getDesignLibraryCatalog().find(x => x.id === itemOrId && (explicitIs4R == null || x.is4R === !!explicitIs4R));
+  if (!item) return true;
+  const map = item.is4R ? config.guestDefaultVisible4R : config.guestDefaultVisibleReceipt;
+  if (Object.prototype.hasOwnProperty.call(map, item.id)) return map[item.id] !== false;
+  return true;
+}
+
+function isDesignGuestDefault(item) {
+  ensureGuestVisibilityState();
+  if (!item) return false;
+  return item.is4R
+    ? (config.guestDefault4RLayoutId === item.id)
+    : (config.guestDefaultReceiptLayoutId === item.id);
+}
+
+function validateDesignGuestDefaults(catalog) {
+  ensureGuestVisibilityState();
+  const all = Array.isArray(catalog) ? catalog : getDesignLibraryCatalog();
+  if (config.guestDefault4RLayoutId) {
+    const match = all.find(x => x.is4R && x.id === config.guestDefault4RLayoutId);
+    if (!match || config.guestDefaultVisible4R[match.id] === false) {
+      config.guestDefault4RLayoutId = '';
+    }
+  }
+  if (config.guestDefaultReceiptLayoutId) {
+    const match = all.find(x => !x.is4R && x.id === config.guestDefaultReceiptLayoutId);
+    if (!match || config.guestDefaultVisibleReceipt[match.id] === false) {
+      config.guestDefaultReceiptLayoutId = '';
+    }
+  }
+}
+
+function hasActiveEventPresetNow() {
+  return (typeof getActiveEventPreset === 'function')
+    ? !!getActiveEventPreset()
+    : !!(typeof config !== 'undefined' && config && config.activeEventPresetId);
+}
+
+function syncRuntimeGuestMapIfNoActiveEvent() {
+  if (hasActiveEventPresetNow()) return;
+  if (typeof applyDefaultGuestVisibilityToMaps === 'function') {
+    applyDefaultGuestVisibilityToMaps();
+  } else {
+    const all = getDesignLibraryCatalog();
+    if (!config.enabled4RTemplates) config.enabled4RTemplates = {};
+    if (!config.enabledLayouts) config.enabledLayouts = {};
+    all.forEach(item => {
+      const vis = isDesignVisibleToGuests(item);
+      if (item.is4R) config.enabled4RTemplates[item.id] = vis;
+      else config.enabledLayouts[item.id] = vis;
+    });
+  }
+  if (config.guestDefault4RLayoutId && isDesignVisibleToGuests(config.guestDefault4RLayoutId, true)) {
+    config.photo4rStyle = config.guestDefault4RLayoutId;
+    if (typeof adminDefault4RStyle !== 'undefined') adminDefault4RStyle = config.guestDefault4RLayoutId;
+    if (typeof selected4RStyle !== 'undefined') selected4RStyle = config.guestDefault4RLayoutId;
+  }
+  if (config.guestDefaultReceiptLayoutId && isDesignVisibleToGuests(config.guestDefaultReceiptLayoutId, false)) {
+    config.eventDefaultReceiptLayout = config.guestDefaultReceiptLayoutId;
+    if (typeof selectedLayout !== 'undefined') selectedLayout = config.guestDefaultReceiptLayoutId;
+  }
+  if (typeof invalidateEventGalleryCaches === 'function') invalidateEventGalleryCaches();
+}
+
+function updateDesignGuestSummary(all, filtered) {
+  ensureGuestVisibilityState();
+  const catalog = Array.isArray(all) ? all : getDesignLibraryCatalog();
+  const visibleItems = Array.isArray(filtered) ? filtered : getFilteredDesignLibraryCatalog(catalog);
+  validateDesignGuestDefaults(catalog);
+
+  const totalCount = catalog.length;
+  const shownCount = catalog.filter(x => isDesignVisibleToGuests(x)).length;
+  const def4RItem = config.guestDefault4RLayoutId ? catalog.find(x => x.is4R && x.id === config.guestDefault4RLayoutId) : null;
+  const defRcptItem = config.guestDefaultReceiptLayoutId ? catalog.find(x => !x.is4R && x.id === config.guestDefaultReceiptLayoutId) : null;
+
+  const summaryEl = document.getElementById('design-guest-vis-summary');
+  if (summaryEl) {
+    const parts = [`${shownCount} of ${totalCount} visible to guests`];
+    parts.push(`Default 4R: ${def4RItem ? def4RItem.shortName : 'Auto'}`);
+    parts.push(`Default Receipt: ${defRcptItem ? defRcptItem.shortName : 'Auto'}`);
+    summaryEl.innerText = parts.join(' · ');
+  }
+
+  const isFiltered = visibleItems.length !== catalog.length;
+  const showBtn = document.getElementById('design-bulk-show-btn');
+  const hideBtn = document.getElementById('design-bulk-hide-btn');
+  if (showBtn) {
+    showBtn.innerText = isFiltered ? `Show Filtered (${visibleItems.length})` : 'Show All';
+    showBtn.disabled = !visibleItems.length;
+  }
+  if (hideBtn) {
+    hideBtn.innerText = isFiltered ? `Hide Filtered (${visibleItems.length})` : 'Hide All';
+    hideBtn.disabled = !visibleItems.length;
+  }
+  const resetOrderBtn = document.getElementById('design-reset-order-btn');
+  if (resetOrderBtn) {
+    const has4ROrder = Array.isArray(config.order4RTemplates) && config.order4RTemplates.length > 0;
+    const hasRcptOrder = Array.isArray(config.orderReceiptLayouts) && config.orderReceiptLayouts.length > 0;
+    if (designFilterFormat === 'receipt') {
+      resetOrderBtn.innerText = 'Reset Receipt Order';
+      resetOrderBtn.disabled = !hasRcptOrder;
+    } else if (['4x6', '4x6l', '2x6'].includes(designFilterFormat)) {
+      resetOrderBtn.innerText = 'Reset 4R Order';
+      resetOrderBtn.disabled = !has4ROrder;
+    } else {
+      resetOrderBtn.innerText = 'Reset Order';
+      resetOrderBtn.disabled = !has4ROrder && !hasRcptOrder;
+    }
+  }
+
+  const setDefBtn = document.getElementById('design-set-default-btn');
+  if (setDefBtn) {
+    const sel = catalog.find(x => x.id === selectedDesignId);
+    setDefBtn.disabled = !sel;
+    setDefBtn.innerText = sel && isDesignGuestDefault(sel) ? '★ Default Selected' : 'Set Default';
+  }
+  const clearDefBtn = document.getElementById('design-clear-default-btn');
+  if (clearDefBtn) {
+    clearDefBtn.disabled = !config.guestDefault4RLayoutId && !config.guestDefaultReceiptLayoutId;
+  }
+
+  const eventNote = document.getElementById('design-event-priority-note');
+  if (eventNote) {
+    const activeEvt = (typeof getActiveEventPreset === 'function') ? getActiveEventPreset() : null;
+    if (activeEvt) {
+      eventNote.hidden = false;
+      eventNote.innerText = `Event Preset "${activeEvt.name}" is currently active and overrides default guest layouts. Changes here are saved as your default non-event gallery and restore automatically when the event finishes or is deactivated.`;
+    } else {
+      eventNote.hidden = true;
+    }
+  }
+}
+
+function toggleDesignGuestVisibility(id, isVisible, explicitIs4R) {
+  ensureGuestVisibilityState();
+  const item = getDesignLibraryCatalog().find(x => x.id === id && (explicitIs4R == null || x.is4R === !!explicitIs4R));
+  if (!item) return false;
+  const visible = !!isVisible;
+  if (item.is4R) {
+    config.guestDefaultVisible4R[item.id] = visible;
+    if (!visible && config.guestDefault4RLayoutId === item.id) config.guestDefault4RLayoutId = '';
+  } else {
+    config.guestDefaultVisibleReceipt[item.id] = visible;
+    if (!visible && config.guestDefaultReceiptLayoutId === item.id) config.guestDefaultReceiptLayoutId = '';
+  }
+  syncRuntimeGuestMapIfNoActiveEvent();
+  if (typeof saveConfig === 'function') saveConfig();
+  if (typeof buildLayoutTiles === 'function' && typeof currentStep !== 'undefined' && currentStep === 'layout') {
+    buildLayoutTiles();
+  }
+  buildDesignUploadGrid();
+  return true;
+}
+
+function bulkSetGuestVisibility(isVisible) {
+  ensureGuestVisibilityState();
+  const all = getDesignLibraryCatalog();
+  const targets = getFilteredDesignLibraryCatalog(all);
+  if (!targets.length) return 0;
+  const visible = !!isVisible;
+  targets.forEach(item => {
+    if (item.is4R) {
+      config.guestDefaultVisible4R[item.id] = visible;
+      if (!visible && config.guestDefault4RLayoutId === item.id) config.guestDefault4RLayoutId = '';
+    } else {
+      config.guestDefaultVisibleReceipt[item.id] = visible;
+      if (!visible && config.guestDefaultReceiptLayoutId === item.id) config.guestDefaultReceiptLayoutId = '';
+    }
+  });
+  syncRuntimeGuestMapIfNoActiveEvent();
+  if (typeof saveConfig === 'function') saveConfig();
+  if (typeof buildLayoutTiles === 'function' && typeof currentStep !== 'undefined' && currentStep === 'layout') {
+    buildLayoutTiles();
+  }
+  buildDesignUploadGrid();
+  if (typeof showToast === 'function') {
+    showToast(visible
+      ? `Enabled ${targets.length} layout${targets.length === 1 ? '' : 's'} for guests.`
+      : `Hidden ${targets.length} layout${targets.length === 1 ? '' : 's'} from guests.`);
+  }
+  return targets.length;
+}
+
+function setGuestDefaultLayout(id, explicitIs4R) {
+  ensureGuestVisibilityState();
+  const item = getDesignLibraryCatalog().find(x => x.id === id && (explicitIs4R == null || x.is4R === !!explicitIs4R));
+  if (!item) return false;
+  // Ensure the default layout is always enabled and visible to guests
+  if (item.is4R) {
+    config.guestDefaultVisible4R[item.id] = true;
+    config.guestDefault4RLayoutId = item.id;
+  } else {
+    config.guestDefaultVisibleReceipt[item.id] = true;
+    config.guestDefaultReceiptLayoutId = item.id;
+  }
+  syncRuntimeGuestMapIfNoActiveEvent();
+  if (typeof saveConfig === 'function') saveConfig();
+  if (typeof buildLayoutTiles === 'function' && typeof currentStep !== 'undefined' && currentStep === 'layout') {
+    buildLayoutTiles();
+  }
+  buildDesignUploadGrid();
+  if (typeof showToast === 'function') {
+    showToast(`Set "${item.shortName}" as the default ${item.is4R ? '4R' : 'Thermal Receipt'} layout for guests.`);
+  }
+  return true;
+}
+
+function clearGuestDefaultLayout(scope) {
+  ensureGuestVisibilityState();
+  const targetScope = scope || (designFilterFormat === 'receipt' ? 'receipt' : (['4x6', '4x6l', '2x6'].includes(designFilterFormat) ? '4r' : 'all'));
+  if (targetScope === '4r' || targetScope === 'all') config.guestDefault4RLayoutId = '';
+  if (targetScope === 'receipt' || targetScope === 'all') config.guestDefaultReceiptLayoutId = '';
+  if (typeof saveConfig === 'function') saveConfig();
+  if (typeof buildLayoutTiles === 'function' && typeof currentStep !== 'undefined' && currentStep === 'layout') {
+    buildLayoutTiles();
+  }
+  buildDesignUploadGrid();
+  if (typeof showToast === 'function') {
+    showToast(targetScope === 'all' ? 'Cleared default guest layouts.' : `Cleared default ${targetScope === 'receipt' ? 'Thermal Receipt' : '4R'} layout.`);
+  }
+  return true;
+}
+
+function saveGuestVisibilityPreferences() {
+  ensureGuestVisibilityState();
+  validateDesignGuestDefaults();
+  syncRuntimeGuestMapIfNoActiveEvent();
+  const ok = (typeof saveConfig === 'function') ? saveConfig() : true;
+  if (typeof buildLayoutTiles === 'function' && typeof currentStep !== 'undefined' && currentStep === 'layout') {
+    buildLayoutTiles();
+  }
+  if (typeof showToast === 'function') {
+    showToast(ok ? 'Guest layout visibility preferences saved.' : 'Could not persist preferences on this device.');
+  }
+  return ok;
+}
+
+let draggedDesignCard = null;
+
+function getGuestOrderIds(is4R) {
+  if (is4R) {
+    return (typeof all4RTemplates === 'function')
+      ? all4RTemplates().map(t => t.id)
+      : getDesignLibraryCatalog().filter(x => x.is4R).map(x => x.id);
+  }
+  const rcptMap = (typeof allReceiptLayoutsMap === 'function') ? allReceiptLayoutsMap() : (typeof LAYOUTS !== 'undefined' ? LAYOUTS : {});
+  const rcptOrder = (typeof allReceiptLayoutOrder === 'function') ? allReceiptLayoutOrder() : Object.keys(rcptMap);
+  return rcptOrder.filter(id => !!rcptMap[id]);
+}
+
+function saveGuestOrderIds(is4R, nextIds, toastMsg) {
+  const clean = Array.isArray(nextIds) ? nextIds.slice() : [];
+  if (is4R) config.order4RTemplates = clean;
+  else config.orderReceiptLayouts = clean;
+
+  if (is4R) {
+    const styleSel = document.getElementById('cfg-photo4r-style');
+    if (styleSel && typeof all4RTemplates === 'function') {
+      const prevVal = styleSel.value || (typeof photo4rPickStyle === 'function' ? photo4rPickStyle(config.photo4rStyle) : config.photo4rStyle);
+      styleSel.innerHTML = all4RTemplates().map(t =>
+        `<option value="${t.id}">${escapeHtml(t.code)} · ${escapeHtml(t.name)} (${t.poses} poses)</option>`).join('');
+      if (prevVal) styleSel.value = prevVal;
+    }
+  }
+  if (typeof saveConfig === 'function') saveConfig();
+  if (typeof buildLayoutTiles === 'function' && typeof currentStep !== 'undefined' && currentStep === 'layout') {
+    buildLayoutTiles();
+  }
+  buildDesignUploadGrid();
+  if (toastMsg && typeof showToast === 'function') showToast(toastMsg);
+  return true;
+}
+
+function reorderDesignCard(srcId, targetId, is4R) {
+  if (!srcId || !targetId || srcId === targetId) return false;
+  const ids = getGuestOrderIds(!!is4R);
+  const from = ids.indexOf(srcId);
+  const to = ids.indexOf(targetId);
+  if (from < 0 || to < 0) return false;
+  ids.splice(from, 1);
+  ids.splice(to, 0, srcId);
+  return saveGuestOrderIds(!!is4R, ids);
+}
+
+function moveDesignCard(id, dir, is4R) {
+  const ids = getGuestOrderIds(!!is4R);
+  const idx = ids.indexOf(id);
+  if (idx < 0) return false;
+  if (dir === 'top') {
+    if (idx === 0) return false;
+    ids.splice(idx, 1);
+    ids.unshift(id);
+  } else if (dir === 'up') {
+    if (idx === 0) return false;
+    [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
+  } else if (dir === 'down') {
+    if (idx >= ids.length - 1) return false;
+    [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
+  } else {
+    return false;
+  }
+  return saveGuestOrderIds(!!is4R, ids);
+}
+
+function resetGuestLayoutOrder(scope) {
+  const target = scope || (designFilterFormat === 'receipt' ? 'receipt' : (['4x6', '4x6l', '2x6'].includes(designFilterFormat) ? '4r' : 'all'));
+  if (target === '4r' || target === 'all') config.order4RTemplates = [];
+  if (target === 'receipt' || target === 'all') config.orderReceiptLayouts = [];
+  if (typeof saveConfig === 'function') saveConfig();
+  if (typeof buildLayoutTiles === 'function' && typeof currentStep !== 'undefined' && currentStep === 'layout') {
+    buildLayoutTiles();
+  }
+  buildDesignUploadGrid();
+  if (typeof showToast === 'function') {
+    showToast(target === 'all' ? 'Guest layout display order reset.' : `Reset ${target === 'receipt' ? 'Thermal Receipt' : '4R'} display order.`);
+  }
+  return true;
+}
+
 function buildDesignUploadGrid() {
   const grid = document.getElementById('design-upload-grid');
   if (!grid) return;
   buildDesignPresetSwatches();
+  syncDesignFilterControls();
 
   const dropBox = document.getElementById('design-upload-drop');
   if (dropBox && !designDropBound) {
@@ -2454,57 +3110,183 @@ function buildDesignUploadGrid() {
     });
   }
 
-  const all = all4RTemplates();
-  const filtered = all.filter(t => {
-    if (designFilterKey === 'all') return true;
-    if (designFilterKey === 'custom') return !!t.isCustom;
-    return designTemplateGroupKey(t) === designFilterKey;
-  });
+  const all = getDesignLibraryCatalog();
+  const filtered = getFilteredDesignLibraryCatalog(all);
+  updateDesignGuestSummary(all, filtered);
+
+  const badge = document.getElementById('design-filter-count-badge');
+  if (badge) {
+    badge.innerText = `Showing ${filtered.length} of ${all.length} layout${all.length === 1 ? '' : 's'}`;
+  }
 
   if (!filtered.some(t => t.id === selectedDesignId) && filtered.length) {
     selectedDesignId = filtered[0].id;
   }
 
   grid.innerHTML = '';
-  filtered.forEach(t => {
+  if (!filtered.length) {
+    grid.innerHTML = '<div class="design-lib-empty">No layouts match the current format, collection, photo count, and search filters. <button type="button" class="btn-secondary" style="margin-left:8px; padding:5px 10px; font-size:12px;" onclick="resetDesignFilters()">Clear Filters</button></div>';
+    refreshDesignInspector();
+    return;
+  }
+
+  const order4R = getGuestOrderIds(true);
+  const orderRcpt = getGuestOrderIds(false);
+  const rankMap4R = new Map();
+  order4R.forEach((id, i) => rankMap4R.set(id, i));
+  const rankMapRcpt = new Map();
+  orderRcpt.forEach((id, i) => rankMapRcpt.set(id, i));
+
+  const pendingPreviewIds = [];
+  filtered.forEach((t, idx) => {
+    const isGuestVis = isDesignVisibleToGuests(t);
+    const isDefault = isDesignGuestDefault(t);
+    const rankIdx = t.is4R ? (rankMap4R.get(t.id) ?? idx) : (rankMapRcpt.get(t.id) ?? idx);
+    const groupLen = t.is4R ? order4R.length : orderRcpt.length;
     const tile = document.createElement('div');
-    tile.className = 'design-tile' + (t.id === selectedDesignId ? ' selected' : '');
+    tile.className = 'design-tile'
+      + (t.id === selectedDesignId ? ' selected' : '')
+      + (!isGuestVis ? ' is-guest-hidden' : '')
+      + (isDefault ? ' is-guest-default' : '');
     tile.id = 'design-tile-' + t.id;
+    tile.dataset.layoutId = t.id;
+    tile.dataset.is4r = t.is4R ? '1' : '0';
+    tile.draggable = true;
     tile.onclick = () => selectDesignTemplate(t.id);
+
+    tile.addEventListener('dragstart', (ev) => {
+      draggedDesignCard = { id: t.id, is4R: !!t.is4R };
+      tile.classList.add('is-dragging');
+      if (ev.dataTransfer) {
+        ev.dataTransfer.effectAllowed = 'move';
+        ev.dataTransfer.setData('text/plain', t.id);
+      }
+    });
+    tile.addEventListener('dragend', () => {
+      draggedDesignCard = null;
+      grid.querySelectorAll('.design-tile').forEach(el => el.classList.remove('is-dragging', 'is-drop-target'));
+    });
+    tile.addEventListener('dragover', (ev) => {
+      if (!draggedDesignCard || draggedDesignCard.id === t.id || draggedDesignCard.is4R !== !!t.is4R) return;
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+      tile.classList.add('is-drop-target');
+    });
+    tile.addEventListener('dragleave', () => {
+      tile.classList.remove('is-drop-target');
+    });
+    tile.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      tile.classList.remove('is-drop-target');
+      const src = draggedDesignCard;
+      draggedDesignCard = null;
+      if (!src || src.id === t.id || src.is4R !== !!t.is4R) return;
+      reorderDesignCard(src.id, t.id, !!t.is4R);
+    });
+
+    const orderBarHtml = `
+      <div class="design-order-bar" onclick="event.stopPropagation()">
+        <div class="design-order-left">
+          <span class="design-drag-handle" title="Drag to reorder in guest gallery" aria-label="Drag to reorder">⋮⋮</span>
+          <span class="design-rank-badge" title="Guest display order (${t.is4R ? '4R' : 'Receipt'})">#${rankIdx + 1}</span>
+        </div>
+        <div class="design-order-arrows">
+          <button type="button" class="design-order-arrow-btn" onclick="moveDesignCard('${escapeHtml(t.id)}', 'up', ${t.is4R ? 'true' : 'false'})" title="Move earlier" ${rankIdx <= 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" class="design-order-arrow-btn" onclick="moveDesignCard('${escapeHtml(t.id)}', 'down', ${t.is4R ? 'true' : 'false'})" title="Move later" ${rankIdx >= groupLen - 1 ? 'disabled' : ''}>↓</button>
+        </div>
+      </div>`;
+    const actionHtml = t.is4R
+      ? `<button type="button" class="btn-secondary" onclick="event.stopPropagation(); downloadCanvaBlank('${escapeHtml(t.id)}')" title="Download Canva blank with photo guides">Canva Blank</button>
+         <button type="button" class="btn-secondary" onclick="event.stopPropagation(); clearLayoutDesign('${escapeHtml(t.id)}')">Reset</button>`
+      : `<button type="button" class="btn-secondary" style="flex:1;" onclick="event.stopPropagation(); openDesignInLayoutStudio('${escapeHtml(t.id)}')">Edit in Studio</button>`;
+    const guestControlsHtml = `
+      <div class="design-guest-controls" onclick="event.stopPropagation()">
+        <label class="design-guest-toggle" title="Show this layout to guests when no Event Preset is active">
+          <input type="checkbox" ${isGuestVis ? 'checked' : ''} onchange="toggleDesignGuestVisibility('${escapeHtml(t.id)}', this.checked, ${t.is4R ? 'true' : 'false'})" />
+          <span>${isGuestVis ? 'Show to Guests' : 'Hidden'}</span>
+        </label>
+        <button type="button" class="design-default-btn ${isDefault ? 'is-default' : ''}" onclick="setGuestDefaultLayout('${escapeHtml(t.id)}', ${t.is4R ? 'true' : 'false'})" title="${isDefault ? 'Preselected default layout for guests' : 'Set as preselected default layout for guests'}">${isDefault ? '★ Default' : 'Set Default'}</button>
+      </div>`;
     tile.innerHTML = `
+      ${orderBarHtml}
       <div class="design-tile-thumb-wrap">
         <img id="design-preview-${escapeHtml(t.id)}" alt="${escapeHtml(t.name)} composite preview" />
       </div>
-      <div class="design-name">${escapeHtml(t.code)} · ${escapeHtml(t.name)}</div>
+      <div class="design-name">${escapeHtml(t.name)}</div>
       <div class="design-meta-line" id="design-meta-${escapeHtml(t.id)}">${escapeHtml(designTileMetaText(t))}</div>
-      <div class="design-actions">
-        <button type="button" class="btn-secondary" onclick="event.stopPropagation(); downloadCanvaBlank('${escapeHtml(t.id)}')" title="Download Canva blank with photo guides">Canva Blank</button>
-        <button type="button" class="btn-secondary" onclick="event.stopPropagation(); clearLayoutDesign('${escapeHtml(t.id)}')">Reset</button>
-      </div>`;
+      <div class="design-actions">${actionHtml}</div>
+      ${guestControlsHtml}`;
     grid.appendChild(tile);
-    updateDesignPreview(t.id);
+    const pw = (typeof config !== 'undefined' && config.paperWidth) || 576;
+    const isCached = t.is4R
+      ? (typeof thumb4RCache !== 'undefined' && !!thumb4RCache[t.id])
+      : (typeof thumbReceiptCache !== 'undefined' && !!thumbReceiptCache[`${pw}:${t.id}`]);
+    if (isCached || idx < 8 || t.id === selectedDesignId) {
+      updateDesignPreview(t.id);
+    } else {
+      pendingPreviewIds.push(t.id);
+    }
   });
+  queueDesignPreviews(pendingPreviewIds);
   refreshDesignInspector();
+}
+
+let designPreviewQueueRaf = 0;
+function queueDesignPreviews(ids) {
+  if (designPreviewQueueRaf) {
+    cancelAnimationFrame(designPreviewQueueRaf);
+    designPreviewQueueRaf = 0;
+  }
+  const list = Array.isArray(ids) ? ids.slice() : [];
+  if (!list.length) return;
+  let i = 0;
+  const step = () => {
+    designPreviewQueueRaf = 0;
+    const grid = document.getElementById('design-upload-grid');
+    if (!grid || !document.body.contains(grid)) return;
+    let count = 0;
+    while (i < list.length && count < 3) {
+      updateDesignPreview(list[i++]);
+      count++;
+    }
+    if (i < list.length) {
+      designPreviewQueueRaf = requestAnimationFrame(step);
+    }
+  };
+  designPreviewQueueRaf = requestAnimationFrame(step);
 }
 
 function updateDesignPreview(id) {
   const img = document.getElementById('design-preview-' + id);
   const tile = document.getElementById('design-tile-' + id);
   const metaLine = document.getElementById('design-meta-' + id);
-  const tpl = all4RTemplates().find(x => x.id === id);
-  const hasImg = !!(config.layoutDesigns4R && config.layoutDesigns4R[id]);
-  const meta = (typeof get4RDesignSettings === 'function') ? get4RDesignSettings(id) : { presetId: 'none' };
-  const hasAny = hasImg || (meta.presetId && meta.presetId !== 'none');
-  if (img && typeof make4RThumb === 'function') img.src = make4RThumb(id);
-  if (tile) {
-    tile.classList.toggle('has-design', hasAny);
-    tile.classList.toggle('selected', id === selectedDesignId);
+  const tpl = getDesignLibraryCatalog().find(x => x.id === id);
+  if (!tpl) return;
+  const is4R = !!tpl.is4R;
+  if (is4R) {
+    const hasImg = !!(config.layoutDesigns4R && config.layoutDesigns4R[id]);
+    const meta = (typeof get4RDesignSettings === 'function') ? get4RDesignSettings(id) : { presetId: 'none' };
+    const hasAny = hasImg || (meta.presetId && meta.presetId !== 'none');
+    if (img && typeof make4RThumb === 'function') img.src = make4RThumb(id);
+    if (tile) {
+      tile.classList.toggle('has-design', hasAny);
+      tile.classList.toggle('selected', id === selectedDesignId);
+    }
+  } else {
+    if (img && typeof makeLayoutThumb === 'function') img.src = makeLayoutThumb(id);
+    if (tile) {
+      tile.classList.toggle('has-design', !!tpl.isCustom);
+      tile.classList.toggle('selected', id === selectedDesignId);
+    }
   }
-  if (metaLine && tpl) metaLine.innerText = designTileMetaText(tpl);
+  if (metaLine) metaLine.innerText = designTileMetaText(tpl);
 }
 
 function refreshDesignPreviews() {
-  all4RTemplates().forEach(t => updateDesignPreview(t.id));
+  const ids = getDesignLibraryCatalog().map(t => t.id);
+  const immediate = ids.slice(0, 8);
+  immediate.forEach(id => updateDesignPreview(id));
+  queueDesignPreviews(ids.slice(8));
   refreshDesignInspector();
 }
 
@@ -2586,6 +3368,11 @@ function detectPngHasTransparency(dataUrl) {
 }
 
 async function setLayoutDesign(id, event) {
+  const item = getDesignLibraryCatalog().find(x => x.id === id);
+  if (item && !item.is4R) {
+    showToast('Thermal Receipt layouts do not use 4R image backdrops. Click Open in Layout Studio to edit.');
+    return;
+  }
   const file = event.target.files && event.target.files[0];
   if (!file) return;
   if (file.type && !file.type.startsWith('image/')) { alert('Please choose an image file.'); return; }
@@ -2844,9 +3631,36 @@ function clearPrintLogo() {
    ========================================================= */
 
 let layoutFilterKey = 'all';
+let layoutFilterFormat = 'all';
+let layoutFilterCount = 'all';
+let layoutFilterCollection = 'all';
 let layoutTileCatalog = [];
 let lastLayoutsPerView = 0;
 let lastBuiltLayoutPickerStyle = '';
+
+function resetGuestLayoutFilters() {
+  layoutFilterKey = 'all';
+  layoutFilterFormat = 'all';
+  layoutFilterCount = 'all';
+  layoutFilterCollection = 'all';
+}
+
+function strictGuestCollectionKey(raw) {
+  if (!raw) return 'classic';
+  if (raw.isCustom) return 'custom';
+  if (typeof designCollectionKeyForItem === 'function') {
+    const key = designCollectionKeyForItem(raw);
+    return key === 'existing' ? 'classic' : key;
+  }
+  const idStr = String(raw.id || '');
+  const isSig = !!(raw.isSignaturePreset || idStr.startsWith('sig_'));
+  if (isSig) {
+    if (raw.collection && raw.collection !== 'existing' && raw.collection !== 'custom') return raw.collection;
+    const match = idStr.match(/^sig_(sage_botanical|soft_picnic|editorial_bw|seoul_four_cut|champagne_wedding|film_35mm)_/);
+    if (match) return match[1];
+  }
+  return 'classic';
+}
 
 function getLayoutPickerStyle() {
   const v = typeof config !== 'undefined' && config.layoutPickerStyle;
@@ -2860,7 +3674,7 @@ function getLayoutArrowStyle() {
 
 function layoutFormatLabel(photoMode, item) {
   if (photoMode) {
-    if (item.size === '2x6') return '2×6 Cut Strip (×2)';
+    if (item.doubleStrip || item.size === '2x6') return '2×6 Cut Strip (×2)';
     if (item.size === '4x6l') return '4×6 Landscape';
     return '4×6 Portrait';
   }
@@ -2868,49 +3682,233 @@ function layoutFormatLabel(photoMode, item) {
 }
 
 function layoutFilterDefs(photoMode, allItems) {
-  if (photoMode) {
-    return [
-      { key: 'all', label: 'All', match: () => true },
-      { key: '2x6', label: '2×6 Strips', match: x => x.size === '2x6' },
-      { key: '4x6', label: '4×6 Portrait', match: x => x.size === '4x6' },
-      { key: '4x6l', label: '4×6 Landscape', match: x => x.size === '4x6l' },
-      { key: 'p13', label: '1–3 Photos', match: x => x.count <= 3 },
-      { key: 'p4', label: '4+ Photos', match: x => x.count >= 4 }
-    ].filter(def => def.key === 'all' || allItems.some(def.match));
-  }
-  return [
-    { key: 'all', label: 'All', match: () => true },
-    { key: 'p12', label: '1–2 Photos', match: x => x.count <= 2 },
-    { key: 'p3', label: '3 Photos', match: x => x.count === 3 },
-    { key: 'p4', label: '4+ Photos', match: x => x.count >= 4 },
-    { key: 'custom', label: 'Custom', match: x => !!x.isCustom }
-  ].filter(def => def.key === 'all' || allItems.some(def.match));
+  const collectionChips = (typeof SIGNATURE_COLLECTIONS !== 'undefined' && Array.isArray(SIGNATURE_COLLECTIONS))
+    ? SIGNATURE_COLLECTIONS.map(col => ({
+        key: 'col_' + col.id,
+        label: col.shortName || col.name,
+        match: x => x.collection === col.id
+      }))
+    : [];
+  const base = photoMode
+    ? [
+        { key: 'all', label: 'All', match: () => true },
+        { key: '2x6', label: '2×6 Strips', match: x => !!(x.doubleStrip || x.size === '2x6') },
+        { key: '4x6', label: '4×6 Portrait', match: x => !x.doubleStrip && x.size === '4x6' },
+        { key: '4x6l', label: '4×6 Landscape', match: x => !x.doubleStrip && x.size === '4x6l' },
+        { key: 'p13', label: '1–3 Photos', match: x => x.count <= 3 },
+        { key: 'p4', label: '4+ Photos', match: x => x.count >= 4 },
+        { key: 'classic', label: 'Classic', match: x => !x.isCustom && !x.isSignaturePreset && (!x.collection || x.collection === 'classic' || x.collection === 'existing') },
+        { key: 'custom', label: 'Custom', match: x => !!x.isCustom }
+      ]
+    : [
+        { key: 'all', label: 'All', match: () => true },
+        { key: 'p12', label: '1–2 Photos', match: x => x.count <= 2 },
+        { key: 'p3', label: '3 Photos', match: x => x.count === 3 },
+        { key: 'p4', label: '4+ Photos', match: x => x.count >= 4 },
+        { key: 'classic', label: 'Classic', match: x => !x.isCustom && !x.isSignaturePreset && (!x.collection || x.collection === 'classic' || x.collection === 'existing') },
+        { key: 'custom', label: 'Custom', match: x => !!x.isCustom }
+      ];
+  return base.concat(collectionChips).filter(def => def.key === 'all' || allItems.some(def.match));
 }
 
 function buildLayoutFilterBar(photoMode, allItems) {
   const bar = document.getElementById('layout-filter-bar');
-  if (!bar) return [];
-  const defs = layoutFilterDefs(photoMode, allItems);
-  if (!defs.some(d => d.key === layoutFilterKey)) layoutFilterKey = 'all';
-  bar.innerHTML = '';
-  if (defs.length > 1) {
+  if (!bar) return allItems;
+
+  const formatDefs = photoMode
+    ? [
+        { key: 'all', label: 'All Formats', match: () => true },
+        { key: '2x6', label: '2×6 Strips', match: x => !!(x.doubleStrip || x.size === '2x6') },
+        { key: '4x6', label: '4×6 Portrait', match: x => !x.doubleStrip && x.size === '4x6' },
+        { key: '4x6l', label: '4×6 Landscape', match: x => !x.doubleStrip && x.size === '4x6l' }
+      ].filter(d => d.key === 'all' || allItems.some(d.match))
+    : [];
+
+  const countDefs = [
+    { key: 'all', label: 'All Photos', match: () => true },
+    { key: 'p1', label: '1 Photo', match: x => Number(x.count) === 1 },
+    { key: 'p2', label: '2 Photos', match: x => Number(x.count) === 2 },
+    { key: 'p3', label: '3 Photos', match: x => Number(x.count) === 3 },
+    { key: 'p4p', label: '4+ Photos', match: x => Number(x.count) >= 4 }
+  ].filter(d => d.key === 'all' || allItems.some(d.match));
+
+  const sigCols = (typeof SIGNATURE_COLLECTIONS !== 'undefined' && Array.isArray(SIGNATURE_COLLECTIONS))
+    ? SIGNATURE_COLLECTIONS.map(col => ({
+        key: 'col_' + col.id,
+        label: col.shortName || col.name,
+        match: x => x.collection === col.id
+      }))
+    : [];
+
+  const collectionDefs = [
+    { key: 'all', label: 'All Collections', match: () => true },
+    { key: 'classic', label: 'Classic', match: x => !x.isCustom && !x.isSignaturePreset && (!x.collection || x.collection === 'classic' || x.collection === 'existing') },
+    { key: 'custom', label: 'Custom', match: x => !!x.isCustom }
+  ].concat(sigCols).filter(d => d.key === 'all' || allItems.some(d.match));
+
+  if (!photoMode || !formatDefs.some(d => d.key === layoutFilterFormat)) layoutFilterFormat = 'all';
+  if (!countDefs.some(d => d.key === layoutFilterCount)) layoutFilterCount = 'all';
+  if (!collectionDefs.some(d => d.key === layoutFilterCollection)) layoutFilterCollection = 'all';
+
+  const activeFmt = formatDefs.find(d => d.key === layoutFilterFormat) || null;
+  const activeCnt = countDefs.find(d => d.key === layoutFilterCount) || countDefs[0];
+  const activeCol = collectionDefs.find(d => d.key === layoutFilterCollection) || collectionDefs[0];
+
+  const hasAnyFilter = layoutFilterFormat !== 'all' || layoutFilterCount !== 'all' || layoutFilterCollection !== 'all';
+  layoutFilterKey = !hasAnyFilter
+    ? 'all'
+    : (layoutFilterCollection !== 'all' ? layoutFilterCollection : (layoutFilterFormat !== 'all' ? layoutFilterFormat : layoutFilterCount));
+
+  const matchWith = (item, fmtKey, cntKey, colKey) => {
+    if (photoMode && fmtKey !== 'all') {
+      const fd = formatDefs.find(d => d.key === fmtKey);
+      if (fd && !fd.match(item)) return false;
+    }
+    if (cntKey !== 'all') {
+      const cd = countDefs.find(d => d.key === cntKey);
+      if (cd && !cd.match(item)) return false;
+    }
+    if (colKey !== 'all') {
+      const kd = collectionDefs.find(d => d.key === colKey);
+      if (kd && !kd.match(item)) return false;
+    }
+    return true;
+  };
+
+  const applyAndRedraw = () => {
+    buildLayoutTiles();
+    const grid = document.getElementById('layout-grid');
+    if (typeof layoutPageCursor !== 'undefined') layoutPageCursor = 0;
+    if (grid && typeof grid.scrollTo === 'function') {
+      grid.scrollTo({ left: 0, behavior: 'instant' });
+    }
+    if (typeof updateLayoutCarousel === 'function') updateLayoutCarousel(0);
+  };
+
+  const filtered = allItems.filter(x =>
+    (!activeFmt || activeFmt.match(x))
+    && (!activeCnt || activeCnt.match(x))
+    && (!activeCol || activeCol.match(x))
+  );
+
+  const makeSelect = (id, ariaLabel, defs, activeKey, axis) => {
+    const sel = document.createElement('select');
+    sel.id = id;
+    sel.className = 'layout-filter-select' + (activeKey !== 'all' ? ' active' : '');
+    sel.setAttribute('aria-label', ariaLabel);
     defs.forEach(def => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'layout-filter-chip' + (def.key === layoutFilterKey ? ' active' : '');
-      btn.textContent = def.label;
-      btn.setAttribute('aria-pressed', def.key === layoutFilterKey ? 'true' : 'false');
-      btn.onclick = () => {
-        if (layoutFilterKey === def.key) return;
-        layoutFilterKey = def.key;
-        buildLayoutTiles();
-        scrollLayoutsToPage(0);
-      };
-      bar.appendChild(btn);
+      const count = allItems.filter(x => matchWith(
+        x,
+        axis === 'format' ? def.key : layoutFilterFormat,
+        axis === 'count' ? def.key : layoutFilterCount,
+        axis === 'collection' ? def.key : layoutFilterCollection
+      )).length;
+      const opt = document.createElement('option');
+      opt.value = def.key;
+      opt.textContent = `${def.label} (${count})`;
+      if (def.key === activeKey) opt.selected = true;
+      sel.appendChild(opt);
     });
+    sel.onchange = () => {
+      const next = sel.value || 'all';
+      if (axis === 'format') layoutFilterFormat = next;
+      else if (axis === 'count') layoutFilterCount = next;
+      else layoutFilterCollection = next;
+      applyAndRedraw();
+    };
+    return sel;
+  };
+
+  bar.innerHTML = '';
+  const showFmt = formatDefs.length > 1;
+  const showCnt = countDefs.length > 2;
+  const showCol = collectionDefs.length > 2;
+
+  if (!showFmt && !showCnt && !showCol) return filtered;
+
+  if (showFmt) {
+    bar.appendChild(makeSelect('layout-filter-format', 'Filter by format', formatDefs, layoutFilterFormat, 'format'));
   }
-  const activeDef = defs.find(d => d.key === layoutFilterKey) || defs[0];
-  return activeDef ? allItems.filter(activeDef.match) : allItems;
+  if (showCnt) {
+    bar.appendChild(makeSelect('layout-filter-count', 'Filter by photo count', countDefs, layoutFilterCount, 'count'));
+  }
+  if (showCol) {
+    bar.appendChild(makeSelect('layout-filter-collection', 'Filter by collection', collectionDefs, layoutFilterCollection, 'collection'));
+  }
+
+  const meta = document.createElement('span');
+  meta.className = 'layout-filter-meta';
+  meta.id = 'layout-filter-meta';
+  meta.textContent = hasAnyFilter ? `${filtered.length} / ${allItems.length}` : `${allItems.length} layouts`;
+  bar.appendChild(meta);
+
+  if (hasAnyFilter) {
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'layout-filter-chip layout-filter-clear';
+    clearBtn.id = 'layout-filter-clear-btn';
+    clearBtn.textContent = 'Reset';
+    clearBtn.onclick = () => {
+      resetGuestLayoutFilters();
+      applyAndRedraw();
+    };
+    bar.appendChild(clearBtn);
+  }
+
+  return filtered;
+}
+
+let layoutThumbQueueRaf = 0;
+
+function getLayoutThumbFast(photoMode, id, forceCompute) {
+  if (photoMode) {
+    const resolved = (typeof resolveGuest4RTemplate === 'function') ? resolveGuest4RTemplate(id) : null;
+    const cacheKey = (resolved && resolved.id && resolved.id !== id) ? `${id}::${resolved.id}` : id;
+    if (typeof thumb4RCache !== 'undefined' && thumb4RCache[cacheKey]) return thumb4RCache[cacheKey];
+    return (forceCompute && typeof make4RThumb === 'function') ? make4RThumb(id) : '';
+  }
+  const pw = (typeof config !== 'undefined' && config.paperWidth) || 576;
+  const resolved = (typeof resolveGuestReceiptLayout === 'function') ? resolveGuestReceiptLayout(id) : null;
+  const evSuffix = (resolved && resolved.isEventCustom && resolved.customLayout) ? `::${resolved.customLayout.id}` : '';
+  const cacheKey = `${pw}:${id}${evSuffix}`;
+  if (typeof thumbReceiptCache !== 'undefined' && thumbReceiptCache[cacheKey]) return thumbReceiptCache[cacheKey];
+  return (forceCompute && typeof makeLayoutThumb === 'function') ? makeLayoutThumb(id) : '';
+}
+
+function scheduleLayoutThumbQueue(photoMode, items) {
+  if (layoutThumbQueueRaf) {
+    cancelAnimationFrame(layoutThumbQueueRaf);
+    layoutThumbQueueRaf = 0;
+  }
+  const pending = (items || []).filter(item => !item.thumb);
+  if (!pending.length) return;
+  let cursor = 0;
+  const pump = () => {
+    layoutThumbQueueRaf = 0;
+    const grid = document.getElementById('layout-grid');
+    if (!grid || !document.body.contains(grid)) return;
+    let built = 0;
+    while (cursor < pending.length && built < 2) {
+      const item = pending[cursor++];
+      const src = getLayoutThumbFast(photoMode, item.id, true);
+      if (src) {
+        item.thumb = src;
+        const tile = document.getElementById('tile-' + item.id);
+        const img = tile && tile.querySelector('img.tile-thumb');
+        if (img && !img.src) img.src = src;
+        const chosenId = photoMode ? selected4RStyle : selectedLayout;
+        if (item.id === chosenId) {
+          const stImg = document.getElementById('layout-stage-img');
+          if (stImg && !stImg.src) stImg.src = src;
+        }
+      }
+      built++;
+    }
+    if (cursor < pending.length) {
+      layoutThumbQueueRaf = requestAnimationFrame(pump);
+    }
+  };
+  layoutThumbQueueRaf = requestAnimationFrame(pump);
 }
 
 function updateLayoutConfirmBar() {
@@ -2923,7 +3921,23 @@ function updateLayoutConfirmBar() {
   const stagePanel = document.getElementById('layout-stage-panel');
   const stageActive = getLayoutPickerStyle() === 'stage';
   if (stagePanel) stagePanel.hidden = !stageActive;
-  if (!item) return;
+  if (!item) {
+    if (nameEl) nameEl.textContent = 'No layouts available';
+    if (metaEl) metaEl.textContent = 'Please ask the booth attendant to enable a layout.';
+    if (goBtn) goBtn.disabled = true;
+    if (stageActive) {
+      const stImg = document.getElementById('layout-stage-img');
+      const stName = document.getElementById('layout-stage-name');
+      const stMeta = document.getElementById('layout-stage-meta');
+      const stGoBtn = document.getElementById('layout-stage-go-btn');
+      if (stImg) stImg.removeAttribute('src');
+      if (stName) stName.textContent = 'No layouts available';
+      if (stMeta) stMeta.textContent = 'Please ask the booth attendant to enable a layout.';
+      if (stGoBtn) stGoBtn.disabled = true;
+    }
+    return;
+  }
+  if (!item.thumb) item.thumb = getLayoutThumbFast(photoMode, item.id, true);
   if (nameEl) nameEl.textContent = item.name;
   if (metaEl) metaEl.textContent = `${item.formatLabel} · ${item.count} photo${item.count > 1 ? 's' : ''}`;
   if (goBtn) goBtn.disabled = false;
@@ -2949,48 +3963,111 @@ function buildLayoutTiles() {
     ? 'Tap a style to preview it, then hit Use This Layout.'
     : 'Tap a style to preview it, then hit Use This Layout.';
 
+  const eventOrderedItems = (typeof getActiveEventGuestItems === 'function')
+    ? getActiveEventGuestItems(photoMode)
+    : null;
+
+  const hasActiveEvt = (typeof getActiveEventPreset === 'function')
+    ? !!getActiveEventPreset()
+    : !!(typeof config !== 'undefined' && config && config.activeEventPresetId);
   const rcptMap = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
   const rcptOrder = typeof allReceiptLayoutOrder === 'function' ? allReceiptLayoutOrder() : LAYOUT_ORDER;
-  const popularId = photoMode ? (adminDefault4RStyle || 'd') : ((typeof config !== 'undefined' && config.eventDefaultReceiptLayout) || 'receipt');
+  const adminDef4R = (!hasActiveEvt && config && config.guestDefault4RLayoutId) ? config.guestDefault4RLayoutId : '';
+  const adminDefRcpt = (!hasActiveEvt && config && config.guestDefaultReceiptLayoutId) ? config.guestDefaultReceiptLayoutId : '';
+  const popularId = photoMode
+    ? (adminDef4R || adminDefault4RStyle || 'd')
+    : (adminDefRcpt || (typeof config !== 'undefined' && config.eventDefaultReceiptLayout) || 'receipt');
 
-  const allItems = photoMode
-    ? all4RTemplates().filter(t => (typeof isEvent4RTemplateAllowedForGuest === 'function'
-        ? isEvent4RTemplateAllowedForGuest(t.id)
-        : config.enabled4RTemplates[t.id] !== false))
-        .map(t => {
-          const item = {
-            id: t.id,
-            name: `${t.code} · ${t.name}`,
-            count: t.poses,
-            size: t.size || '4x6',
-            isCustom: !!t.isCustom,
-            popular: t.id === popularId,
-            thumb: make4RThumb(t.id)
-          };
-          item.formatLabel = layoutFormatLabel(true, item);
-          return item;
-        })
-    : rcptOrder.filter(id => rcptMap[id] && (typeof isEventReceiptLayoutAllowedForGuest === 'function'
-        ? isEventReceiptLayoutAllowedForGuest(id)
-        : config.enabledLayouts[id] !== false))
-        .map(id => {
-          const L = rcptMap[id];
-          const label = L.isCustom && L.code ? `${L.code} · ${L.name}` : L.name;
-          const item = {
-            id,
-            name: label,
-            count: L.photoCount,
-            size: 'receipt',
-            isCustom: !!L.isCustom,
-            popular: id === popularId,
-            thumb: makeLayoutThumb(id)
-          };
-          item.formatLabel = layoutFormatLabel(false, item);
-          return item;
-        });
+  const allItems = Array.isArray(eventOrderedItems)
+    ? eventOrderedItems.map(item => {
+        const isSig = !!(item.isSignaturePreset || String(item.sourceId || item.id || '').startsWith('sig_'));
+        item.isSignaturePreset = isSig;
+        item.collection = typeof strictGuestCollectionKey === 'function'
+          ? strictGuestCollectionKey({ id: item.sourceId || item.id, isCustom: !!item.isCustom, isSignaturePreset: isSig, collection: item.collection })
+          : item.collection;
+        item.thumb = getLayoutThumbFast(photoMode, item.id, false);
+        item.formatLabel = layoutFormatLabel(photoMode, item);
+        return item;
+      })
+    : (photoMode
+      ? all4RTemplates().filter(t => (typeof isEvent4RTemplateAllowedForGuest === 'function'
+          ? isEvent4RTemplateAllowedForGuest(t.id)
+          : (config.enabled4RTemplates[t.id] !== false && (!config.guestDefaultVisible4R || config.guestDefaultVisible4R[t.id] !== false))))
+          .map(t => {
+            const isSig = !!(t.isSignaturePreset || String(t.id || '').startsWith('sig_'));
+            const item = {
+              id: t.id,
+              name: `${t.code} · ${t.name}`,
+              count: t.poses,
+              size: t.size || '4x6',
+              doubleStrip: !!t.doubleStrip,
+              collection: typeof strictGuestCollectionKey === 'function'
+                ? strictGuestCollectionKey({ id: t.id, isCustom: !!t.isCustom, isSignaturePreset: isSig, collection: t.collection })
+                : (t.collection || ''),
+              isSignaturePreset: isSig,
+              isCustom: !!t.isCustom,
+              popular: t.id === popularId,
+              thumb: getLayoutThumbFast(true, t.id, false)
+            };
+            item.formatLabel = layoutFormatLabel(true, item);
+            return item;
+          })
+      : rcptOrder.filter(id => rcptMap[id] && (typeof isEventReceiptLayoutAllowedForGuest === 'function'
+          ? isEventReceiptLayoutAllowedForGuest(id)
+          : (config.enabledLayouts[id] !== false && (!config.guestDefaultVisibleReceipt || config.guestDefaultVisibleReceipt[id] !== false))))
+          .map(id => {
+            const L = rcptMap[id];
+            const isSig = !!(L.isSignaturePreset || String(id || '').startsWith('sig_'));
+            const label = L.isCustom && L.code ? `${L.code} · ${L.name}` : L.name;
+            const item = {
+              id,
+              name: label,
+              count: L.photoCount,
+              size: 'receipt',
+              collection: typeof strictGuestCollectionKey === 'function'
+                ? strictGuestCollectionKey({ id, isCustom: !!L.isCustom, isSignaturePreset: isSig, collection: L.collection })
+                : (L.collection || ''),
+              isSignaturePreset: isSig,
+              isCustom: !!L.isCustom,
+              popular: id === popularId,
+              thumb: getLayoutThumbFast(false, id, false)
+            };
+            item.formatLabel = layoutFormatLabel(false, item);
+            return item;
+          }));
 
   layoutTileCatalog = allItems;
   const items = buildLayoutFilterBar(photoMode, allItems);
+
+  // Distinguish "no layouts enabled" vs "no layouts match selected filters"
+  if (!items.length) {
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'layout-empty-guests';
+    if (allItems.length > 0) {
+      emptyEl.id = 'layout-empty-filter-msg';
+      emptyEl.innerHTML = '<h3>No matching layouts</h3><p>No layouts match your selected filters. Try another combination or clear filters to see all available layouts.</p><button type="button" class="btn-secondary" style="margin-top:12px;" onclick="resetGuestLayoutFilters(); buildLayoutTiles();">Show All Layouts</button>';
+    } else {
+      emptyEl.id = 'layout-empty-guests-msg';
+      emptyEl.innerHTML = '<h3>No layouts available yet</h3><p>No layouts are currently enabled for guests. Please ask the booth attendant to turn on a layout in the Layout Library.</p>';
+    }
+    grid.appendChild(emptyEl);
+    lastBuiltPrintMode = config.printMode;
+    lastBuiltLayoutPickerStyle = getLayoutPickerStyle();
+    lastLayoutsPerView = layoutsPerView();
+    updateLayoutGridSizing();
+    updateLayoutConfirmBar();
+    return;
+  }
+
+  // Preselect administrator's default layout when no event is active (if still valid & visible)
+  if (!hasActiveEvt) {
+    if (photoMode && adminDef4R && items.some(x => x.id === adminDef4R)) {
+      selected4RStyle = adminDef4R;
+      config.photo4rStyle = adminDef4R;
+    } else if (!photoMode && adminDefRcpt && items.some(x => x.id === adminDefRcpt)) {
+      selectedLayout = adminDefRcpt;
+    }
+  }
 
   // if the admin hid the default template or filter excluded it, select first visible one
   if (photoMode && items.length && !items.some(x => x.id === selected4RStyle)) {
@@ -3001,6 +4078,7 @@ function buildLayoutTiles() {
   }
 
   const perPage = layoutsPerView();
+  const chosenIdNow = photoMode ? selected4RStyle : selectedLayout;
   let pageEl = null;
   items.forEach((item, index) => {
     const pageIndex = Math.floor(index / perPage);
@@ -3010,9 +4088,11 @@ function buildLayoutTiles() {
       pageEl.dataset.page = String(pageIndex);
       grid.appendChild(pageEl);
     }
-    const chosenId = photoMode ? selected4RStyle : selectedLayout;
+    if (!item.thumb && (index < perPage || item.id === chosenIdNow)) {
+      item.thumb = getLayoutThumbFast(photoMode, item.id, true);
+    }
     const tile = document.createElement('div');
-    tile.className = 'layout-tile' + (item.id === chosenId ? ' selected' : '');
+    tile.className = 'layout-tile' + (item.id === chosenIdNow ? ' selected' : '');
     tile.id = 'tile-' + item.id;
     tile.dataset.layoutId = item.id;
     tile.dataset.pageIndex = String(pageIndex);
@@ -3034,7 +4114,7 @@ function buildLayoutTiles() {
     img.className = 'tile-thumb';
     img.alt = item.name;
     img.draggable = false;
-    img.src = item.thumb;
+    if (item.thumb) img.src = item.thumb;
 
     const meta = document.createElement('div');
     meta.className = 'tile-meta';
@@ -3072,6 +4152,7 @@ function buildLayoutTiles() {
   lastLayoutsPerView = perPage;
   updateLayoutGridSizing();
   updateLayoutConfirmBar();
+  scheduleLayoutThumbQueue(photoMode, items);
 }
 
 // Spotlight mode shows 1 hero item centered per step; grid & stage show 4 per page.
@@ -3410,6 +4491,7 @@ function openLayoutInspect(id) {
   const item = layoutTileCatalog.find(x => x.id === targetId);
   const modal = document.getElementById('layout-inspect-modal');
   if (!modal || !item) return;
+  if (!item.thumb) item.thumb = getLayoutThumbFast(photoMode, item.id, true);
   const img = document.getElementById('layout-inspect-img');
   const title = document.getElementById('layout-inspect-title');
   const meta = document.getElementById('layout-inspect-meta');
@@ -3464,9 +4546,8 @@ function updateStepper(step) {
 // Two-tier admin navigation mapping (7 primary sections -> 13 functional views)
 const ADMIN_SECTIONS = {
   devices:    ['printer', 'print'],
-  events:     ['events'],
   appearance: ['style', 'theme', 'branding', 'display'],
-  layouts:    ['designs', 'builder'],
+  layouts:    ['designs', 'builder', 'events'],
   guestbook:  ['guestbook'],
   gallery:    ['vault'],
   business:   ['payments', 'stats'],
@@ -3475,9 +4556,8 @@ const ADMIN_SECTIONS = {
 
 const ADMIN_TAB_TO_SECTION = {
   printer: 'devices', print: 'devices',
-  events: 'events',
   style: 'appearance', theme: 'appearance', branding: 'appearance', display: 'appearance',
-  designs: 'layouts', builder: 'layouts',
+  designs: 'layouts', builder: 'layouts', events: 'layouts',
   guestbook: 'guestbook',
   vault: 'gallery',
   payments: 'business', stats: 'business',
@@ -3488,7 +4568,6 @@ let activeAdminTab = 'printer';
 let activeAdminSection = 'devices';
 const adminLastSubTab = {
   devices: 'printer',
-  events: 'events',
   appearance: 'style',
   layouts: 'designs',
   guestbook: 'guestbook',
@@ -3498,6 +4577,10 @@ const adminLastSubTab = {
 };
 
 function switchAdminSection(section) {
+  if (section === 'events') {
+    switchAdminTab('events');
+    return;
+  }
   const tabs = ADMIN_SECTIONS[section];
   if (!tabs || !tabs.length) return;
   const preferred = adminLastSubTab[section];
@@ -3629,14 +4712,17 @@ function showStep(step) {
 
 function getPhotoCount() {
   if (isPhoto4RMode()) return photo4rChoiceCount(selected4RStyle);
-  const map = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
-  return (map[selectedLayout] || LAYOUTS.receipt).photoCount;
+  const L = (typeof resolveGuestReceiptLayout === 'function' && resolveGuestReceiptLayout(selectedLayout))
+    || ((typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS)[selectedLayout])
+    || LAYOUTS.receipt;
+  return L.photoCount;
 }
 
 function selectedStyleName() {
   if (isPhoto4RMode()) return photo4rTemplateName(selected4RStyle);
-  const map = typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS;
-  const L = map[selectedLayout] || LAYOUTS.receipt;
+  const L = (typeof resolveGuestReceiptLayout === 'function' && resolveGuestReceiptLayout(selectedLayout))
+    || ((typeof allReceiptLayoutsMap === 'function' ? allReceiptLayoutsMap() : LAYOUTS)[selectedLayout])
+    || LAYOUTS.receipt;
   return L.isCustom && L.code ? `${L.code} · ${L.name}` : L.name;
 }
 
@@ -3680,8 +4766,11 @@ function toggleTextEditor() {
 
 // START
 function goHomeWithConfirm() {
+  const isStandaloneGb = currentStep === 'guestbook'
+    && typeof getGuestbookEntrySource === 'function'
+    && getGuestbookEntrySource() === 'standalone';
   const msg = currentStep === 'guestbook'
-    ? 'Discard your greeting and return to start?'
+    ? (isStandaloneGb ? 'Discard your greeting and return to the welcome screen?' : 'Discard your greeting and return to start?')
     : 'Return to start? Current photos will be cleared.';
   confirmLeaveGuest(msg, () => {
     goToStartPage();
@@ -3717,11 +4806,52 @@ function goToStartPage() {
   const qtyDisplay = document.getElementById('print-qty-display');
   if (qtyDisplay) qtyDisplay.innerText = 1;
   showStep('start');
+  if (typeof syncStyleGuestbookOptions === 'function') syncStyleGuestbookOptions();
+  if (typeof applyGuestbookAnimationAttrs === 'function') applyGuestbookAnimationAttrs();
   if (typeof syncLicenseGateUI === 'function') syncLicenseGateUI();
+}
+
+function syncBoothClosedStartUI() {
+  const closed = typeof config !== 'undefined' && config && config.boothAcceptingGuests === false;
+  if (typeof document !== 'undefined' && document.body && document.body.classList) {
+    document.body.classList.toggle('booth-event-closed', closed);
+  }
+  const ctaPrimary = document.getElementById('display-cta-btn');
+  const ctaEd = document.getElementById('ed-cta-btn');
+  const closedEvt = (typeof config !== 'undefined' && config && config.boothClosedEventName)
+    ? String(config.boothClosedEventName).trim()
+    : '';
+  let banner = document.getElementById('start-event-closed-banner');
+  const pageStart = document.getElementById('page-start');
+  if (closed && pageStart && typeof document.createElement === 'function') {
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'start-event-closed-banner';
+      banner.className = 'start-event-closed-banner';
+      pageStart.insertBefore(banner, pageStart.firstChild);
+    }
+    banner.hidden = false;
+    banner.textContent = closedEvt
+      ? `${closedEvt} has finished — booth is paused until an operator starts the next event.`
+      : 'This event has finished — booth is paused until an operator starts an event.';
+  } else if (banner) {
+    banner.hidden = true;
+  }
+  if (ctaPrimary && ctaPrimary.classList) {
+    ctaPrimary.classList.toggle('is-closed', closed);
+  }
+  if (ctaEd && ctaEd.classList) {
+    ctaEd.classList.toggle('is-closed', closed);
+  }
+  if (typeof syncStyleGuestbookOptions === 'function') syncStyleGuestbookOptions();
 }
 
 // a guest taps the start screen
 function beginGuestSession() {
+  if (typeof config !== 'undefined' && config && config.boothAcceptingGuests === false) {
+    showToast('This event has ended and is no longer accepting new guest sessions.');
+    return false;
+  }
   if (typeof enforceLicenseBeforeSession === 'function' && !enforceLicenseBeforeSession()) return;
   if (window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.clearRetainedPhotoReferences === 'function') {
     window.MemoryTabExternalCamera.clearRetainedPhotoReferences();
@@ -3770,19 +4900,24 @@ function beginGuestSession() {
   goToStylePage();
 }
 
-// first choice after start: colour 4R photo or thermal receipt strip
-function goToStylePage() {
+// first choice after start: colour 4R photo, thermal receipt strip, or guestbook
+function goToStylePage(opts) {
+  opts = opts || {};
   stopWebcam();
   capturedPhotos = [];
   resetSessionAssets();
   const available = availablePrintModes();
-  if (available.length === 1) {
-    config.printMode = available[0];   // only one option: skip the choice screen
+  const showGb = typeof shouldShowStyleGuestbookSection === 'function' && shouldShowStyleGuestbookSection();
+  if (available.length === 1 && !showGb && !opts.forceShow) {
+    config.printMode = available[0];   // only one option and no guestbook: skip the choice screen
     goToLayoutPage();
     return;
   }
   if (!printModeAvailable(config.printMode)) config.printMode = available[0];
   updatePrintStyleUI();
+  if (typeof syncStyleGuestbookOptions === 'function') {
+    syncStyleGuestbookOptions({ animateEntrance: true });
+  }
   showStep('style');
 }
 
@@ -3824,6 +4959,7 @@ function updatePrintStyleUI() {
     b.classList.toggle('selected', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
+  if (typeof syncStyleGuestbookOptions === 'function') syncStyleGuestbookOptions();
 }
 
 function choosePrintStyle(mode) {
@@ -3928,8 +5064,8 @@ function goToLayoutPage() {
   clearGuestStickers(true);
   resetGuestPhotoPolish(true);
   resetSessionAssets();
-  if (lastBuiltPrintMode !== config.printMode || layoutFilterKey !== 'all' || lastLayoutsPerView !== layoutsPerView() || lastBuiltLayoutPickerStyle !== getLayoutPickerStyle()) {
-    layoutFilterKey = 'all';
+  if (lastBuiltPrintMode !== config.printMode || layoutFilterKey !== 'all' || layoutFilterFormat !== 'all' || layoutFilterCount !== 'all' || layoutFilterCollection !== 'all' || lastLayoutsPerView !== layoutsPerView() || lastBuiltLayoutPickerStyle !== getLayoutPickerStyle()) {
+    resetGuestLayoutFilters();
     buildLayoutTiles();
     lastBuiltPrintMode = config.printMode;
   } else {
@@ -4103,9 +5239,10 @@ async function openCameraStream(zoom) {
   }
   // WKWebView/iPadOS can reject complex constraints before iOS ever shows the
   // camera permission prompt. Try simpler requests in order.
+  const facing = config.cameraFacing === 'environment' ? 'environment' : 'user';
   const attempts = [
-    { video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false },
-    { video: { facingMode: 'user' }, audio: false },
+    { video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false },
+    { video: { facingMode: facing }, audio: false },
     { video: true, audio: false }
   ];
   let stream = null;
@@ -4169,17 +5306,54 @@ function isStandaloneWebApp() {
   return !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
 }
 
-function cameraRotationDegrees() {
-  const value = config.cameraRotation;
-  if (value === undefined || value === null || value === '' || value === 'auto') {
-    // Portrait is the primary orientation: the camera frame is already upright
-    // there. On iPadOS 26+ the landscape frame arrives rotated, so correct it.
-    const portrait = window.innerHeight >= window.innerWidth;
-    if (portrait) return 0;
-    return (deviceSystemMajorVersion() >= 26 && isStandaloneWebApp()) ? -90 : 0;
+function isAppleiOSPlatform() {
+  const info = (typeof window !== 'undefined' && window.boothNativeInfo) || null;
+  if (info && info.platform === 'android') return false;
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  if (/Android/i.test(ua)) return false;
+  if (/iPad|iPhone|iPod/i.test(ua)) return true;
+  if (/Macintosh/i.test(ua) && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1) return true;
+  return !!(info && info.isNative);
+}
+
+function getDisplayOrientationAngle() {
+  if (typeof window !== 'undefined') {
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+      return ((window.screen.orientation.angle % 360) + 360) % 360;
+    }
+    if (typeof window.orientation === 'number') {
+      return ((window.orientation % 360) + 360) % 360;
+    }
   }
-  const degrees = parseInt(value, 10);
-  return isNaN(degrees) ? 0 : degrees;
+  return null;
+}
+
+function cameraRotationDegrees(sourceOverride) {
+  const src = sourceOverride || (
+    (window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.getCameraSource === 'function')
+      ? window.MemoryTabExternalCamera.getCameraSource()
+      : (config.cameraSource || 'builtin')
+  );
+  const value = config.cameraRotation;
+  if (value !== undefined && value !== null && value !== '' && value !== 'auto') {
+    const degrees = parseInt(value, 10);
+    return isNaN(degrees) ? 0 : degrees;
+  }
+  // Auto mode only applies the iPadOS 26+ built-in camera workaround.
+  // Never rotate Android tablets (e.g., Galaxy Tab A9+) or external UVC/HDMI/DSLR sources automatically.
+  if (src !== 'builtin') return 0;
+  if (!isAppleiOSPlatform()) return 0;
+
+  // Portrait is upright; only compensate in landscape on iPadOS 26+ standalone/WKWebView.
+  const portrait = window.innerHeight >= window.innerWidth;
+  if (portrait) return 0;
+  if (deviceSystemMajorVersion() < 26 || !isStandaloneWebApp()) return 0;
+
+  // Distinguish landscape-primary (90°) vs landscape-secondary (270° / -90°)
+  // so flipping between Landscape Left and Landscape Right stays upright.
+  const angle = getDisplayOrientationAngle();
+  if (angle === 270) return 90;
+  return -90;
 }
 
 // Draw the live camera into any canvas, applying the correction rotation,
@@ -4255,16 +5429,29 @@ function stopCameraPreview(key) {
 }
 
 function applyCameraRotation() {
-  const rotated = (cameraRotationDegrees() % 360) !== 0;
+  const extSrc = (window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.getCameraSource === 'function')
+    ? window.MemoryTabExternalCamera.getCameraSource()
+    : (config.cameraSource || 'builtin');
+  const isDslr = extSrc === 'dslr_mirrorless';
+  const rotated = !isDslr && (cameraRotationDegrees(extSrc) % 360) !== 0;
+
   const wrapper = document.getElementById('capture-video-wrapper');
   if (wrapper) wrapper.classList.toggle('cam-rotate', rotated);
   const adminWrap = document.querySelector('.cam-preview-wrap');
   if (adminWrap) adminWrap.classList.toggle('cam-rotate', rotated);
 
+  if (isDslr) {
+    // Canon CCAPI renders directly into the preview canvas; do not overwrite its loop.
+    stopCameraPreview('capture');
+    stopCameraPreview('admin');
+    return;
+  }
+
   if (rotated && webcamStream) {
     startCameraPreview('capture', video, 'camera-preview', softZoom);
   } else {
     stopCameraPreview('capture');
+    if (webcamStream && video) applyVideoZoom(video, softZoom());
   }
 
   const adminVideo = document.getElementById('admin-cam');
@@ -4274,6 +5461,7 @@ function applyCameraRotation() {
     });
   } else {
     stopCameraPreview('admin');
+    if (adminCamStream) updateCameraZoomPreview();
   }
 }
 
@@ -4306,7 +5494,10 @@ async function startWebcam() {
         return;
       }
       const wrapper = document.getElementById('capture-video-wrapper');
-      if (wrapper) wrapper.classList.add('cam-live');
+      if (wrapper) {
+        wrapper.classList.remove('cam-rotate');
+        wrapper.classList.add('cam-live');
+      }
       const startBtn = document.getElementById('start-btn');
       if (startBtn) startBtn.disabled = false;
       return;
@@ -4361,6 +5552,8 @@ async function toggleAdminCamera() {
           return;
         }
         document.getElementById('admin-cam-btn').innerText = '⏹ Stop camera preview';
+        const adminWrap = document.querySelector('.cam-preview-wrap');
+        if (adminWrap) adminWrap.classList.remove('cam-rotate');
         window.MemoryTabExternalCamera.syncAdminExternalCameraUI();
         await window.MemoryTabExternalCamera.startCcapiLiveView('admin-cam-preview');
         if (opToken !== adminCamOpToken || !isAdminOpen || activeAdminTab !== 'printer') {
@@ -4389,8 +5582,9 @@ async function toggleAdminCamera() {
       try { await window.booth.startCamera(); } catch (e) { /* getUserMedia below reports the error */ }
     }
     if (opToken !== adminCamOpToken || !isAdminOpen || activeAdminTab !== 'printer') return;
+    const facing = config.cameraFacing === 'environment' ? 'environment' : 'user';
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false
+      video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false
     });
     if (opToken !== adminCamOpToken || !isAdminOpen || activeAdminTab !== 'printer') {
       try { stream.getTracks().forEach(t => t.stop()); } catch (e) {}
@@ -4423,6 +5617,8 @@ function stopAdminCamera() {
     adminCamStream = null;
   }
   stopCameraPreview('admin');
+  const adminWrap = document.querySelector('.cam-preview-wrap');
+  if (adminWrap) adminWrap.classList.remove('cam-rotate');
   const v = document.getElementById('admin-cam');
   if (v) v.srcObject = null;
   const btn = document.getElementById('admin-cam-btn');
@@ -5121,8 +6317,18 @@ function uploadQueueAll() {
 
 async function queueSessionForLater(session, prebuiltAssets) {
   const assets = prebuiltAssets || await buildSessionAssets();
+  const activeId = (typeof config !== 'undefined' && config && config.activeEventPresetId)
+    ? String(config.activeEventPresetId).trim()
+    : '';
+  const evName = (typeof config !== 'undefined' && config)
+    ? (String(config.printEventName || config.eventTitle || 'Memory Tab').trim())
+    : 'Memory Tab';
+  const evSlug = evName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'memory-tab';
   await uploadQueueWrite(store => store.put({
     session,
+    eventId: activeId,
+    eventName: evName,
+    eventSlug: evSlug,
     createdAt: Date.now(),
     files: [
       { kind: 'color', filename: `${session}-color.jpg`, dataUrl: assets.colorDataUrl },
@@ -5817,7 +7023,7 @@ function getPhotoPrinterProfile() {
 
 function getPhotoPrinterLabel(profile) {
   const p = profile || getPhotoPrinterProfile();
-  return p === 'epson_l8050' ? 'Epson EcoTank L8050' : 'Canon SELPHY CP1500';
+  return p === 'epson_l8050' ? 'Borderless 4 × 6 Printer' : 'Canon SELPHY CP1500';
 }
 
 function getEpsonBorderMarginPct() {
@@ -5844,13 +7050,13 @@ function syncPhotoPrinterAdminUI() {
   const hintEl = document.getElementById('admin-photo-printer-hint');
   if (hintEl) {
     hintEl.textContent = isEpson
-      ? 'Prints full-bleed borderless 4 × 6 photos to your Epson EcoTank L8050 over Wi-Fi AirPrint, with direct Share Sheet fallback to Epson Smart Panel.'
+      ? 'Prints full-bleed borderless 4 × 6 photos to any AirPrint-compatible printer (e.g. Epson EcoTank L8050, Canon PIXMA, HP, Brother) over Wi-Fi, with Share Sheet fallback for printer apps.'
       : 'Colour photos print through Apple AirPrint over Wi-Fi. Keep the Canon SELPHY CP1500 and the iPad on the same Wi-Fi network.';
   }
   const guideEl = document.getElementById('admin-photo-printer-guide');
   if (guideEl) {
     guideEl.innerHTML = isEpson
-      ? 'First time: tap <b>Send 4 × 6 Test Print</b>, select <b>EPSON L8050 Series</b> and choose <b>4 × 6 in / 10 × 15 cm Borderless</b>. If AirPrint trims edges or hides the printer on your network, tap <b>Share to Printer App</b> to print straight through <b>Epson Smart Panel</b>.'
+      ? 'First time: tap <b>Send 4 × 6 Test Print</b>, select your printer and choose <b>4 × 6 in / 10 × 15 cm Borderless</b>. If AirPrint trims edges or hides the printer on your network, tap <b>Share to Printer App</b> to print straight through your printer&apos;s app (e.g. Epson Smart Panel, Canon PRINT, HP Smart).'
       : 'First time: print a colour photo, choose <b>Canon SELPHY CP1500</b> in the AirPrint sheet and pick <b>4 × 6 in / 10 × 15 cm</b> paper. The app remembers it for later guests.';
   }
 }
@@ -5982,7 +7188,7 @@ async function sharePrintCanvasToApp(canvas, opts) {
   const o = opts || {};
   const profile = getPhotoPrinterProfile();
   const formatted = o.photoMode ? format4RPrintCanvas(canvas) : canvas;
-  const filename = o.filename || `memorytab-${profile === 'epson_l8050' ? 'l8050-4x6' : 'print'}-${Date.now()}.png`;
+  const filename = o.filename || `memorytab-${profile === 'epson_l8050' ? 'borderless-4x6' : 'print'}-${Date.now()}.png`;
   const title = o.title || `${config.eventTitle || 'Memory Tab'} · 4 × 6 Print`;
   const setFeedback = typeof o.onStatus === 'function' ? o.onStatus : null;
 
@@ -5992,7 +7198,7 @@ async function sharePrintCanvasToApp(canvas, opts) {
       const file = new File([blob], filename, { type: 'image/png' });
       const canShareFiles = !navigator.canShare || navigator.canShare({ files: [file] });
       if (canShareFiles) {
-        if (setFeedback) setFeedback('Opening iOS Share Sheet — choose Epson Smart Panel or Print…', 'var(--text-muted)');
+        if (setFeedback) setFeedback('Opening Share Sheet — choose your printer app or Print…', 'var(--text-muted)');
         await navigator.share({ files: [file], title });
         if (setFeedback) setFeedback('Print file shared to your selected printer app.', '#2ed573');
         if (typeof showToast === 'function') showToast('Shared 4 × 6 file to printer app.');
@@ -6011,14 +7217,14 @@ async function sharePrintCanvasToApp(canvas, opts) {
   if (window.booth && typeof window.booth.saveImage === 'function') {
     try {
       await window.booth.saveImage(dataUrl, filename);
-      const msg = 'Saved borderless 4 × 6 PNG to Photos — open Epson Smart Panel to print.';
+      const msg = 'Saved borderless 4 × 6 PNG to Photos — open your printer app to print.';
       if (setFeedback) setFeedback(msg, '#2ed573');
       if (typeof showToast === 'function') showToast(msg);
       return { ok: true, method: 'native-save' };
     } catch (_) {}
   }
   downloadDataUrl(dataUrl, filename);
-  const msg = 'Downloaded borderless 4 × 6 PNG — open it in your printer app (e.g. Epson Smart Panel) to print.';
+  const msg = 'Downloaded borderless 4 × 6 PNG — open it in your printer app to print.';
   if (setFeedback) setFeedback(msg, 'var(--text-muted)');
   if (typeof showToast === 'function') showToast(msg);
   return { ok: true, method: 'download' };
@@ -6191,7 +7397,7 @@ function build4RTestSheetCanvas() {
   ctx.font = "700 62px 'Space Grotesk', sans-serif";
   ctx.fillText((config.eventTitle || 'Memory Tab').slice(0, 24), 600, 300);
   ctx.font = "400 38px 'Space Grotesk', sans-serif";
-  ctx.fillText(isEpson ? 'Epson EcoTank L8050 · Borderless 4 × 6 test' : 'Canon SELPHY · 4 × 6 AirPrint test', 600, 372);
+  ctx.fillText(isEpson ? 'Borderless 4 × 6 · AirPrint test' : 'Canon SELPHY · 4 × 6 AirPrint test', 600, 372);
   const bars = ['#e8341c', '#ffc400', '#2ed573', '#2f93bd', '#7f62d9', '#f0589f'];
   bars.forEach((col, i) => { ctx.fillStyle = col; ctx.fillRect(120 + i * 160, 500, 160, 240); });
   const grad = ctx.createLinearGradient(120, 820, 1080, 820);
@@ -6211,7 +7417,7 @@ function build4RTestSheetCanvas() {
   ctx.font = "400 28px 'Space Grotesk', sans-serif";
   ctx.fillText(
     isEpson
-      ? 'Choose 4 × 6 in / 10 × 15 cm Borderless (or open in Epson Smart Panel).'
+      ? 'Choose 4 × 6 in / 10 × 15 cm Borderless (or open in your printer app).'
       : 'Choose 4 × 6 in / 10 × 15 cm paper in the print dialog.',
     600,
     1140
@@ -6343,6 +7549,9 @@ function hidePrintVisualModal() {
   if (modal) modal.classList.remove('active');
 }
 
+let activePrintJob = null;    // { id, eventId, mode, status: 'printing', totalCopies, completedCopies, cancelPendingRequested }
+let pendingPrintQueue = [];    // unstarted pending print items: [{ id, eventId, mode, copies, createdAt }]
+
 async function printStripInner() {
   const canvasBooth = document.getElementById('booth-strip-canvas');
   const statusEl = document.getElementById('print-status');
@@ -6356,13 +7565,29 @@ async function printStripInner() {
   const upload = ensureUploadStarted();   // saving the digital copy runs while the printer works
 
   const photoMode = isPhoto4RMode();
-  cacheLastPrint(canvasBooth, photoMode);
+  const printEventId = (typeof config !== 'undefined' && config && config.activeEventPresetId)
+    ? String(config.activeEventPresetId).trim()
+    : '';
+  cacheLastPrint(canvasBooth, photoMode, printEventId);
   const bluetoothMode = printerExpected() && !photoMode;
   let printed = 0;
   let failure = null;
 
+  activePrintJob = {
+    id: 'prj_' + Date.now().toString(36),
+    eventId: printEventId,
+    mode: photoMode ? '4r' : 'thermal',
+    status: 'printing',
+    totalCopies: qty,
+    completedCopies: 0,
+    cancelPendingRequested: false
+  };
+
   try {
     for (let i = 0; i < qty; i++) {
+      if (activePrintJob && activePrintJob.cancelPendingRequested) {
+        break;
+      }
       const label = `copy ${i + 1} of ${qty}`;
       statusEl.innerText = `Printing ${label}...`;
 
@@ -6467,7 +7692,7 @@ async function printStripInner() {
             let stageMsg = `Printing ${label} - ${Math.round(pct)}%`;
             if (isEpsonProfile) {
               if (pct < 30) stageMsg = `Preparing borderless 4 × 6 (${label}) - ${Math.round(pct)}%`;
-              else if (pct < 75) stageMsg = `Printing 6-color ink pass (${label}) - ${Math.round(pct)}%`;
+              else if (pct < 75) stageMsg = `Printing borderless photo (${label}) - ${Math.round(pct)}%`;
               else if (pct < 95) stageMsg = `Finishing borderless print (${label}) - ${Math.round(pct)}%`;
               else stageMsg = `Ejecting photo (${label}) - ${Math.round(pct)}%`;
             } else {
@@ -6499,13 +7724,20 @@ async function printStripInner() {
       }
 
       printed++;
+      if (activePrintJob) activePrintJob.completedCopies = printed;
       sessionPrinted = true;
       if (photoMode) recordPhotoPrint();
       else recordPrintedCopy(canvasBooth.height);
+      if (activePrintJob && activePrintJob.cancelPendingRequested) break;
       if (i < qty - 1) await sleep(800);
     }
   } finally {
+    const wasCancelledByFinish = !!(activePrintJob && activePrintJob.cancelPendingRequested && config.boothAcceptingGuests === false);
+    activePrintJob = null;
     hidePrintVisualModal();
+    if (wasCancelledByFinish && typeof goToStartPage === 'function' && !isAdminOpen) {
+      setTimeout(() => goToStartPage(), 50);
+    }
   }
   if (printed > 0) statBump('printJobs');
 
@@ -6516,7 +7748,7 @@ async function printStripInner() {
     statusEl.innerText = '';
     const partial = printed > 0 ? `Only ${printed} of ${qty} ${printed === 1 ? 'copy' : 'copies'} printed. ` : '';
     const isCancel = !!(failure.error && /cancel/i.test(failure.error.message || ''));
-    const shareHint = photoMode ? ' Use "Share to Printer App" for Epson Smart Panel or grab your digital copy below.' : ' Your digital copy is ready below.';
+    const shareHint = photoMode ? ' Use "Share to Printer App" or grab your digital copy below.' : ' Your digital copy is ready below.';
     setPrintNotice(isCancel
       ? `${partial}Printing was cancelled. Tap Print again whenever you are ready.${shareHint}`
       : (failure.reason === 'disconnected'
@@ -6563,6 +7795,20 @@ function renderBuildInfo() {
   el.textContent = parts.join(' · ');
 }
 
+let orientationRefreshTimer = null;
+function handleOrientationChange() {
+  if (typeof applyCameraRotation === 'function') applyCameraRotation();
+  if (typeof window.refreshGuestbookVideoOrientation === 'function') window.refreshGuestbookVideoOrientation();
+  renderBuildInfo();
+  if (orientationRefreshTimer) clearTimeout(orientationRefreshTimer);
+  orientationRefreshTimer = setTimeout(() => {
+    orientationRefreshTimer = null;
+    if (typeof applyCameraRotation === 'function') applyCameraRotation();
+    if (typeof window.refreshGuestbookVideoOrientation === 'function') window.refreshGuestbookVideoOrientation();
+    renderBuildInfo();
+  }, 120);
+}
+
 window.addEventListener('resize', () => {
   if (document.getElementById('layout-grid') && currentStep === 'layout') {
     if (lastLayoutsPerView !== layoutsPerView() || lastBuiltLayoutPickerStyle !== getLayoutPickerStyle()) {
@@ -6578,10 +7824,12 @@ window.addEventListener('resize', () => {
       updateLayoutGridSizing();
     }
   }
-  // Auto camera rotation depends on portrait/landscape, so refresh on rotate.
-  if (typeof applyCameraRotation === 'function') applyCameraRotation();
-  renderBuildInfo();
+  handleOrientationChange();
 });
+window.addEventListener('orientationchange', handleOrientationChange);
+if (window.screen && window.screen.orientation && typeof window.screen.orientation.addEventListener === 'function') {
+  window.screen.orientation.addEventListener('change', handleOrientationChange);
+}
 document.getElementById('layout-grid').addEventListener('scroll', () => updateLayoutCarousel(), { passive: true });
 initLayoutPickerSwipe();
 
@@ -6877,7 +8125,9 @@ function finishSetupWizard() {
   const eventTitle = (setupDraft.event || '').trim() || 'Memory Tab';
   config.studioName = (setupDraft.studio || '').trim() || eventTitle;
   config.eventTitle = eventTitle;
-  config.headerTitle = eventTitle;
+  if (!config.headerTitle || config.headerTitle === 'Memory Tab') {
+    config.headerTitle = eventTitle;
+  }
   // keep a custom receipt header, but follow the new title if it was still the default
   if (!config.receiptHeaderTitle || config.receiptHeaderTitle === 'Memory Tab') {
     config.receiptHeaderTitle = eventTitle;
@@ -6947,15 +8197,18 @@ async function printStrip() {
 /* ---------- Reprint last print (staff) ---------- */
 // The rendered image and its format (80mm thermal or 4R) are kept in memory
 // from the last print. Reprint sends them to the matching printer.
-let lastPrintCache = null;   // { mode: 'thermal' | '4r', canvas, at }
+let lastPrintCache = null;   // { mode: 'thermal' | '4r', canvas, at, eventId }
 let reprintBusy = false;
 
-function cacheLastPrint(canvasBooth, photoMode) {
+function cacheLastPrint(canvasBooth, photoMode, eventIdOverride) {
   const copy = document.createElement('canvas');
   copy.width = canvasBooth.width;
   copy.height = canvasBooth.height;
   copy.getContext('2d').drawImage(canvasBooth, 0, 0);
-  lastPrintCache = { mode: photoMode ? '4r' : 'thermal', canvas: copy, at: Date.now() };
+  const evId = eventIdOverride !== undefined
+    ? String(eventIdOverride || '')
+    : ((typeof config !== 'undefined' && config && config.activeEventPresetId) ? String(config.activeEventPresetId) : '');
+  lastPrintCache = { mode: photoMode ? '4r' : 'thermal', canvas: copy, at: Date.now(), eventId: evId };
   updateReprintInfo();
 }
 
@@ -7017,6 +8270,189 @@ async function reprintFromModal(inputId, errorId) {
     setErr(err.message || 'Reprint failed.');
   }
 }
+
+/* ---------- Event Lifecycle Bridge (Finish / Reset / Reuse) ---------- */
+function matchesUploadQueueItemToEvent(item, preset, knownSessionIds) {
+  if (!item || !preset || !preset.id) return false;
+  if (item.eventId) return item.eventId === preset.id;
+  if (knownSessionIds && item.session && knownSessionIds.has(item.session)) return true;
+  return false;
+}
+
+window.MemoryTabBoothLifecycle = {
+  isAcceptingGuestSessions() {
+    return typeof config === 'undefined' || !config || config.boothAcceptingGuests !== false;
+  },
+  setGuestSessionsAccepted(accepted, eventName) {
+    if (typeof config !== 'undefined' && config) {
+      config.boothAcceptingGuests = !!accepted;
+      config.boothClosedEventName = accepted ? '' : String(eventName || '');
+    }
+    syncBoothClosedStartUI();
+  },
+  getPrintRuntimeSummary(presetId) {
+    const activeMatch = !!(activePrintJob && activePrintJob.status === 'printing' && (!presetId || !activePrintJob.eventId || activePrintJob.eventId === presetId));
+    const reprintMatch = !!(reprintBusy && lastPrintCache && (!presetId || !lastPrintCache.eventId || lastPrintCache.eventId === presetId));
+    const activePhysicalRunning = activeMatch || reprintMatch;
+    const queuedPendingCopies = (activePrintJob && (!presetId || !activePrintJob.eventId || activePrintJob.eventId === presetId) && !activePrintJob.cancelPendingRequested)
+      ? Math.max(0, (activePrintJob.totalCopies || 1) - (activePrintJob.completedCopies || 0) - 1)
+      : 0;
+    const queuedJobs = pendingPrintQueue.filter(j => j && !j.cancelled && (!presetId || !j.eventId || j.eventId === presetId));
+    const hasPendingCache = !!(lastPrintCache && (!presetId || !lastPrintCache.eventId || lastPrintCache.eventId === presetId) && !reprintMatch);
+    return {
+      activePhysicalRunning,
+      pendingCopiesCount: queuedPendingCopies + queuedJobs.length,
+      hasPendingPrintCache: hasPendingCache,
+      pendingTotalCount: queuedPendingCopies + queuedJobs.length + (hasPendingCache ? 1 : 0)
+    };
+  },
+  cancelPendingPrintsForEvent(presetId) {
+    let cancelledPending = 0;
+    let deferredActiveCount = 0;
+    // Mark unstarted copies on active multi-copy print job so physical copy finishes cleanly
+    if (activePrintJob && (!presetId || !activePrintJob.eventId || activePrintJob.eventId === presetId)) {
+      const rem = Math.max(0, (activePrintJob.totalCopies || 1) - (activePrintJob.completedCopies || 0) - 1);
+      if (!activePrintJob.cancelPendingRequested) {
+        activePrintJob.cancelPendingRequested = true;
+        cancelledPending += rem;
+      }
+      deferredActiveCount = 1;
+    }
+    if (reprintBusy && lastPrintCache && (!presetId || !lastPrintCache.eventId || lastPrintCache.eventId === presetId)) {
+      deferredActiveCount += 1;
+    }
+    const keptQueue = [];
+    for (let i = 0; i < pendingPrintQueue.length; i++) {
+      const job = pendingPrintQueue[i];
+      if (!job || (presetId && job.eventId && job.eventId !== presetId)) {
+        keptQueue.push(job);
+      } else {
+        cancelledPending++;
+      }
+    }
+    pendingPrintQueue = keptQueue;
+
+    // Only clear lastPrintCache if no reprint/print on it is actively running
+    let clearedCache = false;
+    if (lastPrintCache && !reprintBusy && !(activePrintJob && activePrintJob.status === 'printing')) {
+      if (!presetId || !lastPrintCache.eventId || lastPrintCache.eventId === presetId) {
+        lastPrintCache = null;
+        updateReprintInfo();
+        clearedCache = true;
+      }
+    }
+    return {
+      cancelledPending,
+      clearedCache,
+      activePrintPreserved: deferredActiveCount > 0,
+      deferredActiveCount
+    };
+  },
+  getInMemorySessionSummary(presetId) {
+    const activeEventMatches = !presetId || (typeof config !== 'undefined' && config && config.activeEventPresetId === presetId);
+    const hasCaptured = !!(activeEventMatches && Array.isArray(capturedPhotos) && capturedPhotos.length > 0);
+    const hasQrActive = !!(activeEventMatches && (currentDownloadUrl || uploadPromise || (typeof currentStep !== 'undefined' && currentStep === 'qr')));
+    const captureInFlight = !!(activeEventMatches && captureSessionInFlight);
+    return {
+      hasCaptured,
+      capturedFrameCount: hasCaptured ? capturedPhotos.length : 0,
+      hasQrActive,
+      captureInFlight
+    };
+  },
+  clearInMemoryPhotosForEvent(presetId) {
+    const activeEventMatches = !presetId || (typeof config !== 'undefined' && config && config.activeEventPresetId === presetId);
+    if (!activeEventMatches) return { clearedFrames: 0 };
+    const count = Array.isArray(capturedPhotos) ? capturedPhotos.length : 0;
+    if (typeof cancelCaptureCountdown === 'function') cancelCaptureCountdown();
+    captureSessionInFlight = false;
+    if (typeof stopWebcam === 'function') stopWebcam();
+    if (typeof window.MemoryTabExternalCamera !== 'undefined' && window.MemoryTabExternalCamera && typeof window.MemoryTabExternalCamera.clearRetainedPhotoReferences === 'function') {
+      window.MemoryTabExternalCamera.clearRetainedPhotoReferences();
+    }
+    capturedPhotos = [];
+    motionFrames = [];
+    if (typeof resetSessionAssets === 'function') resetSessionAssets();
+    if (!reprintBusy && !(activePrintJob && activePrintJob.status === 'printing')) {
+      if (lastPrintCache && (!presetId || !lastPrintCache.eventId || lastPrintCache.eventId === presetId)) {
+        lastPrintCache = null;
+        updateReprintInfo();
+      }
+    }
+    return { clearedFrames: count };
+  },
+  stopGuestOperationsForEventClose(preset) {
+    const presetId = preset && preset.id ? preset.id : '';
+    const printResult = this.cancelPendingPrintsForEvent(presetId);
+    if (typeof cancelCaptureCountdown === 'function') cancelCaptureCountdown();
+    if (typeof cancelAllCaptureAudio === 'function') cancelAllCaptureAudio();
+    if (typeof cleanupGuestbookSession === 'function') cleanupGuestbookSession();
+    captureSessionInFlight = false;
+
+    const physicalBusy = printResult.activePrintPreserved;
+    if (!physicalBusy) {
+      if (typeof resetPaymentSession === 'function') resetPaymentSession();
+      if (typeof stopWebcam === 'function') stopWebcam();
+      capturedPhotos = [];
+      motionFrames = [];
+      if (typeof resetSessionAssets === 'function') resetSessionAssets();
+      if (typeof currentStep !== 'undefined' && currentStep !== 'start' && !isAdminOpen && typeof goToStartPage === 'function') {
+        goToStartPage();
+      }
+    }
+    this.setGuestSessionsAccepted(false, preset && preset.name ? preset.name : '');
+    return {
+      activePrintPreserved: physicalBusy,
+      cancelledPendingPrints: printResult.cancelledPending
+    };
+  },
+  async inspectUploadQueueForEvent(preset, knownSessionIds) {
+    try {
+      const items = await uploadQueueAll();
+      const matched = items.filter(it => matchesUploadQueueItemToEvent(it, preset, knownSessionIds));
+      const activeEventMatches = preset && typeof config !== 'undefined' && config && config.activeEventPresetId === preset.id;
+      const hasActiveQr = !!(activeEventMatches && (currentDownloadUrl || uploadPromise));
+      return {
+        queuedUploadsCount: matched.length,
+        hasActiveQr,
+        totalCount: matched.length + (hasActiveQr ? 1 : 0)
+      };
+    } catch (_) {
+      return { queuedUploadsCount: 0, hasActiveQr: false, totalCount: 0 };
+    }
+  },
+  async clearTemporaryQrAndSessionDataForEvent(preset, knownSessionIds) {
+    let removedQueueItems = 0;
+    try {
+      const items = await uploadQueueAll();
+      const toRemove = items
+        .filter(it => matchesUploadQueueItemToEvent(it, preset, knownSessionIds))
+        .map(it => it.session);
+      if (toRemove.length) {
+        await uploadQueueWrite(store => {
+          toRemove.forEach(sid => store.delete(sid));
+        });
+        removedQueueItems = toRemove.length;
+      }
+    } catch (_) {}
+
+    const activeEventMatches = preset && typeof config !== 'undefined' && config && config.activeEventPresetId === preset.id;
+    let clearedActiveQr = false;
+    if (activeEventMatches) {
+      if (currentDownloadUrl || uploadPromise) clearedActiveQr = true;
+      currentDownloadUrl = '';
+      uploadPromise = null;
+      deliveryState = 'off';
+      currentSessionId = '';
+      const qrBox = document.getElementById('post-print-qr');
+      const qrTarget = document.getElementById('qrcode');
+      if (qrBox && qrBox.classList) qrBox.classList.remove('active');
+      if (qrTarget) qrTarget.innerHTML = '';
+      if (typeof resetPaymentSession === 'function') resetPaymentSession();
+    }
+    return { removedQueueItems, clearedActiveQr };
+  }
+};
 
 /* ---------- Keep the screen awake ---------- */
 let wakeLockSentinel = null;

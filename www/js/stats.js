@@ -41,6 +41,7 @@ function defaultStats() {
       photo4r: {},
       thermal: {}
     },
+    eventStatsById: {}, // presetId -> { sessions, photoSets, retakes, prints, printJobs, printFailures, qrShown, digitalOnly, layouts }
     rollUsedDots: 0,    // paper used on the current roll (not reset with the event)
     rollStartedAt: Date.now()
   };
@@ -49,6 +50,41 @@ function defaultStats() {
 let stats = defaultStats();
 let currentStatsScope = 'all'; // 'all' | 'photo4r' | 'thermal'
 let activeSessionAttributedStyle = null;
+
+function activeEventIdForStats() {
+  if (typeof config === 'undefined' || !config) return '';
+  return String(config.activeEventPresetId || '').trim();
+}
+
+function ensureEventStatBucket(eventId) {
+  if (!eventId) return null;
+  if (!stats.eventStatsById || typeof stats.eventStatsById !== 'object') {
+    stats.eventStatsById = {};
+  }
+  if (!stats.eventStatsById[eventId]) {
+    stats.eventStatsById[eventId] = {
+      sessions: 0,
+      photoSets: 0,
+      retakes: 0,
+      prints: 0,
+      printJobs: 0,
+      printFailures: 0,
+      qrShown: 0,
+      digitalOnly: 0,
+      layouts: {},
+      hourly: {},
+      byStyle: {
+        photo4r: defaultStyleBucket(),
+        thermal: defaultStyleBucket()
+      },
+      hourlyByStyle: {
+        photo4r: {},
+        thermal: {}
+      }
+    };
+  }
+  return stats.eventStatsById[eventId];
+}
 
 function resolveStatStyle(explicitStyle) {
   if (explicitStyle === 'photo4r' || explicitStyle === 'thermal') return explicitStyle;
@@ -72,6 +108,9 @@ function loadStats() {
         photo4r: Object.assign({}, hbs.photo4r || {}),
         thermal: Object.assign({}, hbs.thermal || {})
       };
+      stats.eventStatsById = (parsed && parsed.eventStatsById && typeof parsed.eventStatsById === 'object')
+        ? parsed.eventStatsById
+        : {};
     }
   } catch (e) { stats = defaultStats(); }
 }
@@ -83,10 +122,17 @@ function saveStats() {
 function statBump(key, n, explicitStyle) {
   const delta = n === undefined ? 1 : n;
   stats[key] = (stats[key] || 0) + delta;
+  const evId = activeEventIdForStats();
+  const evBucket = ensureEventStatBucket(evId);
+  if (evBucket) evBucket[key] = Math.max(0, (evBucket[key] || 0) + delta);
+
   if (key === 'sessions') {
     activeSessionAttributedStyle = null;
     if (explicitStyle === 'photo4r' || explicitStyle === 'thermal') {
       stats.byStyle[explicitStyle].sessions = Math.max(0, (stats.byStyle[explicitStyle].sessions || 0) + delta);
+      if (evBucket) {
+        evBucket.byStyle[explicitStyle].sessions = Math.max(0, (evBucket.byStyle[explicitStyle].sessions || 0) + delta);
+      }
       activeSessionAttributedStyle = explicitStyle;
     }
   } else {
@@ -96,25 +142,41 @@ function statBump(key, n, explicitStyle) {
       stats.byStyle[mode] = stats.byStyle[mode] || defaultStyleBucket();
     }
     stats.byStyle[mode][key] = Math.max(0, (stats.byStyle[mode][key] || 0) + delta);
+    if (evBucket) {
+      evBucket.byStyle[mode][key] = Math.max(0, (evBucket.byStyle[mode][key] || 0) + delta);
+    }
   }
   saveStats();
 }
 
 function statRecordSessionStyle(mode) {
   const target = mode === 'photo4r' ? 'photo4r' : 'thermal';
+  const evBucket = ensureEventStatBucket(activeEventIdForStats());
   if (!stats.byStyle) stats.byStyle = { photo4r: defaultStyleBucket(), thermal: defaultStyleBucket() };
   if (activeSessionAttributedStyle === target) return;
   if (activeSessionAttributedStyle && stats.byStyle[activeSessionAttributedStyle]) {
     stats.byStyle[activeSessionAttributedStyle].sessions = Math.max(0, (stats.byStyle[activeSessionAttributedStyle].sessions || 0) - 1);
+    if (evBucket && evBucket.byStyle && evBucket.byStyle[activeSessionAttributedStyle]) {
+      evBucket.byStyle[activeSessionAttributedStyle].sessions = Math.max(0, (evBucket.byStyle[activeSessionAttributedStyle].sessions || 0) - 1);
+    }
   }
   stats.byStyle[target] = stats.byStyle[target] || defaultStyleBucket();
   stats.byStyle[target].sessions = (stats.byStyle[target].sessions || 0) + 1;
+  if (evBucket) {
+    evBucket.byStyle[target] = evBucket.byStyle[target] || defaultStyleBucket();
+    evBucket.byStyle[target].sessions = (evBucket.byStyle[target].sessions || 0) + 1;
+  }
   activeSessionAttributedStyle = target;
   saveStats();
 }
 
 function statLayoutChosen(id) {
   stats.layouts[id] = (stats.layouts[id] || 0) + 1;
+  const evBucket = ensureEventStatBucket(activeEventIdForStats());
+  if (evBucket) {
+    evBucket.layouts = evBucket.layouts || {};
+    evBucket.layouts[id] = (evBucket.layouts[id] || 0) + 1;
+  }
   saveStats();
 }
 
@@ -127,6 +189,13 @@ function recordPrintedCopy(heightDots) {
   stats.hourly[hour] = (stats.hourly[hour] || 0) + 1;
   if (!stats.hourlyByStyle) stats.hourlyByStyle = { photo4r: {}, thermal: {} };
   stats.hourlyByStyle.thermal[hour] = (stats.hourlyByStyle.thermal[hour] || 0) + 1;
+  const evBucket = ensureEventStatBucket(activeEventIdForStats());
+  if (evBucket) {
+    evBucket.prints = (evBucket.prints || 0) + 1;
+    evBucket.byStyle.thermal.prints = (evBucket.byStyle.thermal.prints || 0) + 1;
+    evBucket.hourly[hour] = (evBucket.hourly[hour] || 0) + 1;
+    evBucket.hourlyByStyle.thermal[hour] = (evBucket.hourlyByStyle.thermal[hour] || 0) + 1;
+  }
   stats.rollUsedDots += heightDots + FEED_DOTS_PER_PRINT;
   saveStats();
   if (typeof updatePrinterPill === 'function') updatePrinterPill();
@@ -141,6 +210,13 @@ function recordPhotoPrint() {
   stats.hourly[hour] = (stats.hourly[hour] || 0) + 1;
   if (!stats.hourlyByStyle) stats.hourlyByStyle = { photo4r: {}, thermal: {} };
   stats.hourlyByStyle.photo4r[hour] = (stats.hourlyByStyle.photo4r[hour] || 0) + 1;
+  const evBucket = ensureEventStatBucket(activeEventIdForStats());
+  if (evBucket) {
+    evBucket.prints = (evBucket.prints || 0) + 1;
+    evBucket.byStyle.photo4r.prints = (evBucket.byStyle.photo4r.prints || 0) + 1;
+    evBucket.hourly[hour] = (evBucket.hourly[hour] || 0) + 1;
+    evBucket.hourlyByStyle.photo4r[hour] = (evBucket.hourlyByStyle.photo4r[hour] || 0) + 1;
+  }
   saveStats();
   if (typeof updatePrinterPill === 'function') updatePrinterPill();
 }
@@ -367,12 +443,67 @@ function renderStatsAdmin() {
 
 function resetEventStats() {
   if (!confirm("Start a new event? This clears sessions, prints and layout counts. (The paper-roll estimate is kept.)")) return;
-  const keep = { rollUsedDots: stats.rollUsedDots, rollStartedAt: stats.rollStartedAt };
+  const keep = {
+    rollUsedDots: stats.rollUsedDots,
+    rollStartedAt: stats.rollStartedAt,
+    eventStatsById: stats.eventStatsById || {}
+  };
   stats = Object.assign(defaultStats(), keep);
   activeSessionAttributedStyle = null;
   saveStats();
   renderStatsAdmin();
   if (typeof updatePrinterPill === 'function') updatePrinterPill();
+}
+
+function inspectEventStats(presetId) {
+  if (!presetId || !stats.eventStatsById || !stats.eventStatsById[presetId]) {
+    return { sessions: 0, photoSets: 0, retakes: 0, prints: 0, printJobs: 0, printFailures: 0, qrShown: 0, digitalOnly: 0 };
+  }
+  return Object.assign({}, stats.eventStatsById[presetId]);
+}
+
+function clearStatsForEvent(presetId) {
+  const b = (presetId && stats.eventStatsById) ? stats.eventStatsById[presetId] : null;
+  if (!b) return false;
+  const scalarKeys = ['sessions', 'photoSets', 'retakes', 'prints', 'printJobs', 'printFailures', 'qrShown', 'digitalOnly'];
+  scalarKeys.forEach(k => {
+    stats[k] = Math.max(0, (stats[k] || 0) - (b[k] || 0));
+    ['photo4r', 'thermal'].forEach(mode => {
+      if (stats.byStyle && stats.byStyle[mode] && b.byStyle && b.byStyle[mode]) {
+        stats.byStyle[mode][k] = Math.max(0, (stats.byStyle[mode][k] || 0) - (b.byStyle[mode][k] || 0));
+      }
+    });
+  });
+  Object.keys(b.layouts || {}).forEach(lid => {
+    if (stats.layouts && stats.layouts[lid] !== undefined) {
+      stats.layouts[lid] = Math.max(0, stats.layouts[lid] - b.layouts[lid]);
+      if (stats.layouts[lid] === 0) delete stats.layouts[lid];
+    }
+  });
+  Object.keys(b.hourly || {}).forEach(hr => {
+    if (stats.hourly && stats.hourly[hr] !== undefined) {
+      stats.hourly[hr] = Math.max(0, stats.hourly[hr] - b.hourly[hr]);
+      if (stats.hourly[hr] === 0) delete stats.hourly[hr];
+    }
+  });
+  ['photo4r', 'thermal'].forEach(mode => {
+    const src = (b.hourlyByStyle && b.hourlyByStyle[mode]) || {};
+    const dst = (stats.hourlyByStyle && stats.hourlyByStyle[mode]) || {};
+    Object.keys(src).forEach(hr => {
+      if (dst[hr] !== undefined) {
+        dst[hr] = Math.max(0, dst[hr] - src[hr]);
+        if (dst[hr] === 0) delete dst[hr];
+      }
+    });
+  });
+  delete stats.eventStatsById[presetId];
+  if (activeEventIdForStats() === presetId) {
+    activeSessionAttributedStyle = null;
+  }
+  saveStats();
+  if (typeof renderStatsAdmin === 'function') renderStatsAdmin();
+  if (typeof updatePrinterPill === 'function') updatePrinterPill();
+  return true;
 }
 
 function downloadSummaryCsv() {

@@ -30,18 +30,204 @@
   let gbAudioSource = null;
   let gbMeterRaf = null;
   let gbIsRecording = false;
+  let gbIsSaving = false;
+  let gbEntrySource = 'post-print'; // 'post-print' | 'standalone'
   let gbAdminTypeFilter = 'all';
   let gbAdminEventFilter = 'all';
   let gbAdminObjectUrls = [];
 
-  /* ---------- Settings Helpers ---------- */
+  const GB_ANIM_STYLES = ['editorial-luxury', 'modern-minimal', 'playful'];
+  const GB_ANIM_STYLE_LABELS = {
+    'editorial-luxury': 'Editorial Luxury',
+    'modern-minimal': 'Modern Minimal',
+    'playful': 'Playful'
+  };
+  const GB_MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>';
+  const GB_CAM_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10l5-3v10l-5-3z"/><circle cx="7.5" cy="10" r="1" fill="currentColor" stroke="none"/></svg>';
+
+  /* ---------- Settings Helpers (single source of truth) ---------- */
+  function deriveLegacyGbMode() {
+    if (typeof config === 'undefined' || !config) return 'both';
+    const m = config.guestbookMode;
+    return (m === 'video' || m === 'audio' || m === 'both') ? m : 'both';
+  }
+
+  window.isGuestbookAudioEnabled = function () {
+    if (typeof config === 'undefined' || !config) return true;
+    if (typeof config.guestbookAudioEnabled === 'boolean') return config.guestbookAudioEnabled;
+    if (config.guestbookEnabled === false) return false;
+    return deriveLegacyGbMode() !== 'video';
+  };
+
+  window.isGuestbookVideoEnabled = function () {
+    if (typeof config === 'undefined' || !config) return true;
+    if (typeof config.guestbookVideoEnabled === 'boolean') return config.guestbookVideoEnabled;
+    if (config.guestbookEnabled === false) return false;
+    return deriveLegacyGbMode() !== 'audio';
+  };
+
+  function syncGuestbookLegacyFlags() {
+    if (typeof config === 'undefined' || !config) return;
+    const aud = isGuestbookAudioEnabled();
+    const vid = isGuestbookVideoEnabled();
+    config.guestbookAudioEnabled = aud;
+    config.guestbookVideoEnabled = vid;
+    config.guestbookEnabled = aud || vid;
+    if (aud && vid) config.guestbookMode = 'both';
+    else if (vid) config.guestbookMode = 'video';
+    else if (aud) config.guestbookMode = 'audio';
+  }
+  window.syncGuestbookLegacyFlags = syncGuestbookLegacyFlags;
+
   window.isGuestbookEnabled = function () {
-    return typeof config !== 'undefined' && config.guestbookEnabled !== false;
+    return isGuestbookAudioEnabled() || isGuestbookVideoEnabled();
   };
 
   window.getGuestbookMode = function () {
-    const m = typeof config !== 'undefined' ? config.guestbookMode : 'both';
-    return (m === 'video' || m === 'audio' || m === 'both') ? m : 'both';
+    const aud = isGuestbookAudioEnabled();
+    const vid = isGuestbookVideoEnabled();
+    if (aud && vid) return 'both';
+    if (vid) return 'video';
+    if (aud) return 'audio';
+    return deriveLegacyGbMode();
+  };
+
+  window.isGuestbookStandaloneEnabled = function () {
+    if (typeof config === 'undefined' || !config) return true;
+    return config.guestbookStandaloneEnabled !== false;
+  };
+
+  window.isGuestbookShowOnWelcome = function () {
+    if (typeof config === 'undefined' || !config) return true;
+    return config.guestbookShowOnWelcome !== false;
+  };
+
+  window.getGuestbookAnimationStyle = function () {
+    const s = typeof config !== 'undefined' && config ? config.guestbookAnimationStyle : 'editorial-luxury';
+    return GB_ANIM_STYLES.includes(s) ? s : 'editorial-luxury';
+  };
+
+  window.getGuestbookAnimationSpeed = function () {
+    const sp = typeof config !== 'undefined' && config ? config.guestbookAnimationSpeed : 'normal';
+    return sp === 'slow' ? 'slow' : 'normal';
+  };
+
+  window.isGuestbookAnimationsEnabled = function () {
+    if (typeof config === 'undefined' || !config) return true;
+    return config.guestbookAnimationsEnabled !== false;
+  };
+
+  window.prefersGuestbookReducedMotion = function () {
+    try {
+      return typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch (_) {
+      return false;
+    }
+  };
+
+  window.isGuestbookAnimationsActive = function () {
+    return isGuestbookAnimationsEnabled() && !prefersGuestbookReducedMotion();
+  };
+
+  window.captureGuestbookExperienceSettings = function () {
+    return {
+      guestbookAudioEnabled: isGuestbookAudioEnabled(),
+      guestbookVideoEnabled: isGuestbookVideoEnabled(),
+      guestbookStandaloneEnabled: isGuestbookStandaloneEnabled(),
+      guestbookShowOnWelcome: isGuestbookShowOnWelcome(),
+      guestbookAnimationsEnabled: isGuestbookAnimationsEnabled(),
+      guestbookAnimationStyle: getGuestbookAnimationStyle(),
+      guestbookAnimationSpeed: getGuestbookAnimationSpeed(),
+      guestbookMaxSeconds: getGuestbookMaxSeconds(),
+      guestbookPromptTitle: typeof config !== 'undefined' && config ? String(config.guestbookPromptTitle || '') : '',
+      guestbookPromptSub: typeof config !== 'undefined' && config ? String(config.guestbookPromptSub || '') : ''
+    };
+  };
+
+  window.applyGuestbookExperienceSettings = function (snap) {
+    if (typeof config === 'undefined' || !config || !snap || typeof snap !== 'object') return;
+    if (typeof snap.guestbookAudioEnabled === 'boolean') config.guestbookAudioEnabled = snap.guestbookAudioEnabled;
+    else if (typeof snap.guestbookEnabled === 'boolean' || typeof snap.guestbookMode === 'string') {
+      const en = snap.guestbookEnabled !== false;
+      const m = snap.guestbookMode || 'both';
+      config.guestbookAudioEnabled = en && m !== 'video';
+    }
+    if (typeof snap.guestbookVideoEnabled === 'boolean') config.guestbookVideoEnabled = snap.guestbookVideoEnabled;
+    else if (typeof snap.guestbookEnabled === 'boolean' || typeof snap.guestbookMode === 'string') {
+      const en = snap.guestbookEnabled !== false;
+      const m = snap.guestbookMode || 'both';
+      config.guestbookVideoEnabled = en && m !== 'audio';
+    }
+    if (typeof snap.guestbookStandaloneEnabled === 'boolean') config.guestbookStandaloneEnabled = snap.guestbookStandaloneEnabled;
+    if (typeof snap.guestbookShowOnWelcome === 'boolean') config.guestbookShowOnWelcome = snap.guestbookShowOnWelcome;
+    if (typeof snap.guestbookAnimationsEnabled === 'boolean') config.guestbookAnimationsEnabled = snap.guestbookAnimationsEnabled;
+    if (GB_ANIM_STYLES.includes(snap.guestbookAnimationStyle)) config.guestbookAnimationStyle = snap.guestbookAnimationStyle;
+    if (snap.guestbookAnimationSpeed === 'slow' || snap.guestbookAnimationSpeed === 'normal') {
+      config.guestbookAnimationSpeed = snap.guestbookAnimationSpeed;
+    }
+    if (Number.isFinite(Number(snap.guestbookMaxSeconds))) {
+      config.guestbookMaxSeconds = Math.min(180, Math.max(10, parseInt(snap.guestbookMaxSeconds, 10)));
+    }
+    if (typeof snap.guestbookPromptTitle === 'string') config.guestbookPromptTitle = snap.guestbookPromptTitle;
+    if (typeof snap.guestbookPromptSub === 'string') config.guestbookPromptSub = snap.guestbookPromptSub;
+    syncGuestbookLegacyFlags();
+    applyGuestbookAnimationAttrs();
+    syncStyleGuestbookOptions();
+  };
+
+  window.shouldShowStyleGuestbookSection = function () {
+    return isGuestbookStandaloneEnabled() && (isGuestbookAudioEnabled() || isGuestbookVideoEnabled());
+  };
+
+  window.applyGuestbookAnimationAttrs = function (override) {
+    const enabled = override && typeof override.enabled === 'boolean' ? override.enabled : isGuestbookAnimationsEnabled();
+    const active = enabled && !prefersGuestbookReducedMotion();
+    const style = (override && GB_ANIM_STYLES.includes(override.style)) ? override.style : getGuestbookAnimationStyle();
+    const speed = (override && (override.speed === 'slow' || override.speed === 'normal')) ? override.speed : getGuestbookAnimationSpeed();
+
+    ['page-guestbook', 'page-style', 'gb-anim-preview-stage'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.setAttribute('data-gb-anim', active ? 'on' : 'off');
+      el.setAttribute('data-gb-anim-style', style);
+      el.setAttribute('data-gb-anim-speed', speed);
+    });
+    const tag = document.getElementById('gb-anim-preview-tag');
+    if (tag) tag.textContent = GB_ANIM_STYLE_LABELS[style] || 'Editorial Luxury';
+  };
+
+  window.syncStyleGuestbookOptions = function (opts) {
+    opts = opts || {};
+    const aud = isGuestbookAudioEnabled();
+    const vid = isGuestbookVideoEnabled();
+    const show = isGuestbookStandaloneEnabled() && (aud || vid);
+    const closed = typeof config !== 'undefined' && config && config.boothAcceptingGuests === false;
+
+    const section = document.getElementById('style-gb-section');
+    const grid = document.getElementById('style-gb-grid');
+    const aBtn = document.getElementById('style-gb-audio-btn');
+    const vBtn = document.getElementById('style-gb-video-btn');
+
+    if (section) {
+      section.hidden = !show;
+      if (opts.animateEntrance) {
+        section.classList.remove('gb-stage-enter');
+        if (show && isGuestbookAnimationsActive()) {
+          void section.offsetWidth;
+          section.classList.add('gb-stage-enter');
+        }
+      }
+    }
+    if (grid) grid.classList.toggle('single-gb', (aud && !vid) || (!aud && vid));
+    if (aBtn) { aBtn.hidden = !(show && aud); aBtn.disabled = closed; }
+    if (vBtn) { vBtn.hidden = !(show && vid); vBtn.disabled = closed; }
+    applyGuestbookAnimationAttrs();
+  };
+
+  window.syncWelcomeGuestbookButtons = function () {
+    syncStyleGuestbookOptions();
   };
 
   window.getGuestbookMaxSeconds = function () {
@@ -66,6 +252,37 @@
       el.style.transform = z > 1 ? `scale(${z})` : '';
     }
   }
+
+  function syncGuestbookRotatedPreview() {
+    const liveVid = document.getElementById('gb-live-video');
+    if (!liveVid) return;
+    const stage = liveVid.parentElement;
+    const facing = (typeof config !== 'undefined' && config.cameraFacing === 'environment') ? 'environment' : 'user';
+    const rotDeg = typeof cameraRotationDegrees === 'function' ? cameraRotationDegrees('builtin') : 0;
+    const rotated = (rotDeg % 360) !== 0;
+
+    if (rotated && gbZoomCanvas && stage) {
+      if (gbZoomCanvas.parentElement !== stage) {
+        stage.style.position = stage.style.position || 'relative';
+        gbZoomCanvas.id = 'gb-rotated-preview';
+        gbZoomCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;';
+        stage.appendChild(gbZoomCanvas);
+      }
+      gbZoomCanvas.style.display = 'block';
+      gbZoomCanvas.style.transform = facing === 'user' ? 'scaleX(-1)' : '';
+      liveVid.style.opacity = '0';
+    } else {
+      const prev = document.getElementById('gb-rotated-preview');
+      if (prev) prev.style.display = 'none';
+      liveVid.style.opacity = '';
+      applyGuestbookVideoTransform(liveVid, gbSoftZoom, facing === 'user');
+    }
+  }
+
+  window.refreshGuestbookVideoOrientation = function () {
+    if (!gbRawStream || gbModeKind !== 'video') return;
+    syncGuestbookRotatedPreview();
+  };
 
   async function tryApplyGuestbookHwZoom(stream, targetZoom) {
     let hw = 1;
@@ -205,7 +422,48 @@
     });
   }
 
-  async function dbGetAllRecordings() {
+  function isGuestbookRecordRecycled(rec) {
+    return !!(rec && rec.recycledForEventId);
+  }
+
+  function currentActiveEventId() {
+    if (typeof config === 'undefined' || !config) return '';
+    return String(config.activeEventPresetId || '').trim();
+  }
+
+  function doesGuestbookRecordBelongToEvent(rec, preset, allPresets) {
+    if (!rec || !preset || !preset.id) return false;
+    if (rec.eventId) return rec.eventId === preset.id;
+    const presetList = Array.isArray(allPresets)
+      ? allPresets
+      : (typeof config !== 'undefined' && Array.isArray(config.eventPresets) ? config.eventPresets : []);
+    const s = preset.settings || {};
+    const names = [preset.name, s.printEventName, s.eventTitle]
+      .map(v => String(v || '').trim().toLowerCase())
+      .filter(Boolean);
+    const slugs = names.map(v => slugify(v)).filter(Boolean);
+    const recSlug = String(rec.eventSlug || '').trim().toLowerCase();
+    const recName = String(rec.eventName || '').trim().toLowerCase();
+    const matchesTarget = (recSlug && slugs.includes(recSlug)) || (recName && names.includes(recName));
+    if (!matchesTarget) return false;
+
+    let matchingPresets = 0;
+    for (let i = 0; i < presetList.length; i++) {
+      const p = presetList[i];
+      if (!p || !p.id) continue;
+      const ps = p.settings || {};
+      const pNames = [p.name, ps.printEventName, ps.eventTitle]
+        .map(v => String(v || '').trim().toLowerCase())
+        .filter(Boolean);
+      const pSlugs = pNames.map(v => slugify(v)).filter(Boolean);
+      if ((recSlug && pSlugs.includes(recSlug)) || (recName && pNames.includes(recName))) {
+        matchingPresets++;
+      }
+    }
+    return matchingPresets <= 1;
+  }
+
+  async function dbGetAllRecordingsRaw() {
     try {
       const db = await openGuestbookDb();
       return await new Promise((resolve, reject) => {
@@ -222,6 +480,11 @@
       console.warn('Guestbook DB read warning:', e);
       return [];
     }
+  }
+
+  async function dbGetAllRecordings() {
+    const raw = await dbGetAllRecordingsRaw();
+    return raw.filter(r => !isGuestbookRecordRecycled(r));
   }
 
   async function dbDeleteRecording(id) {
@@ -244,6 +507,110 @@
     });
   }
 
+  window.MemoryTabGuestbookEventApi = {
+    doesRecordBelongToEvent: doesGuestbookRecordBelongToEvent,
+    async inspectEvent(preset, allPresets) {
+      const raw = await dbGetAllRecordingsRaw();
+      const nowMs = Date.now();
+      let total = 0;
+      let videos = 0;
+      let audios = 0;
+      let recycledCount = 0;
+      let recycledAt = 0;
+      let recycleExpiresAt = 0;
+
+      for (let i = 0; i < raw.length; i++) {
+        const rec = raw[i];
+        if (rec.recycledForEventId === preset.id) {
+          if (rec.recycleExpiresAt && rec.recycleExpiresAt < nowMs) continue;
+          recycledCount++;
+          if (!recycledAt || (rec.recycledAt && rec.recycledAt > recycledAt)) recycledAt = rec.recycledAt || 0;
+          if (!recycleExpiresAt || (rec.recycleExpiresAt && rec.recycleExpiresAt > recycleExpiresAt)) {
+            recycleExpiresAt = rec.recycleExpiresAt || 0;
+          }
+          continue;
+        }
+        if (isGuestbookRecordRecycled(rec)) continue;
+        if (doesGuestbookRecordBelongToEvent(rec, preset, allPresets)) {
+          total++;
+          if (rec.kind === 'video') videos++;
+          else audios++;
+        }
+      }
+      return { total, videos, audios, recycledCount, recycledAt, recycleExpiresAt };
+    },
+    async clearEventRecordings(preset, allPresets, opts) {
+      const raw = await dbGetAllRecordingsRaw();
+      const permanent = !!(opts && opts.permanent);
+      const retentionDays = Math.max(1, Number((opts && opts.retentionDays) || 7));
+      const nowMs = Date.now();
+      const expiresMs = nowMs + retentionDays * 86400000;
+      let cleared = 0;
+
+      for (let i = 0; i < raw.length; i++) {
+        const rec = raw[i];
+        if (isGuestbookRecordRecycled(rec)) {
+          if (rec.recycledForEventId === preset.id && permanent) {
+            await dbDeleteRecording(rec.id);
+          }
+          continue;
+        }
+        if (!doesGuestbookRecordBelongToEvent(rec, preset, allPresets)) continue;
+        if (permanent) {
+          await dbDeleteRecording(rec.id);
+        } else {
+          const marked = Object.assign({}, rec, {
+            recycledForEventId: preset.id,
+            recycledAt: nowMs,
+            recycleExpiresAt: expiresMs
+          });
+          await dbPutRecording(marked);
+        }
+        cleared++;
+      }
+      if (typeof window.renderGuestbookAdmin === 'function') {
+        try { await window.renderGuestbookAdmin(); } catch (_) {}
+      }
+      return { cleared, permanent };
+    },
+    async restoreEventRecordings(presetId) {
+      if (!presetId) return 0;
+      const raw = await dbGetAllRecordingsRaw();
+      let restored = 0;
+      for (let i = 0; i < raw.length; i++) {
+        const rec = raw[i];
+        if (rec.recycledForEventId === presetId) {
+          const clean = Object.assign({}, rec);
+          delete clean.recycledForEventId;
+          delete clean.recycledAt;
+          delete clean.recycleExpiresAt;
+          await dbPutRecording(clean);
+          restored++;
+        }
+      }
+      if (typeof window.renderGuestbookAdmin === 'function') {
+        try { await window.renderGuestbookAdmin(); } catch (_) {}
+      }
+      return restored;
+    },
+    async purgeRecycledEventRecordings(presetId) {
+      if (!presetId) return 0;
+      const raw = await dbGetAllRecordingsRaw();
+      let purged = 0;
+      for (let i = 0; i < raw.length; i++) {
+        const rec = raw[i];
+        if (rec.recycledForEventId === presetId) {
+          await dbDeleteRecording(rec.id);
+          purged++;
+        }
+      }
+      if (typeof window.renderGuestbookAdmin === 'function') {
+        try { await window.renderGuestbookAdmin(); } catch (_) {}
+      }
+      return purged;
+    }
+  };
+
   /* ---------- Stream, Audio Meter & Preview Cleanup ---------- */
   function stopMeterAndAudioCtx() {
     if (gbMeterRaf) {
@@ -264,6 +631,11 @@
     }
     const meterFill = document.getElementById('gb-mic-meter-fill');
     if (meterFill) meterFill.style.width = '0%';
+    const heroMic = document.getElementById('gb-audio-mic-hero');
+    if (heroMic) {
+      heroMic.style.setProperty('--gb-mic-level', '0');
+      heroMic.classList.remove('is-hearing');
+    }
   }
 
   function stopZoomRenderLoop() {
@@ -291,10 +663,15 @@
       });
       gbRawStream = null;
     }
+    const prevCanvas = document.getElementById('gb-rotated-preview');
+    if (prevCanvas && prevCanvas.parentElement) {
+      prevCanvas.parentElement.removeChild(prevCanvas);
+    }
     const liveVid = document.getElementById('gb-live-video');
     if (liveVid) {
       liveVid.srcObject = null;
       liveVid.style.transform = '';
+      liveVid.style.opacity = '';
     }
   }
 
@@ -346,11 +723,47 @@
   function setGuestbookStage(stageName) {
     ['prompt', 'record', 'preview'].forEach(name => {
       const el = document.getElementById('gb-stage-' + name);
-      if (el) el.hidden = (name !== stageName);
+      if (!el) return;
+      const show = (name === stageName);
+      el.hidden = !show;
+      if (show) {
+        el.classList.remove('gb-stage-enter');
+        if (isGuestbookAnimationsActive()) {
+          void el.offsetWidth;
+          el.classList.add('gb-stage-enter');
+        }
+      }
     });
+    const saveStatus = document.getElementById('gb-save-status');
+    if (saveStatus && stageName !== 'preview') {
+      saveStatus.hidden = true;
+      saveStatus.textContent = '';
+      saveStatus.className = 'gb-save-status';
+    }
+  }
+
+  function syncExitButtonLabels() {
+    const isStandalone = gbEntrySource === 'standalone';
+    const skipBtn = document.getElementById('gb-skip-btn');
+    const recCancelBtn = document.getElementById('gb-record-cancel-btn');
+    const prevCancelBtn = document.getElementById('gb-preview-cancel-btn');
+    const permExitBtn = document.getElementById('gb-perm-exit-btn');
+    const backChoiceBtn = document.getElementById('gb-back-choice-btn');
+
+    if (skipBtn) skipBtn.textContent = isStandalone ? 'Back to Style Selection' : (typeof t === 'function' ? t('gb.skip') : 'No thanks, continue to QR');
+    if (recCancelBtn) recCancelBtn.textContent = isStandalone ? 'Back to Styles' : (typeof t === 'function' ? t('gb.cancel') : 'Cancel');
+    if (prevCancelBtn) prevCancelBtn.textContent = isStandalone ? 'Discard & Back' : (typeof t === 'function' ? t('gb.cancel') : 'Cancel');
+    if (permExitBtn) permExitBtn.textContent = isStandalone ? 'Back to Style Selection' : 'Skip to QR';
+    if (backChoiceBtn) {
+      const canSwitch = isGuestbookAudioEnabled() && isGuestbookVideoEnabled();
+      backChoiceBtn.hidden = isStandalone && !canSwitch;
+      backChoiceBtn.textContent = isStandalone ? 'Switch Mode' : (typeof t === 'function' ? t('gb.backChoices') : 'Change Option');
+    }
   }
 
   function updatePromptView() {
+    const aud = isGuestbookAudioEnabled();
+    const vid = isGuestbookVideoEnabled();
     const mode = getGuestbookMode();
     const maxSec = getGuestbookMaxSeconds();
     const titleEl = document.getElementById('gb-prompt-title');
@@ -364,6 +777,8 @@
     if (subEl) {
       if (customSub) {
         subEl.textContent = customSub;
+      } else if (gbEntrySource === 'standalone') {
+        subEl.textContent = 'No photos needed! Leave a quick voice or video greeting for the host.';
       } else {
         subEl.textContent = typeof t === 'function'
           ? t('gb.promptSub')
@@ -374,28 +789,101 @@
     const vidBtn = document.getElementById('gb-choose-video');
     const audBtn = document.getElementById('gb-choose-audio');
     const choicesWrap = document.getElementById('gb-choice-grid');
-    if (vidBtn) vidBtn.hidden = (mode === 'audio');
-    if (audBtn) audBtn.hidden = (mode === 'video');
-    if (choicesWrap) choicesWrap.classList.toggle('single-choice', mode !== 'both');
+    if (vidBtn) vidBtn.hidden = !vid;
+    if (audBtn) audBtn.hidden = !aud;
+    if (choicesWrap) choicesWrap.classList.toggle('single-choice', !(aud && vid) || mode !== 'both');
 
     const vidDur = document.getElementById('gb-video-limit-label');
     const audDur = document.getElementById('gb-audio-limit-label');
     if (vidDur) vidDur.textContent = `Up to ${maxSec}s · Camera & Mic`;
     if (audDur) audDur.textContent = `Up to ${maxSec}s · Voice Note`;
+    syncExitButtonLabels();
+    applyGuestbookAnimationAttrs();
   }
 
-  window.goToGuestbookPage = function () {
+  window.getGuestbookEntrySource = function () {
+    return gbEntrySource;
+  };
+
+  window.openStandaloneGuestbook = function (kind) {
+    if (typeof config !== 'undefined' && config && config.boothAcceptingGuests === false) {
+      if (typeof showToast === 'function') showToast('This event has ended and is no longer accepting new guest sessions.');
+      return false;
+    }
+    if (!isGuestbookStandaloneEnabled()) {
+      if (typeof showToast === 'function') showToast('Standalone Guestbook is currently turned off.');
+      return false;
+    }
+    const want = (kind === 'audio' || kind === 'video') ? kind : '';
+    if (want === 'audio' && !isGuestbookAudioEnabled()) {
+      if (typeof showToast === 'function') showToast('Audio Guestbook is currently turned off.');
+      return false;
+    }
+    if (want === 'video' && !isGuestbookVideoEnabled()) {
+      if (typeof showToast === 'function') showToast('Video Guestbook is currently turned off.');
+      return false;
+    }
+    if (!isGuestbookEnabled()) {
+      if (typeof showToast === 'function') showToast('Guestbook is currently disabled.');
+      return false;
+    }
+    goToGuestbookPage({ source: 'standalone', kind: want });
+    return true;
+  };
+
+  window.goToGuestbookPage = function (opts) {
+    opts = opts || {};
+    gbEntrySource = opts.source === 'standalone' ? 'standalone' : 'post-print';
+    gbIsSaving = false;
     cleanupGuestbookSession();
     if (typeof stopWebcam === 'function') stopWebcam();
-    if (typeof consumeActiveUnlockToken === 'function') consumeActiveUnlockToken();
+    if (gbEntrySource === 'post-print' && typeof consumeActiveUnlockToken === 'function') {
+      consumeActiveUnlockToken();
+    }
+    applyGuestbookAnimationAttrs();
     updatePromptView();
-    setGuestbookStage('prompt');
     if (typeof showStep === 'function') showStep('guestbook');
+
+    const chosenKind = (opts.kind === 'audio' && isGuestbookAudioEnabled())
+      ? 'audio'
+      : ((opts.kind === 'video' && isGuestbookVideoEnabled()) ? 'video' : '');
+
+    if (chosenKind) {
+      startGuestbookCapture(chosenKind);
+    } else if (isGuestbookAudioEnabled() && !isGuestbookVideoEnabled()) {
+      setGuestbookStage('prompt');
+    } else if (!isGuestbookAudioEnabled() && isGuestbookVideoEnabled()) {
+      setGuestbookStage('prompt');
+    } else {
+      setGuestbookStage('prompt');
+    }
+  };
+
+  function returnAfterStandaloneGuestbook() {
+    if (typeof goToStylePage === 'function') {
+      goToStylePage({ forceShow: true });
+      return;
+    }
+    if (typeof showStep === 'function') {
+      syncStyleGuestbookOptions({ animateEntrance: true });
+      showStep('style');
+      return;
+    }
+    if (typeof goToStartPage === 'function') goToStartPage();
+  }
+
+  window.exitGuestbook = function () {
+    const src = gbEntrySource;
+    cleanupGuestbookSession();
+    if (src === 'standalone') {
+      returnAfterStandaloneGuestbook();
+      return;
+    }
+    if (typeof goToQrPage === 'function') goToQrPage();
   };
 
   window.skipGuestbookToQr = function () {
-    cleanupGuestbookSession();
-    if (typeof goToQrPage === 'function') goToQrPage();
+    exitGuestbook();
   };
 
   /* ---------- Audio Waveform & Level Meter ---------- */
@@ -427,6 +915,15 @@
         const avg = data.length ? sum / data.length : 0;
         const pct = Math.min(100, Math.round((avg / 128) * 100));
         if (meterFill) meterFill.style.width = pct + '%';
+
+        if (isAudioMode) {
+          const heroMic = document.getElementById('gb-audio-mic-hero');
+          if (heroMic) {
+            const norm = Math.min(1, avg / 110);
+            heroMic.style.setProperty('--gb-mic-level', norm.toFixed(3));
+            heroMic.classList.toggle('is-hearing', norm > 0.08);
+          }
+        }
 
         if (isAudioMode && waveCanvas) {
           const ctx = waveCanvas.getContext('2d');
@@ -477,7 +974,7 @@
     }
     text.textContent = message;
     if (audioFallbackBtn) {
-      audioFallbackBtn.hidden = !(canFallbackAudio && getGuestbookMode() === 'both');
+      audioFallbackBtn.hidden = !(canFallbackAudio && isGuestbookAudioEnabled());
     }
     box.hidden = false;
   }
@@ -491,11 +988,19 @@
     const timerEl = document.getElementById('gb-timer-text');
     const progressEl = document.getElementById('gb-timer-fill');
     const statusEl = document.getElementById('gb-record-status');
+    const heroMic = document.getElementById('gb-audio-mic-hero');
+    const audStage = document.getElementById('gb-audio-stage');
+    const vidStage = document.getElementById('gb-video-stage');
+    const vidPill = document.getElementById('gb-video-rec-pill');
 
     if (recBtn) recBtn.hidden = !!recording;
     if (stopBtn) stopBtn.hidden = !recording;
     if (backBtn) backBtn.disabled = !!recording;
     if (badge) badge.classList.toggle('recording', !!recording);
+    if (heroMic) heroMic.classList.toggle('is-recording', !!recording);
+    if (audStage) audStage.classList.toggle('is-recording', !!recording);
+    if (vidStage) vidStage.classList.toggle('is-recording', !!recording);
+    if (vidPill) vidPill.hidden = !recording;
     if (!recording) {
       gbElapsedSec = 0;
       if (timerEl) timerEl.textContent = `00:00 / ${formatDuration(maxSec)}`;
@@ -512,14 +1017,29 @@
 
   window.startGuestbookCapture = async function (kind) {
     gbModeKind = (kind === 'audio') ? 'audio' : 'video';
+    if (gbModeKind === 'audio' && !isGuestbookAudioEnabled()) {
+      setPermissionBanner('Audio Guestbook is currently turned off.', false);
+      return;
+    }
+    if (gbModeKind === 'video' && !isGuestbookVideoEnabled()) {
+      setPermissionBanner('Video Guestbook is currently turned off.', false);
+      return;
+    }
     cleanupGuestbookSession();
+    applyGuestbookAnimationAttrs();
     setGuestbookStage('record');
     setPermissionBanner(null, false);
+    syncExitButtonLabels();
 
     const isVideo = gbModeKind === 'video';
     const stageTitle = document.getElementById('gb-record-title');
     if (stageTitle) {
       stageTitle.textContent = isVideo ? 'Record Video Greeting' : 'Record Audio Greeting';
+    }
+    const stageIcon = document.getElementById('gb-stage-icon');
+    if (stageIcon) {
+      stageIcon.innerHTML = isVideo ? GB_CAM_SVG : GB_MIC_SVG;
+      stageIcon.className = 'gb-stage-icon ' + (isVideo ? 'is-video' : 'is-audio');
     }
     const videoBox = document.getElementById('gb-video-stage');
     const audioBox = document.getElementById('gb-audio-stage');
@@ -590,7 +1110,7 @@
           if (liveVid.play) liveVid.play().catch(() => {});
         }
 
-        const rotDeg = typeof cameraRotationDegrees === 'function' ? cameraRotationDegrees() : 0;
+        const rotDeg = typeof cameraRotationDegrees === 'function' ? cameraRotationDegrees('builtin') : 0;
         const needsCanvasStream = (gbSoftZoom > 1.01 || (rotDeg % 360) !== 0)
           && liveVid
           && typeof HTMLCanvasElement !== 'undefined'
@@ -606,7 +1126,7 @@
             if (!gbZoomCtx || !liveVid || liveVid.readyState < 2) return;
             const vw = liveVid.videoWidth || 640;
             const vh = liveVid.videoHeight || 480;
-            const rot = typeof cameraRotationDegrees === 'function' ? cameraRotationDegrees() : 0;
+            const rot = typeof cameraRotationDegrees === 'function' ? cameraRotationDegrees('builtin') : 0;
             const swap = Math.abs(rot % 180) === 90;
             const cw = swap ? vh : vw;
             const ch = swap ? vw : vh;
@@ -640,6 +1160,7 @@
           };
           drawZoomFrame();
           gbZoomRaf = requestAnimationFrame(pump);
+          syncGuestbookRotatedPreview();
 
           try {
             const canvasStream = gbZoomCanvas.captureStream(30);
@@ -654,6 +1175,7 @@
             console.warn('Guestbook canvas zoom fallback:', capErr);
             stopZoomRenderLoop();
             gbStream = stream;
+            syncGuestbookRotatedPreview();
           }
         }
       }
@@ -807,10 +1329,28 @@
     setGuestbookStage('prompt');
   };
 
+  function setSaveStatus(message, tone) {
+    const el = document.getElementById('gb-save-status');
+    if (!el) return;
+    if (!message) {
+      el.hidden = true;
+      el.textContent = '';
+      el.className = 'gb-save-status';
+      return;
+    }
+    el.hidden = false;
+    el.textContent = message;
+    el.className = 'gb-save-status' + (tone ? ' is-' + tone : '');
+  }
+
   window.saveGuestbookRecording = async function () {
-    if (!gbRecordedBlob) return;
+    if (gbIsSaving || !gbRecordedBlob) return false;
+    gbIsSaving = true;
     const saveBtn = document.getElementById('gb-save-btn');
+    const retakeBtn = document.getElementById('gb-retake-btn');
     if (saveBtn) saveBtn.disabled = true;
+    if (retakeBtn) retakeBtn.disabled = true;
+    setSaveStatus('Saving your greeting safely…', 'busy');
 
     try {
       const now = new Date();
@@ -823,6 +1363,8 @@
 
       const record = {
         id: `gb_${now.getTime()}_${suffix}`,
+        eventId: currentActiveEventId(),
+        entrySource: gbEntrySource,
         kind: gbModeKind,
         eventName,
         eventSlug,
@@ -839,45 +1381,102 @@
       };
 
       await dbPutRecording(record);
-      cleanupGuestbookSession();
+      // Clear blob immediately so repeated taps cannot create duplicates
+      gbRecordedBlob = null;
+      const returnSource = gbEntrySource;
+      setSaveStatus('Saved! Thank you for leaving a message.', 'ok');
       if (typeof showToast === 'function') showToast('Greeting saved! Thank you.');
-      if (typeof goToQrPage === 'function') goToQrPage();
+      cleanupGuestbookSession();
+      if (returnSource === 'standalone') {
+        returnAfterStandaloneGuestbook();
+      } else if (typeof goToQrPage === 'function') {
+        goToQrPage();
+      }
+      return true;
     } catch (e) {
       console.error('Could not save guestbook greeting:', e);
-      if (typeof showToast === 'function') showToast('Could not save your greeting on this device.');
+      const quota = e && (e.name === 'QuotaExceededError' || /quota/i.test(String(e.message || '')));
+      const errMsg = quota
+        ? 'Device storage is full. Please free space or export older recordings before saving.'
+        : 'Could not save your greeting on this device. Please try again.';
+      setSaveStatus(errMsg, 'error');
+      if (typeof showToast === 'function') showToast(errMsg);
+      return false;
     } finally {
+      gbIsSaving = false;
       if (saveBtn) saveBtn.disabled = false;
+      if (retakeBtn) retakeBtn.disabled = false;
     }
   };
 
-  /* ---------- Admin Settings Integration ---------- */
+  /* ---------- Admin Settings Integration (Style Picker + Guestbook Tab) ---------- */
   window.syncGuestbookAdminFields = function () {
     if (typeof config === 'undefined') return;
+    const aud = isGuestbookAudioEnabled();
+    const vid = isGuestbookVideoEnabled();
     const enabledEl = document.getElementById('cfg-guestbook-enabled');
     const modeEl = document.getElementById('cfg-guestbook-mode');
     const maxEl = document.getElementById('cfg-guestbook-max-seconds');
     const titleEl = document.getElementById('cfg-guestbook-title');
     const subEl = document.getElementById('cfg-guestbook-sub');
 
-    if (enabledEl) enabledEl.checked = config.guestbookEnabled !== false;
+    if (enabledEl) enabledEl.checked = aud || vid;
     if (modeEl) modeEl.value = getGuestbookMode();
     if (maxEl) maxEl.value = String(getGuestbookMaxSeconds());
     if (titleEl) titleEl.value = config.guestbookPromptTitle || '';
     if (subEl) subEl.value = config.guestbookPromptSub || '';
+
+    const styleAud = document.getElementById('cfg-gb-audio-enabled');
+    const styleVid = document.getElementById('cfg-gb-video-enabled');
+    const styleStandalone = document.getElementById('cfg-gb-standalone-enabled');
+    const styleAnimOn = document.getElementById('cfg-gb-animations-enabled');
+    const styleAnimType = document.getElementById('cfg-gb-anim-style');
+    const styleAnimSpeed = document.getElementById('cfg-gb-anim-speed');
+
+    if (styleAud) styleAud.checked = aud;
+    if (styleVid) styleVid.checked = vid;
+    if (styleStandalone) styleStandalone.checked = isGuestbookStandaloneEnabled();
+    if (styleAnimOn) styleAnimOn.checked = isGuestbookAnimationsEnabled();
+    if (styleAnimType) styleAnimType.value = getGuestbookAnimationStyle();
+    if (styleAnimSpeed) styleAnimSpeed.value = getGuestbookAnimationSpeed();
+
+    const noteEl = document.getElementById('gb-style-event-note');
+    if (noteEl) {
+      const activeEvt = (typeof getActiveEventPreset === 'function') ? getActiveEventPreset() : null;
+      if (activeEvt) {
+        noteEl.hidden = false;
+        noteEl.textContent = `Active event "${activeEvt.name}" is currently controlling Guestbook settings. When this event ends, your Appearance defaults will be restored.`;
+      } else {
+        noteEl.hidden = true;
+        noteEl.textContent = '';
+      }
+    }
+
+    applyGuestbookAnimationAttrs();
+    syncStyleGuestbookOptions();
   };
 
   window.readGuestbookAdminFields = function () {
     if (typeof config === 'undefined') return;
-    const enabledEl = document.getElementById('cfg-guestbook-enabled');
-    const modeEl = document.getElementById('cfg-guestbook-mode');
+    const styleAud = document.getElementById('cfg-gb-audio-enabled');
+    const styleVid = document.getElementById('cfg-gb-video-enabled');
+    const styleStandalone = document.getElementById('cfg-gb-standalone-enabled');
+    const styleAnimOn = document.getElementById('cfg-gb-animations-enabled');
+    const styleAnimType = document.getElementById('cfg-gb-anim-style');
+    const styleAnimSpeed = document.getElementById('cfg-gb-anim-speed');
     const maxEl = document.getElementById('cfg-guestbook-max-seconds');
     const titleEl = document.getElementById('cfg-guestbook-title');
     const subEl = document.getElementById('cfg-guestbook-sub');
 
-    if (enabledEl) config.guestbookEnabled = !!enabledEl.checked;
-    if (modeEl) {
-      const m = modeEl.value;
-      config.guestbookMode = (m === 'video' || m === 'audio' || m === 'both') ? m : 'both';
+    if (styleAud) config.guestbookAudioEnabled = !!styleAud.checked;
+    if (styleVid) config.guestbookVideoEnabled = !!styleVid.checked;
+    if (styleStandalone) config.guestbookStandaloneEnabled = !!styleStandalone.checked;
+    if (styleAnimOn) config.guestbookAnimationsEnabled = !!styleAnimOn.checked;
+    if (styleAnimType && GB_ANIM_STYLES.includes(styleAnimType.value)) {
+      config.guestbookAnimationStyle = styleAnimType.value;
+    }
+    if (styleAnimSpeed && (styleAnimSpeed.value === 'slow' || styleAnimSpeed.value === 'normal')) {
+      config.guestbookAnimationSpeed = styleAnimSpeed.value;
     }
     if (maxEl) {
       const n = parseInt(maxEl.value, 10);
@@ -885,10 +1484,74 @@
     }
     if (titleEl) config.guestbookPromptTitle = titleEl.value.trim();
     if (subEl) config.guestbookPromptSub = subEl.value.trim();
+    syncGuestbookLegacyFlags();
+  };
+
+  window.onGuestbookStyleControlChange = function () {
+    readGuestbookAdminFields();
+    const enabledEl = document.getElementById('cfg-guestbook-enabled');
+    const modeEl = document.getElementById('cfg-guestbook-mode');
+    if (enabledEl) enabledEl.checked = isGuestbookEnabled();
+    if (modeEl) modeEl.value = getGuestbookMode();
+    applyGuestbookAnimationAttrs();
+    syncStyleGuestbookOptions();
+  };
+
+  window.previewGuestbookAnimation = function () {
+    readGuestbookAdminFields();
+    const stage = document.getElementById('gb-anim-preview-stage');
+    applyGuestbookAnimationAttrs();
+    if (stage) {
+      stage.classList.remove('is-replaying');
+      void stage.offsetWidth;
+      if (isGuestbookAnimationsActive()) {
+        stage.classList.add('is-replaying');
+      } else if (typeof showToast === 'function') {
+        showToast(prefersGuestbookReducedMotion()
+          ? 'Device Reduced Motion is enabled — animations stay static.'
+          : 'Guestbook animations are disabled — previewing static state.');
+      }
+    }
+  };
+
+  window.saveGuestbookExperienceFromStyle = function () {
+    readGuestbookAdminFields();
+    if (typeof config !== 'undefined' && config && !config.activeEventPresetId) {
+      config.guestbookDefaultSettings = captureGuestbookExperienceSettings();
+    }
+    if (typeof saveConfig === 'function') saveConfig();
+    syncGuestbookAdminFields();
+    if (typeof showToast === 'function') showToast('Guestbook Experience settings saved!');
   };
 
   window.saveGuestbookAdminSettings = function () {
-    readGuestbookAdminFields();
+    if (typeof config !== 'undefined') {
+      const enabledEl = document.getElementById('cfg-guestbook-enabled');
+      const modeEl = document.getElementById('cfg-guestbook-mode');
+      const maxEl = document.getElementById('cfg-guestbook-max-seconds');
+      const titleEl = document.getElementById('cfg-guestbook-title');
+      const subEl = document.getElementById('cfg-guestbook-sub');
+
+      if (enabledEl && !enabledEl.checked) {
+        config.guestbookAudioEnabled = false;
+        config.guestbookVideoEnabled = false;
+      } else if (modeEl) {
+        const m = (modeEl.value === 'video' || modeEl.value === 'audio' || modeEl.value === 'both') ? modeEl.value : 'both';
+        config.guestbookAudioEnabled = m !== 'video';
+        config.guestbookVideoEnabled = m !== 'audio';
+      }
+      if (maxEl) {
+        const n = parseInt(maxEl.value, 10);
+        config.guestbookMaxSeconds = Number.isFinite(n) ? Math.min(180, Math.max(10, n)) : 30;
+      }
+      if (titleEl) config.guestbookPromptTitle = titleEl.value.trim();
+      if (subEl) config.guestbookPromptSub = subEl.value.trim();
+      syncGuestbookLegacyFlags();
+      if (!config.activeEventPresetId) {
+        config.guestbookDefaultSettings = captureGuestbookExperienceSettings();
+      }
+    }
+    syncGuestbookAdminFields();
     if (typeof saveConfig === 'function') saveConfig();
     if (typeof showToast === 'function') showToast('Guestbook settings saved!');
   };

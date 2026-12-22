@@ -28,6 +28,7 @@ let builderElLibCategory = 'all';
 let builderElLibQuery = '';
 let builderFontQuery = '';
 let builderPendingVariation = null;
+let builderEventSession = null;
 
 function builderUid(prefix) {
   return (prefix || 'el') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
@@ -272,6 +273,7 @@ function builderStarterItems(mode) {
 function builderEnsureStudioDefaults() {
   if (!Array.isArray(config.customLayouts4R)) config.customLayouts4R = [];
   if (!Array.isArray(config.customReceiptLayouts)) config.customReceiptLayouts = [];
+  if (!config.eventCustomLayouts || typeof config.eventCustomLayouts !== 'object') config.eventCustomLayouts = {};
   if (!config.customStickerImages4R || typeof config.customStickerImages4R !== 'object') config.customStickerImages4R = {};
   if (!config.customLayoutAssets || typeof config.customLayoutAssets !== 'object') config.customLayoutAssets = {};
   if (!Array.isArray(config.customFonts4R)) config.customFonts4R = [];
@@ -306,6 +308,7 @@ function initLayoutBuilder() {
   if (typeof loadCustomUploadedFonts === 'function') loadCustomUploadedFonts();
   builderRenderElementLibrary();
   builderRenderSavedList();
+  builderRenderTemplateLibrary();
   builderCheckAutosaveBanner();
   if (!builderDraft) {
     if (config.customLayouts4R.length) {
@@ -709,7 +712,10 @@ function builderGenerateVariationSlots(formatKey, count, variantStyle, pageW, pa
 }
 
 function builderRenderVariationBar() {
+  const varBar = document.getElementById('builder-variation-bar');
   if (!builderDraft) return;
+  if (varBar) varBar.hidden = !!builderDraft.originClassicId;
+  if (builderDraft.originClassicId) return;
   const fk = builderFormatKey(builderDraft);
   const allowed = builderAllowedVariations(fk);
   const curCount = Number(builderDraft.photoVariation) || (typeof customLayoutPoseCount === 'function' ? customLayoutPoseCount(builderDraft) : 3);
@@ -824,6 +830,82 @@ function builderSyncBgCache() {
   builderBgImg = img;
 }
 
+function builderSyncEventChrome() {
+  const banner = document.getElementById('builder-event-banner');
+  const titleEl = document.getElementById('builder-event-title');
+  const metaEl = document.getElementById('builder-event-meta');
+  const headerRow = document.querySelector('.builder-card .builder-header-row');
+  const savedBar = document.querySelector('.builder-card .builder-saved-bar');
+  const sigLib = document.getElementById('builder-sig-library');
+  const saveAsNewBtn = document.getElementById('builder-save-new-layout-btn');
+  const saveBtn = document.getElementById('builder-save-layout-btn');
+  const dupBtn = document.getElementById('builder-duplicate-layout-btn');
+  const delBtn = document.getElementById('builder-delete-layout-btn');
+  const sizeSel = document.getElementById('builder-size');
+  const inEvent = !!builderEventSession;
+  if (banner) banner.hidden = !inEvent;
+  if (headerRow) headerRow.hidden = inEvent;
+  if (savedBar) savedBar.hidden = inEvent;
+  if (sigLib) sigLib.hidden = inEvent;
+  if (saveAsNewBtn) saveAsNewBtn.hidden = inEvent;
+  if (saveBtn) saveBtn.textContent = inEvent ? 'Save Event Copy' : 'Save Layout';
+  if (inEvent) {
+    if (dupBtn) dupBtn.hidden = true;
+    if (delBtn) delBtn.hidden = true;
+    if (titleEl) {
+      const evLabel = (builderEventSession && builderEventSession.presetName) ? builderEventSession.presetName : 'Event';
+      titleEl.textContent = `Customizing "${(builderDraft && builderDraft.name) || 'Layout'}" for ${evLabel}`;
+    }
+    if (metaEl && builderDraft) {
+      const dims = builderPageDims(builderDraft);
+      const dpi = builderDraft.size === 'receipt' ? 203 : 300;
+      metaEl.textContent = `${dims.w} × ${dims.h} px @ ${dpi} DPI · Changes apply only to this event; master template stays untouched.`;
+    }
+  }
+  if (sizeSel) {
+    sizeSel.disabled = !!(builderDraft && builderDraft.originClassicId);
+    sizeSel.title = (builderDraft && builderDraft.originClassicId)
+      ? 'Classic base templates use fixed print dimensions'
+      : 'Sheet format & paper dimensions';
+  }
+  const classicBar = document.getElementById('builder-classic-controls');
+  if (classicBar) {
+    const isClassic = !!(builderDraft && builderDraft.originClassicId);
+    classicBar.hidden = !isClassic;
+    if (isClassic) {
+      const isRcpt = builderDraft.size === 'receipt';
+      const hfWrap = document.getElementById('builder-classic-hide-hf-wrap');
+      const tfWrap = document.getElementById('builder-classic-text-fields');
+      if (hfWrap) hfWrap.hidden = isRcpt;
+      if (tfWrap) tfWrap.hidden = isRcpt;
+      const chk = document.getElementById('builder-classic-hide-hf');
+      if (chk) chk.checked = !!builderDraft.classicHideHeaderFooter;
+      const ct = builderDraft.classicTexts || {};
+      const tIn = document.getElementById('builder-classic-title');
+      const sIn = document.getElementById('builder-classic-sub');
+      const nIn = document.getElementById('builder-classic-note');
+      if (tIn) tIn.value = ct.title !== undefined ? ct.title : '{eventName}';
+      if (sIn) sIn.value = ct.sub !== undefined ? ct.sub : '{date}';
+      if (nIn) nIn.value = ct.note !== undefined ? ct.note : '{note}';
+    }
+  }
+}
+
+function builderUpdateClassicControls() {
+  if (!builderDraft || !builderDraft.originClassicId) return;
+  const chk = document.getElementById('builder-classic-hide-hf');
+  const tIn = document.getElementById('builder-classic-title');
+  const sIn = document.getElementById('builder-classic-sub');
+  const nIn = document.getElementById('builder-classic-note');
+  builderDraft.classicHideHeaderFooter = !!(chk && chk.checked);
+  builderDraft.classicTexts = {
+    title: tIn ? tIn.value : '{eventName}',
+    sub: sIn ? sIn.value : '{date}',
+    note: nIn ? nIn.value : '{note}'
+  };
+  renderBuilderCanvas();
+}
+
 function builderSyncMetaInputs() {
   if (!builderDraft) return;
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
@@ -855,12 +937,13 @@ function builderSyncMetaInputs() {
     || (config.customReceiptLayouts || []).some(l => l.id === builderDraft.id);
   const delBtn = document.getElementById('builder-delete-layout-btn');
   const dupBtn = document.getElementById('builder-duplicate-layout-btn');
-  if (delBtn) delBtn.hidden = !exists;
-  if (dupBtn) dupBtn.hidden = !exists;
+  if (delBtn) delBtn.hidden = !exists || !!builderEventSession;
+  if (dupBtn) dupBtn.hidden = !builderDraft || !!builderEventSession;
 
   const multiBtn = document.getElementById('builder-multiselect-btn');
   if (multiBtn) multiBtn.classList.toggle('active', builderMultiSelectMode);
   builderRenderVariationBar();
+  builderSyncEventChrome();
 }
 
 function builderUpdateMeta() {
@@ -869,6 +952,7 @@ function builderUpdateMeta() {
   const codeEl = document.getElementById('builder-code');
   if (nameEl) builderDraft.name = nameEl.value;
   if (codeEl) builderDraft.code = codeEl.value.trim() || builderNextCode(builderDraft.size === 'receipt');
+  builderSyncEventChrome();
   renderBuilderCanvas();
 }
 
@@ -893,6 +977,11 @@ function builderUpdateBackdrop() {
 
 function builderChangeSize(val) {
   if (!builderDraft) return;
+  if (builderDraft.originClassicId) {
+    if (typeof showToast === 'function') showToast('Classic base layouts have fixed dimensions. Add a custom template to switch dimensions.');
+    builderSyncMetaInputs();
+    return;
+  }
   const oldDims = builderPageDims(builderDraft);
   builderDraft.doubleStrip = val === '2x6';
   builderDraft.cutLine = val === '2x6';
@@ -928,16 +1017,16 @@ async function builderUploadBg(event) {
   event.target.value = '';
   if (!file || !builderDraft) return;
   try {
+    const check = builderValidateImageFile(file, { allowSvg: false });
     const dims = builderPageDims(builderDraft);
-    const isPng = file.type === 'image/png';
-    const data = await loadImageFile(file, dims.w, dims.h, isPng ? 'image/png' : 'image/jpeg', 0.88);
+    const data = await loadImageFile(file, dims.w, dims.h, check.isPng ? 'image/png' : 'image/jpeg', 0.88);
     builderDraft.bgImageData = data;
     builderSyncBgCache();
     builderSyncMetaInputs();
     renderBuilderCanvas();
     showToast('Background image added to layout.');
   } catch (e) {
-    showToast('Could not read that background image.');
+    showToast(e && e.message ? e.message : 'Could not read that background image.');
   }
 }
 
@@ -1270,14 +1359,52 @@ function builderAddImageFromAsset(assetKey, label, aspect) {
   builderRenderLayers();
 }
 
+const BUILDER_MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+
+function builderSanitizeAssetFilename(name) {
+  const base = String(name || 'Graphic')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 32);
+  return base || 'Graphic';
+}
+
+function builderValidateImageFile(file, opts) {
+  const allowSvg = !opts || opts.allowSvg !== false;
+  if (!file) throw new Error('No file selected.');
+  const size = Number(file.size) || 0;
+  if (size <= 0) throw new Error('Selected file is empty.');
+  if (size > BUILDER_MAX_IMAGE_BYTES) throw new Error('Image file exceeds the 15 MB upload limit.');
+  const type = String(file.type || '').toLowerCase();
+  const name = String(file.name || '');
+  const isSvg = type === 'image/svg+xml' || /\.svg$/i.test(name);
+  if (isSvg && !allowSvg) {
+    throw new Error('SVG files are not allowed for full-sheet backgrounds. Upload PNG, JPG, or WebP.');
+  }
+  const rasterExtOk = /\.(png|jpe?g|webp|gif)$/i.test(name);
+  const rasterMimeOk = /^image\/(png|jpeg|jpg|webp|gif)$/.test(type);
+  if (!isSvg && !rasterExtOk && !rasterMimeOk) {
+    throw new Error('Unsupported file type. Upload a PNG, JPG, WebP, or clean SVG image.');
+  }
+  const isPng = /^(image\/png|image\/webp)$/.test(type) || /\.(png|webp)$/i.test(name);
+  return {
+    isSvg,
+    isPng,
+    cleanName: builderSanitizeAssetFilename(name)
+  };
+}
+
 function builderSanitizeSvgText(rawSvg) {
   let clean = String(rawSvg || '')
     .replace(/<\?xml[\s\S]*?\?>/gi, '')
     .replace(/<!DOCTYPE[\s\S]*?>/gi, '')
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-    .replace(/<foreignObject[\s\S]*?>[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/<(script|foreignObject|iframe|object|embed|meta|link|base|applet)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<\/?(script|foreignObject|iframe|object|embed|meta|link|base|applet)\b[^>]*>/gi, '')
     .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/javascript\s*:/gi, '');
+    .replace(/\s(?:href|xlink:href)\s*=\s*(?:"(?!#)[^"]*"|'(?!#)[^']*'|[^#\s>][^\s>]*)/gi, '')
+    .replace(/javascript\s*:|vbscript\s*:|data\s*:\s*text\/html|expression\s*\(/gi, '');
   if (!/<svg[\s>]/i.test(clean)) throw new Error('Invalid SVG file.');
   if (!/xmlns\s*=/i.test(clean)) {
     clean = clean.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
@@ -1290,18 +1417,16 @@ async function builderUploadSvgOrPng(event) {
   event.target.value = '';
   if (!file || !builderDraft) return;
   try {
-    const cleanName = (file.name || 'Graphic').replace(/\.[^.]+$/, '').slice(0, 22) || 'Graphic';
-    const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '');
+    const info = builderValidateImageFile(file, { allowSvg: true });
     let dataUrl = '';
-    if (isSvg) {
+    if (info.isSvg) {
       const txt = await file.text();
       const sanitized = builderSanitizeSvgText(txt);
       dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sanitized);
     } else {
-      const isPng = file.type === 'image/png' || file.type === 'image/webp';
-      dataUrl = await loadImageFile(file, 1400, 1400, isPng ? 'image/png' : 'image/jpeg', 0.92);
+      dataUrl = await loadImageFile(file, 1400, 1400, info.isPng ? 'image/png' : 'image/jpeg', 0.92);
     }
-    const key = builderUid(isSvg ? 'svg' : 'asset');
+    const key = builderUid(info.isSvg ? 'svg' : 'asset');
     builderEnsureStudioDefaults();
     config.customLayoutAssets[key] = dataUrl;
     config.customStickerImages4R[key] = dataUrl;
@@ -1313,14 +1438,14 @@ async function builderUploadSvgOrPng(event) {
     const probe = new Image();
     probe.onload = () => {
       const asp = (probe.naturalWidth || 1) / Math.max(1, probe.naturalHeight || 1);
-      builderAddImageFromAsset(key, cleanName, asp);
+      builderAddImageFromAsset(key, info.cleanName, asp);
     };
-    probe.onerror = () => builderAddImageFromAsset(key, cleanName, 1);
+    probe.onerror = () => builderAddImageFromAsset(key, info.cleanName, 1);
     probe.src = dataUrl;
-    if (typeof showToast === 'function') showToast(`${isSvg ? 'SVG vector' : 'PNG/image'} added to Element Library & canvas.`);
+    if (typeof showToast === 'function') showToast(`${info.isSvg ? 'SVG vector' : 'PNG/image'} added to Element Library & canvas.`);
   } catch (err) {
     console.warn(err);
-    if (typeof showToast === 'function') showToast('Could not read that SVG/PNG file.');
+    if (typeof showToast === 'function') showToast((err && err.message) || 'Could not read that SVG/PNG file.');
   }
 }
 
@@ -1334,27 +1459,27 @@ async function builderReplaceSelectedImage(event) {
   const item = builderSelectedItem();
   if (!file || !item || item.type !== 'image') return;
   try {
-    const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '');
+    const info = builderValidateImageFile(file, { allowSvg: true });
     let dataUrl = '';
-    if (isSvg) {
+    if (info.isSvg) {
       const sanitized = builderSanitizeSvgText(await file.text());
       dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sanitized);
     } else {
-      const isPng = file.type === 'image/png' || file.type === 'image/webp';
-      dataUrl = await loadImageFile(file, 1400, 1400, isPng ? 'image/png' : 'image/jpeg', 0.92);
+      dataUrl = await loadImageFile(file, 1400, 1400, info.isPng ? 'image/png' : 'image/jpeg', 0.92);
     }
-    const key = builderUid(isSvg ? 'svg' : 'asset');
+    const key = builderUid(info.isSvg ? 'svg' : 'asset');
     builderEnsureStudioDefaults();
     config.customLayoutAssets[key] = dataUrl;
     if (typeof preloadCustomLayoutAssets === 'function') preloadCustomLayoutAssets();
     await persistHeavyConfig();
     item.assetKey = key;
+    if (info.cleanName) item.name = info.cleanName;
     renderBuilderCanvas();
     builderRenderInspector();
     builderRenderElementLibrary();
     if (typeof showToast === 'function') showToast('Image replaced.');
   } catch (err) {
-    if (typeof showToast === 'function') showToast('Could not replace image.');
+    if (typeof showToast === 'function') showToast((err && err.message) || 'Could not replace image.');
   }
 }
 
@@ -1750,22 +1875,36 @@ function drawBuilderPixels() {
     W: m.pageW,
     H: m.pageH,
     isReceipt: builderDraft.size === 'receipt',
-    design: !!(builderBgImg && builderBgImg.complete && builderBgImg.naturalWidth)
+    design: !!(builderBgImg && builderBgImg.complete && builderBgImg.naturalWidth),
+    backdropDrawn: true
   };
 
-  if (typeof drawCustomLayoutItems === 'function') {
-    drawCustomLayoutItems(fakeEnv, builderDraft.items || []);
+  if (builderDraft.originClassicId) {
+    if (builderDraft.size === 'receipt' && typeof renderHybridClassicReceipt === 'function') {
+      const prevPhotos = typeof capturedPhotos !== 'undefined' ? capturedPhotos : [];
+      try {
+        if (typeof capturedPhotos !== 'undefined') capturedPhotos = fakeEnv.photos;
+        renderHybridClassicReceipt(ctx, m.pageW, builderDraft);
+      } finally {
+        if (typeof capturedPhotos !== 'undefined') capturedPhotos = prevPhotos;
+      }
+    } else if (typeof drawHybridClassic4R === 'function') {
+      drawHybridClassic4R(fakeEnv, builderDraft);
+    }
   } else {
-    (builderDraft.items || []).forEach(item => {
-      if (item.hidden) return;
-      if (item.type === 'slot') drawCustomSlotItem(fakeEnv, item);
-      else if (item.type === 'text') drawCustomTextItem(ctx, item, fakeEnv);
-      else if (item.type === 'sticker') drawCustomStickerItem(ctx, item);
-    });
-  }
-
-  if (builderDraft.doubleStrip) {
-    p4cut(fakeEnv);
+    if (typeof drawCustomLayoutItems === 'function') {
+      drawCustomLayoutItems(fakeEnv, builderDraft.items || []);
+    } else {
+      (builderDraft.items || []).forEach(item => {
+        if (item.hidden) return;
+        if (item.type === 'slot') drawCustomSlotItem(fakeEnv, item);
+        else if (item.type === 'text') drawCustomTextItem(ctx, item, fakeEnv);
+        else if (item.type === 'sticker') drawCustomStickerItem(ctx, item);
+      });
+    }
+    if (builderDraft.doubleStrip) {
+      p4cut(fakeEnv);
+    }
   }
 
   const thermalPreview = builderDraft.size === 'receipt'
@@ -2396,7 +2535,7 @@ function builderRenderInspector() {
         <div class="builder-field">
           <label>Decorative Frame</label>
           <select onchange="builderMutate('frameStyle', this.value)">
-            ${[['none','Clean Edge'],['polaroid','Polaroid Mat'],['double-hairline','Double Hairline'],['corner-brackets','Corner Brackets'],['editorial-mat','Gallery Mat'],['film-border','35mm Film'],['stamp-edge','Stamp Edge'],['tick-border','Ruler Ticks'],['minimal-card','Minimal Card']].map(([val, lbl]) =>
+            ${[['none','Clean Edge'],['polaroid','Polaroid Mat'],['double-hairline','Double Hairline'],['corner-brackets','Corner Brackets'],['editorial-mat','Gallery Mat'],['film-border','35mm Film'],['film-sprocket-h','35mm Strip Horizontal'],['scallop-lace','Scallop Lace'],['stamp-edge','Stamp Edge'],['tick-border','Ruler Ticks'],['minimal-card','Minimal Card']].map(([val, lbl]) =>
               `<option value="${val}" ${(item.frameStyle || 'none') === val ? 'selected' : ''}>${lbl}</option>`
             ).join('')}
           </select>
@@ -2761,7 +2900,7 @@ function builderRenderInspector() {
         <div class="builder-field">
           <label>Frame Style</label>
           <select onchange="builderMutate('frameStyle', this.value)">
-            ${[['double-hairline','Double Hairline'],['corner-brackets','Corner Brackets'],['editorial-mat','Gallery Mat'],['film-border','35mm Film'],['stamp-edge','Postage Stamp'],['botanical-border','Botanical Vine'],['tick-border','Ruler Ticks'],['minimal-card','Minimal Card'],['polaroid','Polaroid Card']].map(([v, l]) =>
+            ${[['double-hairline','Double Hairline'],['corner-brackets','Corner Brackets'],['editorial-mat','Gallery Mat'],['film-border','35mm Film'],['film-sprocket-h','35mm Strip Horizontal'],['scallop-lace','Scallop Lace'],['stamp-edge','Postage Stamp'],['botanical-border','Botanical Vine'],['tick-border','Ruler Ticks'],['minimal-card','Minimal Card'],['polaroid','Polaroid Card']].map(([v, l]) =>
               `<option value="${v}" ${(item.frameStyle || 'double-hairline') === v ? 'selected' : ''}>${l}</option>`
             ).join('')}
           </select>
@@ -3287,6 +3426,456 @@ function builderRenderLayers() {
   }
 }
 
+/* ---------- Signature Collections Library Browser ---------- */
+
+const builderSigFilter = {
+  collection: 'all',
+  format: 'all',
+  count: 'all',
+  search: '',
+  collapsed: false
+};
+let builderSigThumbRaf = 0;
+
+function builderSetSigFilter(kind, value) {
+  if (kind === 'collection') builderSigFilter.collection = value || 'all';
+  if (kind === 'format') builderSigFilter.format = value || 'all';
+  if (kind === 'count') builderSigFilter.count = (value == null || value === '') ? 'all' : String(value);
+  if (kind === 'search') builderSigFilter.search = String(value || '');
+  builderRenderTemplateLibrary();
+}
+
+function builderResetSigFilters() {
+  builderSigFilter.collection = 'all';
+  builderSigFilter.format = 'all';
+  builderSigFilter.count = 'all';
+  builderSigFilter.search = '';
+  builderRenderTemplateLibrary();
+}
+
+function builderToggleSigLibrary() {
+  builderSigFilter.collapsed = !builderSigFilter.collapsed;
+  builderRenderTemplateLibrary();
+}
+
+function builderFormatShortLabel(fmt, doubleStrip) {
+  if (fmt === 'receipt') return 'Receipt';
+  if (doubleStrip || fmt === '2x6') return '2×6 Strip';
+  if (fmt === '4x6l') return '4×6 Land';
+  return '4×6 Port';
+}
+
+function builderGetLibraryCatalog() {
+  // Always exposes the complete library regardless of active Event Presets or boothAcceptingGuests.
+  const out = [];
+  const seen = new Set();
+  const sigCols = (typeof SIGNATURE_COLLECTIONS !== 'undefined' && Array.isArray(SIGNATURE_COLLECTIONS))
+    ? SIGNATURE_COLLECTIONS
+    : [];
+  const colLabelMap = {};
+  sigCols.forEach(c => { colLabelMap[c.id] = c.name || c.shortName || c.id; });
+  colLabelMap.existing = 'Classic Templates';
+  colLabelMap.custom = 'Customer-Created Layouts';
+
+  if (typeof buildAllSignatureLayouts === 'function') {
+    buildAllSignatureLayouts().forEach(l => {
+      if (!l || !l.id) return;
+      const fmt = l.size === 'receipt' ? 'receipt' : (l.doubleStrip ? '2x6' : (l.size === '4x6l' ? '4x6l' : '4x6'));
+      const key = `${fmt === 'receipt' ? 'rcpt' : '4r'}:${l.id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(Object.assign({}, l, {
+        is4R: fmt !== 'receipt',
+        format: fmt,
+        photoVariation: Number(l.photoVariation) || 1,
+        collection: l.collection || 'sage_botanical',
+        collectionLabel: colLabelMap[l.collection] || 'Signature',
+        isSignaturePreset: true,
+        isCustom: false
+      }));
+    });
+  }
+
+  if (typeof PHOTO4R_TEMPLATES !== 'undefined' && Array.isArray(PHOTO4R_TEMPLATES)) {
+    PHOTO4R_TEMPLATES.forEach(t => {
+      if (!t || !t.id) return;
+      const fmt = t.doubleStrip || t.size === '2x6' ? '2x6' : (t.size === '4x6l' ? '4x6l' : '4x6');
+      const key = `4r:${t.id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({
+        id: t.id,
+        name: t.name || t.id,
+        code: t.code || 'CL',
+        size: t.size || (fmt === '4x6l' ? '4x6l' : '4x6'),
+        doubleStrip: !!t.doubleStrip,
+        format: fmt,
+        is4R: true,
+        photoVariation: Number(t.poses) || 1,
+        collection: 'existing',
+        collectionLabel: 'Classic Templates',
+        isSignaturePreset: false,
+        isCustom: false
+      });
+    });
+  }
+
+  const rcptMap = (typeof LAYOUTS !== 'undefined' && LAYOUTS) ? LAYOUTS : {};
+  const rcptOrder = (typeof LAYOUT_ORDER !== 'undefined' && Array.isArray(LAYOUT_ORDER)) ? LAYOUT_ORDER : Object.keys(rcptMap);
+  rcptOrder.forEach(id => {
+    const L = rcptMap[id];
+    if (!L) return;
+    const key = `rcpt:${id}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({
+      id,
+      name: L.name || id,
+      code: L.code || 'RC',
+      size: 'receipt',
+      doubleStrip: false,
+      format: 'receipt',
+      is4R: false,
+      photoVariation: Number(L.photoCount) || 1,
+      collection: 'existing',
+      collectionLabel: 'Classic Templates',
+      isSignaturePreset: false,
+      isCustom: false
+    });
+  });
+
+  if (typeof config !== 'undefined' && config) {
+    (Array.isArray(config.customLayouts4R) ? config.customLayouts4R : []).forEach(c => {
+      if (!c || !c.id) return;
+      const fmt = c.doubleStrip || c.size === '2x6' ? '2x6' : (c.size === '4x6l' ? '4x6l' : '4x6');
+      const key = `4r:${c.id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const hasSlots = Array.isArray(c.items) && c.items.some(it => it && it.type === 'slot');
+      const count = (hasSlots && typeof customLayoutPoseCount === 'function' ? customLayoutPoseCount(c) : 0)
+        || Number(c.photoVariation)
+        || (typeof customLayoutPoseCount === 'function' ? customLayoutPoseCount(c) : 1);
+      out.push(Object.assign({}, c, {
+        is4R: true,
+        format: fmt,
+        photoVariation: count,
+        collection: 'custom',
+        collectionLabel: 'Customer-Created Layouts',
+        isSignaturePreset: false,
+        isCustom: true
+      }));
+    });
+    (Array.isArray(config.customReceiptLayouts) ? config.customReceiptLayouts : []).forEach(c => {
+      if (!c || !c.id) return;
+      const key = `rcpt:${c.id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const hasSlots = Array.isArray(c.items) && c.items.some(it => it && it.type === 'slot');
+      const count = (hasSlots && typeof customReceiptPoseCount === 'function' ? customReceiptPoseCount(c) : 0)
+        || Number(c.photoVariation)
+        || (typeof customReceiptPoseCount === 'function' ? customReceiptPoseCount(c) : 1);
+      out.push(Object.assign({}, c, {
+        size: 'receipt',
+        doubleStrip: false,
+        is4R: false,
+        format: 'receipt',
+        photoVariation: count,
+        collection: 'custom',
+        collectionLabel: 'Customer-Created Layouts',
+        isSignaturePreset: false,
+        isCustom: true
+      }));
+    });
+  }
+  return out;
+}
+
+function builderFilterLibraryCatalog(allLayouts) {
+  const catalog = Array.isArray(allLayouts) ? allLayouts : builderGetLibraryCatalog();
+  const q = String(builderSigFilter.search || '').trim().toLowerCase();
+  return catalog.filter(l => {
+    if (builderSigFilter.collection !== 'all' && l.collection !== builderSigFilter.collection) return false;
+    const fmtKey = l.format || (l.size === 'receipt' ? 'receipt' : (l.doubleStrip ? '2x6' : (l.size === '4x6l' ? '4x6l' : '4x6')));
+    if (builderSigFilter.format !== 'all' && fmtKey !== builderSigFilter.format) return false;
+    if (builderSigFilter.count !== 'all' && Number(l.photoVariation) !== Number(builderSigFilter.count)) return false;
+    if (q) {
+      const fmtLabel = builderFormatShortLabel(l.size, l.doubleStrip);
+      const haystack = [
+        l.name,
+        l.code,
+        l.id,
+        l.collectionLabel,
+        fmtLabel,
+        fmtKey === '2x6' ? '2x6 2×6 double strip' : '',
+        fmtKey === '4x6l' ? '4x6 4r landscape' : '',
+        fmtKey === '4x6' ? '4x6 4r portrait' : '',
+        fmtKey === 'receipt' ? 'thermal receipt strip' : '',
+        l.isCustom ? 'custom customer-created' : '',
+        !l.isCustom && !l.isSignaturePreset ? 'classic' : '',
+        `${l.photoVariation} photo${Number(l.photoVariation) === 1 ? '' : 's'}`,
+        `${l.photoVariation}p`
+      ].join(' ').toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function builderOpenCatalogTemplate(id, is4R, skipGuard) {
+  const all = builderGetLibraryCatalog();
+  const entry = all.find(x => x.id === id && (is4R == null || x.is4R === !!is4R));
+  if (!entry) return null;
+  if (typeof switchAdminTab === 'function' && typeof document !== 'undefined' && document.getElementById('builder-canvas')) {
+    switchAdminTab('builder', true);
+  }
+  if (entry.isSignaturePreset) {
+    return builderOpenSignatureTemplate(entry.id, skipGuard);
+  }
+  if (entry.isCustom) {
+    return builderLoadLayout(entry.id, skipGuard);
+  }
+  // Classic 4R or Classic Receipt: open a safe copy so master templates are never overwritten
+  if (!skipGuard && builderDraft && builderDraft.id !== entry.id && !builderGuardUnsaved(() => builderOpenCatalogTemplate(id, is4R, true))) return null;
+  if (typeof builderCreateEventDraftFromSource !== 'function') return null;
+  const newId = 'custom_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+  const draft = builderCreateEventDraftFromSource({
+    sourceType: entry.is4R ? 'classic_4r' : 'classic_receipt',
+    sourceId: entry.id,
+    format: entry.format,
+    photoCount: entry.photoVariation,
+    name: `${entry.name} (Copy)`
+  }, { forceFresh: true, preserveId: newId });
+  if (!draft) return null;
+  draft.id = newId;
+  delete draft.isEventCustom;
+  builderEventSession = null;
+  builderResetHistory();
+  builderDraft = draft;
+  builderCropPanMode = false;
+  const firstSel = (builderDraft.items || []).find(i => i.type === 'slot') || (builderDraft.items || [])[0];
+  builderSetSelection(firstSel ? [firstSel.id] : []);
+  builderSavedSnap = JSON.stringify(builderDraft);
+  builderSyncBgCache();
+  builderSyncMetaInputs();
+  builderRenderSavedList();
+  builderRenderTemplateLibrary();
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+  updateBuilderStatus();
+  if (typeof showToast === 'function') {
+    showToast(`Opened a copy of "${entry.name}" — original master template stays untouched.`);
+  }
+  return builderDraft;
+}
+
+function builderGetCachedSigThumb(layout) {
+  if (!layout) return '';
+  if (layout.size === 'receipt') {
+    const pw = (typeof config !== 'undefined' && config.paperWidth) || 576;
+    if (typeof thumbReceiptCache !== 'undefined' && thumbReceiptCache[`${pw}:${layout.id}`]) {
+      return thumbReceiptCache[`${pw}:${layout.id}`];
+    }
+    return '';
+  }
+  if (typeof thumb4RCache !== 'undefined' && thumb4RCache[layout.id]) {
+    return thumb4RCache[layout.id];
+  }
+  return '';
+}
+
+function builderQueueSigThumbs(gridEl, entries) {
+  if (builderSigThumbRaf) {
+    cancelAnimationFrame(builderSigThumbRaf);
+    builderSigThumbRaf = 0;
+  }
+  const pending = entries.filter(x => !builderGetCachedSigThumb(x.layout));
+  if (!pending.length) return;
+  let cursor = 0;
+  const pump = () => {
+    builderSigThumbRaf = 0;
+    if (!gridEl || !document.body.contains(gridEl)) return;
+    let painted = 0;
+    while (cursor < pending.length && painted < 3) {
+      const entry = pending[cursor++];
+      const img = gridEl.querySelector(`img[data-sig-thumb="${entry.layout.id}"]`);
+      if (!img) continue;
+      let src = '';
+      try {
+        src = entry.layout.size === 'receipt'
+          ? (typeof makeLayoutThumb === 'function' ? makeLayoutThumb(entry.layout.id) : '')
+          : (typeof make4RThumb === 'function' ? make4RThumb(entry.layout.id) : '');
+      } catch (_err) {
+        src = '';
+      }
+      if (src) {
+        img.src = src;
+        img.hidden = false;
+        const placeholder = img.parentElement && img.parentElement.querySelector('.studio-sig-thumb-empty');
+        if (placeholder) placeholder.remove();
+      }
+      painted++;
+    }
+    if (cursor < pending.length) {
+      builderSigThumbRaf = requestAnimationFrame(pump);
+    }
+  };
+  builderSigThumbRaf = requestAnimationFrame(pump);
+}
+
+function builderRenderTemplateLibrary() {
+  const wrap = document.getElementById('builder-sig-grid-wrap');
+  const grid = document.getElementById('builder-sig-grid');
+  const tabsEl = document.getElementById('builder-sig-tabs');
+  const toggleBtn = document.getElementById('builder-sig-toggle-btn');
+  if (!tabsEl || !grid) return;
+
+  if (toggleBtn) toggleBtn.textContent = builderSigFilter.collapsed ? 'Show Library' : 'Hide Library';
+  if (wrap) wrap.hidden = !!builderSigFilter.collapsed;
+
+  const fmtSel = document.getElementById('builder-sig-format');
+  if (fmtSel && fmtSel.value !== builderSigFilter.format) fmtSel.value = builderSigFilter.format;
+  const cntSel = document.getElementById('builder-sig-count');
+  if (cntSel && cntSel.value !== String(builderSigFilter.count)) cntSel.value = String(builderSigFilter.count);
+  const searchEl = document.getElementById('builder-sig-search');
+  if (searchEl && searchEl.value !== builderSigFilter.search) searchEl.value = builderSigFilter.search;
+
+  const allLayouts = builderGetLibraryCatalog();
+  const cols = (typeof SIGNATURE_COLLECTIONS !== 'undefined' && Array.isArray(SIGNATURE_COLLECTIONS))
+    ? SIGNATURE_COLLECTIONS
+    : [];
+
+  tabsEl.innerHTML = '';
+  const addTab = (id, label, countNum, swatch) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'studio-sig-tab' + (builderSigFilter.collection === id ? ' active' : '');
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', builderSigFilter.collection === id ? 'true' : 'false');
+    if (swatch) {
+      const dot = document.createElement('span');
+      dot.className = 'studio-sig-swatch';
+      dot.style.background = swatch;
+      b.appendChild(dot);
+    }
+    const txt = document.createElement('span');
+    txt.textContent = `${label} (${countNum})`;
+    b.appendChild(txt);
+    b.onclick = () => builderSetSigFilter('collection', id);
+    tabsEl.appendChild(b);
+  };
+  addTab('all', 'All Collections', allLayouts.length, '');
+  cols.forEach(c => {
+    const num = allLayouts.filter(l => l.collection === c.id).length;
+    addTab(c.id, c.shortName || c.name, num, c.swatch);
+  });
+  const classicCount = allLayouts.filter(l => l.collection === 'existing').length;
+  const customCount = allLayouts.filter(l => l.collection === 'custom').length;
+  addTab('existing', 'Classic Templates', classicCount, 'linear-gradient(135deg,#f5f2eb,#ddd5c7)');
+  addTab('custom', 'Customer-Created', customCount, 'linear-gradient(135deg,#e8e3d9,#8a7968)');
+
+  const filtered = builderFilterLibraryCatalog(allLayouts);
+  const resEl = document.getElementById('builder-sig-results');
+  if (resEl) resEl.textContent = `${filtered.length} / ${allLayouts.length}`;
+  const resetBtn = document.getElementById('builder-sig-reset-btn');
+  if (resetBtn) {
+    resetBtn.hidden = builderSigFilter.collection === 'all'
+      && builderSigFilter.format === 'all'
+      && String(builderSigFilter.count) === 'all'
+      && !String(builderSigFilter.search || '').trim();
+  }
+
+  if (builderSigFilter.collapsed) {
+    if (builderSigThumbRaf) {
+      cancelAnimationFrame(builderSigThumbRaf);
+      builderSigThumbRaf = 0;
+    }
+    return;
+  }
+
+  grid.innerHTML = '';
+  if (!filtered.length) {
+    grid.innerHTML = '<div class="studio-sig-empty">No templates match the current collection, format, photo count, and search filters.</div>';
+    return;
+  }
+
+  const activeId = builderDraft && (builderDraft.originSignatureId || builderDraft.originClassicId || builderDraft.id);
+  const queueEntries = [];
+  filtered.forEach(l => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'studio-sig-card' + (activeId === l.id ? ' active' : '');
+    card.title = `${l.name} — Click to customize in Layout Studio`;
+    card.onclick = () => builderOpenCatalogTemplate(l.id, l.is4R);
+
+    const thumbBox = document.createElement('div');
+    thumbBox.className = 'studio-sig-thumb';
+    const cachedSrc = builderGetCachedSigThumb(l);
+    const img = document.createElement('img');
+    img.dataset.sigThumb = l.id;
+    img.alt = l.name;
+    img.draggable = false;
+    if (cachedSrc) {
+      img.src = cachedSrc;
+    } else {
+      img.hidden = true;
+      const ph = document.createElement('span');
+      ph.className = 'studio-sig-thumb-empty';
+      ph.textContent = l.code || 'PREVIEW';
+      thumbBox.appendChild(ph);
+    }
+    thumbBox.appendChild(img);
+
+    const meta = document.createElement('div');
+    meta.className = 'studio-sig-meta';
+    const title = document.createElement('span');
+    title.className = 'studio-sig-title';
+    title.textContent = l.name;
+
+    const sub = document.createElement('div');
+    sub.className = 'studio-sig-sub';
+    const badge = document.createElement('span');
+    badge.className = 'studio-sig-badge';
+    badge.textContent = l.code || (l.isCustom ? 'CUST' : (l.isSignaturePreset ? 'SIG' : 'CL'));
+    const info = document.createElement('span');
+    info.textContent = `${builderFormatShortLabel(l.size, l.doubleStrip)} · ${l.photoVariation}P`;
+    sub.append(badge, info);
+
+    meta.append(title, sub);
+    card.append(thumbBox, meta);
+    grid.appendChild(card);
+    queueEntries.push({ layout: l });
+  });
+
+  builderQueueSigThumbs(grid, queueEntries);
+}
+
+function builderOpenSignatureTemplate(id, skipGuard) {
+  if (!skipGuard && builderDraft && builderDraft.id !== id && !builderGuardUnsaved(() => builderOpenSignatureTemplate(id, true))) return;
+  if (typeof getSignatureLayoutDraft !== 'function') return;
+  const draft = getSignatureLayoutDraft(id);
+  if (!draft) return;
+  builderResetHistory();
+  builderDraft = draft;
+  builderInitNewDraftState(builderDraft, false);
+  builderDraft.bgImageData = '';
+  builderCropPanMode = false;
+  const firstSlot = (builderDraft.items || []).find(i => i.type === 'slot');
+  builderSetSelection(firstSlot ? [firstSlot.id] : (builderDraft.items[0] ? [builderDraft.items[0].id] : []));
+  builderSavedSnap = JSON.stringify(builderDraft);
+  builderSyncBgCache();
+  builderSyncMetaInputs();
+  builderRenderSavedList();
+  builderRenderTemplateLibrary();
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+  updateBuilderStatus();
+  if (typeof showToast === 'function') {
+    showToast(`Opened "${builderDraft.name}" in Layout Studio — customize and click Save Layout to save a copy.`);
+  }
+}
+
 /* ---------- Save / Save As New / Duplicate / Delete / Export / Import ---------- */
 
 function builderRenderSavedList() {
@@ -3299,7 +3888,7 @@ function builderRenderSavedList() {
     ...listRcpt.map((l, idx) => ({ l, prefix: 'RCPT', fallback: 'R' + (idx + 1) }))
   ];
   if (!combined.length) {
-    container.innerHTML = '<span class="builder-saved-empty">None saved yet — design below and press Save Layout.</span>';
+    container.innerHTML = '<span class="builder-saved-empty">None saved yet — pick a Signature template below or design from scratch, then press Save Layout.</span>';
     return;
   }
   container.innerHTML = '';
@@ -3310,7 +3899,10 @@ function builderRenderSavedList() {
     const paper = prefix === 'RCPT'
       ? ((config.paperWidth === 384) ? '58 mm' : '80 mm')
       : (l.size === '4x6l' ? '4×6 landscape' : (l.size === '2x6' || l.doubleStrip) ? '2×6 strip' : '4×6');
-    btn.textContent = `[${prefix}] ${l.code || fallback} · ${l.name || 'Custom'} · ${paper}`;
+    const colMeta = (l.collection && typeof SIGNATURE_COLLECTION_MAP !== 'undefined' && SIGNATURE_COLLECTION_MAP[l.collection])
+      ? SIGNATURE_COLLECTION_MAP[l.collection].codePrefix + ' · '
+      : '';
+    btn.textContent = `[${prefix}] ${colMeta}${l.code || fallback} · ${l.name || 'Custom'} · ${paper}`;
     btn.onclick = () => builderLoadLayout(l.id);
     container.appendChild(btn);
   });
@@ -3319,7 +3911,8 @@ function builderRenderSavedList() {
 function builderSyncAfterChange(savedId) {
   if (builderDraft) builderSavedSnap = JSON.stringify(builderDraft);
   updateBuilderStatus();
-  Object.keys(thumb4RCache).forEach(k => delete thumb4RCache[k]);
+  if (typeof thumb4RCache === 'object') Object.keys(thumb4RCache).forEach(k => delete thumb4RCache[k]);
+  if (typeof clearReceiptThumbCache === 'function') clearReceiptThumbCache();
   if (typeof buildAdminLayoutToggles === 'function') buildAdminLayoutToggles();
   const styleSel = document.getElementById('cfg-photo4r-style');
   if (styleSel && typeof all4RTemplates === 'function') {
@@ -3330,6 +3923,7 @@ function builderSyncAfterChange(savedId) {
   if (typeof applyAdminSettings === 'function') applyAdminSettings();
   if (typeof saveConfig === 'function') saveConfig();
   builderRenderSavedList();
+  builderRenderTemplateLibrary();
   builderSyncMetaInputs();
   if (savedId && typeof showToast === 'function') {
     showToast('Layout saved and added to guest gallery.');
@@ -3354,7 +3948,7 @@ function builderRecordVersionSnapshot(label) {
 async function builderSaveLayout() {
   if (!builderDraft) return false;
   const slots = (builderDraft.items || []).filter(i => i.type === 'slot');
-  if (!slots.length) {
+  if (!slots.length && !builderDraft.originClassicId) {
     showToast('Add at least one Photo Slot before saving.');
     return false;
   }
@@ -3362,6 +3956,65 @@ async function builderSaveLayout() {
 
   const isReceipt = builderDraft.size === 'receipt';
   const toSave = builderClone(builderDraft);
+
+  // Event Design Mode saves an isolated copy in config.eventCustomLayouts without touching master templates
+  if (builderEventSession) {
+    if (!toSave.id || !String(toSave.id).startsWith('evlay_')) {
+      toSave.id = builderUid('evlay');
+      builderDraft.id = toSave.id;
+    }
+    delete toSave.isSignaturePreset;
+    delete builderDraft.isSignaturePreset;
+    toSave.isEventCustom = true;
+    toSave.name = (toSave.name || '').trim() || (isReceipt ? 'Event Receipt' : 'Event Layout');
+    toSave.code = (toSave.code || '').trim() || 'EV';
+    const bgData = toSave.bgImageData || '';
+    delete toSave.bgImageData;
+
+    if (!config.layoutDesigns4R) config.layoutDesigns4R = {};
+    if (bgData) {
+      config.layoutDesigns4R[toSave.id] = bgData;
+    } else {
+      delete config.layoutDesigns4R[toSave.id];
+      delete layoutDesignImages4R[toSave.id];
+    }
+    preload4RDesigns();
+
+    if (!config.eventCustomLayouts || typeof config.eventCustomLayouts !== 'object') {
+      config.eventCustomLayouts = {};
+    }
+    config.eventCustomLayouts[toSave.id] = toSave;
+    if (typeof normalizeCustomLayout === 'function') normalizeCustomLayout(toSave);
+    if (typeof clear4RThumbCache === 'function') clear4RThumbCache();
+    if (typeof clearReceiptThumbCache === 'function') clearReceiptThumbCache();
+    builderSavedSnap = JSON.stringify(builderDraft);
+    updateBuilderStatus();
+    await persistHeavyConfig();
+    if (typeof saveConfig === 'function') saveConfig();
+    if (typeof builderEventSession.onSave === 'function') {
+      await builderEventSession.onSave(builderClone(toSave));
+    }
+    if (typeof showToast === 'function') showToast(`Saved event design "${toSave.name}" (master template preserved).`);
+    return true;
+  }
+
+  const isSigOrigin = String(toSave.id || '').startsWith('sig_') || !!toSave.isSignaturePreset;
+  if (isSigOrigin) {
+    const origSig = (typeof getSignatureLayoutById === 'function')
+      ? getSignatureLayoutById(toSave.originSignatureId || toSave.id)
+      : null;
+    toSave.originSignatureId = toSave.originSignatureId || toSave.id;
+    toSave.id = builderUid(isReceipt ? 'custom_rcpt' : 'custom');
+    if (!toSave.code || (origSig && toSave.code === origSig.code)) {
+      toSave.code = builderNextCode(isReceipt);
+    }
+    delete toSave.isSignaturePreset;
+    builderDraft.id = toSave.id;
+    builderDraft.code = toSave.code;
+    builderDraft.originSignatureId = toSave.originSignatureId;
+    delete builderDraft.isSignaturePreset;
+  }
+
   toSave.name = (toSave.name || '').trim() || (isReceipt ? 'Custom Receipt' : 'Custom Layout');
   toSave.code = (toSave.code || '').trim() || builderNextCode(isReceipt);
   const bgData = toSave.bgImageData || '';
@@ -3412,6 +4065,8 @@ async function builderSaveAsNewLayout() {
   if (!builderDraft) return;
   const isReceipt = builderDraft.size === 'receipt';
   const copy = builderClone(builderDraft);
+  if (String(copy.id || '').startsWith('sig_')) copy.originSignatureId = copy.originSignatureId || copy.id;
+  delete copy.isSignaturePreset;
   copy.id = builderUid(isReceipt ? 'custom_rcpt' : 'custom');
   copy.name = ((copy.name || 'Custom').trim()) + ' New';
   copy.code = builderNextCode(isReceipt);
@@ -3424,6 +4079,8 @@ async function builderDuplicateLayout() {
   if (!builderDraft) return;
   const isReceipt = builderDraft.size === 'receipt';
   const copy = builderClone(builderDraft);
+  if (String(copy.id || '').startsWith('sig_')) copy.originSignatureId = copy.originSignatureId || copy.id;
+  delete copy.isSignaturePreset;
   copy.id = builderUid(isReceipt ? 'custom_rcpt' : 'custom');
   copy.name = (copy.name || 'Custom') + ' Copy';
   copy.code = builderNextCode(isReceipt);
@@ -3905,13 +4562,28 @@ function builderRenderFullOutputCanvas(applyPrintSafe) {
     W: dims.w,
     H: dims.h,
     isReceipt: builderDraft.size === 'receipt',
-    design: !!(builderBgImg && builderBgImg.complete && builderBgImg.naturalWidth)
+    design: !!(builderBgImg && builderBgImg.complete && builderBgImg.naturalWidth),
+    backdropDrawn: true
   };
-  if (typeof drawCustomLayoutItems === 'function') {
-    drawCustomLayoutItems(env, builderDraft.items || []);
-  }
-  if (builderDraft.doubleStrip && builderDraft.cutLine !== false) {
-    p4cut(env);
+  if (builderDraft.originClassicId) {
+    if (builderDraft.size === 'receipt' && typeof renderHybridClassicReceipt === 'function') {
+      const prevPhotos = typeof capturedPhotos !== 'undefined' ? capturedPhotos : [];
+      try {
+        if (typeof capturedPhotos !== 'undefined') capturedPhotos = env.photos;
+        renderHybridClassicReceipt(ctx, dims.w, builderDraft);
+      } finally {
+        if (typeof capturedPhotos !== 'undefined') capturedPhotos = prevPhotos;
+      }
+    } else if (typeof drawHybridClassic4R === 'function') {
+      drawHybridClassic4R(env, builderDraft);
+    }
+  } else {
+    if (typeof drawCustomLayoutItems === 'function') {
+      drawCustomLayoutItems(env, builderDraft.items || []);
+    }
+    if (builderDraft.doubleStrip && builderDraft.cutLine !== false) {
+      p4cut(env);
+    }
   }
   if (builderDraft.size === 'receipt') {
     const thermal = document.getElementById('builder-thermal-preview') && document.getElementById('builder-thermal-preview').checked;
@@ -4131,8 +4803,10 @@ function builderChangePaperWidth(val) {
   (config.customReceiptLayouts || []).forEach(l => builderScaleLayoutX(l, sx));
   if (builderDraft && builderDraft.size === 'receipt') builderScaleLayoutX(builderDraft, sx);
   if (typeof saveConfig === 'function') saveConfig();
+  if (typeof clearReceiptThumbCache === 'function') clearReceiptThumbCache();
   builderSyncMetaInputs();
   builderRenderVariationBar();
+  builderRenderTemplateLibrary();
   renderBuilderCanvas();
   builderRenderInspector();
   builderRenderLayers();
@@ -4143,6 +4817,12 @@ function builderChangePaperWidth(val) {
 
 function builderIsDirty() {
   if (!builderDraft) return false;
+  if (builderEventSession) {
+    return builderSavedSnap !== null && JSON.stringify(builderDraft) !== builderSavedSnap;
+  }
+  if (builderDraft.originSignatureId && String(builderDraft.id || '').startsWith('sig_')) {
+    return builderSavedSnap !== null && JSON.stringify(builderDraft) !== builderSavedSnap;
+  }
   const inConfig = [...(config.customLayouts4R || []), ...(config.customReceiptLayouts || [])]
     .some(l => l.id === builderDraft.id);
   if (!inConfig) return true;
@@ -4166,6 +4846,217 @@ function updateBuilderStatus() {
   const dirty = builderIsDirty();
   el.textContent = `${dims.w}×${dims.h} px · ${mmW.toFixed(0)}×${mmH.toFixed(0)} mm (${inW}×${inH} in @ ${dpi} DPI) · ${dirty ? '● Unsaved changes' : 'Saved'}`;
   el.style.color = dirty ? '#B45309' : '';
+}
+
+/* ---------- Event Design Mode Session Helpers ---------- */
+
+function builderCreateEventDraftFromSource(entry, opts) {
+  const o = opts || {};
+  builderEnsureStudioDefaults();
+  if (!entry) return null;
+  const existing = (!o.forceFresh && entry.customLayoutId && config.eventCustomLayouts && config.eventCustomLayouts[entry.customLayoutId])
+    ? config.eventCustomLayouts[entry.customLayoutId]
+    : null;
+  if (existing) {
+    const cloned = builderClone(existing);
+    cloned.bgImageData = (config.layoutDesigns4R && config.layoutDesigns4R[cloned.id]) || '';
+    if (typeof normalizeCustomLayout === 'function') normalizeCustomLayout(cloned);
+    return cloned;
+  }
+
+  const keepId = (o.preserveId && String(o.preserveId).startsWith('evlay_'))
+    ? o.preserveId
+    : (entry.customLayoutId && String(entry.customLayoutId).startsWith('evlay_') ? entry.customLayoutId : builderUid('evlay'));
+  const sid = entry.sourceId || '';
+  let draft = null;
+
+  // 1. Signature preset
+  if (String(sid).startsWith('sig_') && typeof getSignatureLayoutDraft === 'function') {
+    const sigDraft = getSignatureLayoutDraft(sid);
+    if (sigDraft) {
+      draft = builderClone(sigDraft);
+      draft.originSignatureId = sid;
+      delete draft.isSignaturePreset;
+    }
+  }
+
+  // 2. Customer-created custom layout (4R or Receipt)
+  if (!draft) {
+    const cust = (config.customLayouts4R || []).find(l => l.id === sid)
+      || (config.customReceiptLayouts || []).find(l => l.id === sid);
+    if (cust) {
+      draft = builderClone(cust);
+      draft.originCustomId = sid;
+      draft.bgImageData = (config.layoutDesigns4R && config.layoutDesigns4R[sid]) || '';
+    }
+  }
+
+  // 3. Classic 4R procedural template
+  if (!draft && typeof PHOTO4R_TEMPLATES !== 'undefined') {
+    const orig4r = PHOTO4R_TEMPLATES.find(t => t.id === sid);
+    if (orig4r) {
+      draft = {
+        id: keepId,
+        name: entry.name || orig4r.name || 'Classic Design',
+        code: orig4r.code || 'CL',
+        size: orig4r.size === '4x6l' ? '4x6l' : '4x6',
+        doubleStrip: !!orig4r.doubleStrip,
+        cutLine: !!orig4r.doubleStrip,
+        photoVariation: orig4r.poses || 3,
+        collection: 'existing',
+        originClassicId: orig4r.id,
+        classicHideHeaderFooter: false,
+        classicTexts: { title: '{eventName}', sub: '{date}', note: '{note}' },
+        bgType: 'solid',
+        bgColor: '#fffdf6',
+        bgColor2: '#EAE5DA',
+        bgGradientAngle: 135,
+        textureType: 'none',
+        textureOpacity: 0.35,
+        bgImageData: (config.layoutDesigns4R && config.layoutDesigns4R[orig4r.id]) || '',
+        items: []
+      };
+    }
+  }
+
+  // 4. Classic Receipt procedural template
+  if (!draft && typeof LAYOUTS !== 'undefined' && LAYOUTS[sid]) {
+    const origRcpt = LAYOUTS[sid];
+    draft = {
+      id: keepId,
+      name: entry.name || origRcpt.name || 'Receipt Design',
+      code: 'RC',
+      size: 'receipt',
+      doubleStrip: false,
+      cutLine: false,
+      canvasH: origRcpt.height || (typeof NATIVE_H !== 'undefined' ? NATIVE_H : 1100),
+      photoVariation: origRcpt.photoCount || 2,
+      collection: 'existing',
+      originClassicId: sid,
+      bgType: 'solid',
+      bgColor: origRcpt.bg || '#ffffff',
+      bgColor2: '#EAE5DA',
+      bgGradientAngle: 135,
+      textureType: 'none',
+      textureOpacity: 0.35,
+      bgImageData: '',
+      items: []
+    };
+  }
+
+  // 5. Fallback blank/starter draft matching requested format
+  if (!draft) {
+    const fmt = entry.format === 'receipt' ? 'receipt' : (entry.format === '2x6' ? '2x6' : (entry.format === '4x6l' ? '4x6l' : '4x6'));
+    const count = Math.max(1, Number(entry.photoCount) || 3);
+    draft = {
+      id: keepId,
+      name: entry.name || 'Event Layout',
+      code: 'EV',
+      size: fmt === 'receipt' ? 'receipt' : (fmt === '4x6l' ? '4x6l' : '4x6'),
+      doubleStrip: fmt === '2x6',
+      cutLine: fmt === '2x6',
+      photoVariation: count,
+      bgType: 'solid',
+      bgColor: fmt === 'receipt' ? '#ffffff' : '#fffdf6',
+      bgColor2: '#EAE5DA',
+      bgGradientAngle: 135,
+      textureType: 'none',
+      textureOpacity: 0.35,
+      bgImageData: '',
+      items: typeof builderStarterItems === 'function' ? builderStarterItems(fmt) : []
+    };
+  }
+
+  draft.id = keepId;
+  draft.isEventCustom = true;
+  if (entry.name && o.preferEntryName !== false && (!draft.name || o.forceEntryName)) {
+    draft.name = entry.name;
+  }
+  builderInitNewDraftState(draft, false);
+  return draft;
+}
+
+function builderOpenForEvent(opts) {
+  const o = opts || {};
+  const entry = o.entry;
+  if (!entry) return null;
+  const draft = builderCreateEventDraftFromSource(entry);
+  if (!draft) return null;
+  builderResetHistory();
+  builderEventSession = {
+    presetId: o.presetId || '',
+    presetName: o.presetName || 'Event Preset',
+    entryId: entry.entryId || '',
+    sourceType: entry.sourceType || '',
+    sourceId: entry.sourceId || '',
+    entry: builderClone(entry),
+    onSave: o.onSave || null,
+    onCancel: o.onCancel || null,
+    onReset: o.onReset || null
+  };
+  builderDraft = draft;
+  builderCropPanMode = false;
+  const firstSel = (builderDraft.items || []).find(i => i.type === 'text')
+    || (builderDraft.items || []).find(i => i.type === 'slot')
+    || (builderDraft.items || [])[0];
+  builderSetSelection(firstSel ? [firstSel.id] : []);
+  builderSavedSnap = JSON.stringify(builderDraft);
+
+  if (typeof switchAdminTab === 'function' && typeof document !== 'undefined' && document.getElementById('builder-canvas')) {
+    switchAdminTab('builder', true);
+  }
+  builderSyncBgCache();
+  builderSyncMetaInputs();
+  builderRenderSavedList();
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+  updateBuilderStatus();
+  if (typeof showToast === 'function') {
+    showToast(`Editing "${builderDraft.name}" for ${builderEventSession.presetName}. Click "Save & Return to Event" when ready.`);
+  }
+  return builderDraft;
+}
+
+function builderResetEventDraft() {
+  if (!builderEventSession) return;
+  const keepId = (builderDraft && builderDraft.id) || undefined;
+  const fresh = builderCreateEventDraftFromSource(builderEventSession.entry, { forceFresh: true, preserveId: keepId });
+  if (!fresh) return;
+  builderResetHistory();
+  builderDraft = fresh;
+  const firstSel = (builderDraft.items || []).find(i => i.type === 'slot') || (builderDraft.items || [])[0];
+  builderSetSelection(firstSel ? [firstSel.id] : []);
+  builderSyncBgCache();
+  builderSyncMetaInputs();
+  renderBuilderCanvas();
+  builderRenderInspector();
+  builderRenderLayers();
+  updateBuilderStatus();
+  if (typeof showToast === 'function') showToast('Reset layout to original master template. Save & Return to apply.');
+}
+
+async function builderFinishEventSession(save) {
+  const session = builderEventSession;
+  if (!session) return true;
+  if (save) {
+    const ok = await builderSaveLayout();
+    if (!ok) return false;
+  }
+  builderEventSession = null;
+  builderSavedSnap = builderDraft ? JSON.stringify(builderDraft) : null;
+  builderDraft = null;
+  builderSyncEventChrome();
+  if (typeof switchAdminTab === 'function' && typeof document !== 'undefined' && document.getElementById('event-preset-manager-root')) {
+    switchAdminTab('events', true);
+  }
+  if (!save && typeof session.onCancel === 'function') {
+    session.onCancel();
+  }
+  if (typeof renderEventPresetsAdmin === 'function') {
+    renderEventPresetsAdmin();
+  }
+  return true;
 }
 
 document.addEventListener('wheel', (e) => {

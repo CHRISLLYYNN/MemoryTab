@@ -36,7 +36,7 @@
       <span class="dot"></span><span id="printer-pill-text">PRINTER &middot; OFFLINE</span>
     </div>
     <div class="brand-title" id="brand-hotspot" title="Hold to open settings">
-      <h1 class="brand-wordmark">MEMORY TAB</h1>
+      <h1 class="brand-wordmark" id="brand-wordmark">MEMORY TAB</h1>
       <p id="header-subtitle">SEOUL PHOTO STUDIO ARCHIVE &middot; SELECT TEMPLATE</p>
     </div>
     <button class="admin-nav-btn" onclick="toggleAdminPanel()" aria-hidden="true" tabindex="-1">
@@ -175,8 +175,8 @@
     </div>
   </div>
 
-  <!-- PAGE 1: CHOOSE PRINT STYLE (colour photo or receipt strip) -->
-  <div id="page-style" class="page">
+  <!-- PAGE 1: CHOOSE PRINT STYLE OR GUESTBOOK (colour photo, receipt strip, or audio/video guestbook) -->
+  <div id="page-style" class="page" data-gb-anim="on" data-gb-anim-style="editorial-luxury" data-gb-anim-speed="normal">
     <div class="card style-card">
       <div class="layout-header-group">
         <span class="layout-step-kicker">STEP 02 &middot; MEDIUM SELECTION</span>
@@ -275,6 +275,40 @@
           </div>
         </button>
       </div>
+      <section id="style-gb-section" class="style-gb-section" aria-labelledby="style-gb-heading" hidden>
+        <div class="style-gb-divider">
+          <span class="style-gb-kicker">GUESTBOOK EXPERIENCES</span>
+          <h3 id="style-gb-heading" class="style-gb-title">Create More Memories</h3>
+          <p class="style-gb-subtitle">Leave a personal greeting for the host — no photos required.</p>
+        </div>
+        <div id="style-gb-grid" class="style-gb-grid">
+          <button type="button" id="style-gb-audio-btn" class="style-gb-card style-gb-audio" onclick="openStandaloneGuestbook('audio')" hidden aria-label="Open Audio Guestbook">
+            <span class="gb-ico-wrap gb-ico-lg gb-ico-mic" aria-hidden="true">
+              <span class="gb-halo gb-halo-1"></span>
+              <span class="gb-halo gb-halo-2"></span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>
+            </span>
+            <span class="style-gb-copy">
+              <span class="style-gb-tag">VOICE NOTE</span>
+              <strong class="style-gb-card-title">Audio Guestbook</strong>
+              <span class="style-gb-card-sub">Leave a voice message</span>
+            </span>
+            <span class="style-gb-cta">Record Audio &rarr;</span>
+          </button>
+          <button type="button" id="style-gb-video-btn" class="style-gb-card style-gb-video" onclick="openStandaloneGuestbook('video')" hidden aria-label="Open Video Guestbook">
+            <span class="gb-ico-wrap gb-ico-lg gb-ico-cam" aria-hidden="true">
+              <span class="gb-cam-ring"></span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10l5-3v10l-5-3z"/><circle cx="7.5" cy="10" r="1.1" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span class="style-gb-copy">
+              <span class="style-gb-tag">VIDEO NOTE</span>
+              <strong class="style-gb-card-title">Video Guestbook</strong>
+              <span class="style-gb-card-sub">Record a video message</span>
+            </span>
+            <span class="style-gb-cta">Record Video &rarr;</span>
+          </button>
+        </div>
+      </section>
       <div class="controls">
         <button class="btn-secondary" onclick="goHomeWithConfirm()">&larr; <span data-i18n="nav.home">Home</span></button>
       </div>
@@ -541,8 +575,8 @@
     </div>
   </div>
 
-  <!-- PAGE 3B: OPTIONAL AUDIO & VIDEO GUESTBOOK (after print) -->
-  <div id="page-guestbook" class="page">
+  <!-- PAGE 3B: OPTIONAL AUDIO & VIDEO GUESTBOOK (after print or standalone from welcome screen) -->
+  <div id="page-guestbook" class="page" data-gb-anim="on" data-gb-anim-style="editorial-luxury" data-gb-anim-speed="normal">
     <div class="card gb-card">
       <!-- STAGE 1: CHOICE PROMPT -->
       <div id="gb-stage-prompt" class="gb-stage">
@@ -551,15 +585,22 @@
         <p id="gb-prompt-sub" class="gb-sub" data-i18n="gb.promptSub">Your print is on its way. Would you like to leave a short greeting for the host?</p>
 
         <div id="gb-choice-grid" class="gb-choice-grid">
-          <button type="button" id="gb-choose-video" class="gb-choice-card" onclick="startGuestbookCapture('video')">
-            <span class="gb-choice-icon" aria-hidden="true">🎥</span>
+          <button type="button" id="gb-choose-video" class="gb-choice-card gb-choice-video" onclick="startGuestbookCapture('video')">
+            <span class="gb-ico-wrap gb-ico-lg gb-ico-cam" aria-hidden="true">
+              <span class="gb-cam-ring"></span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10l5-3v10l-5-3z"/><circle cx="7.5" cy="10" r="1.1" fill="currentColor" stroke="none"/></svg>
+            </span>
             <strong class="gb-choice-title" data-i18n="gb.videoTitle">Record Video Greeting</strong>
             <span class="gb-choice-sub" data-i18n="gb.videoSub">Camera + microphone</span>
             <span id="gb-video-limit-label" class="gb-choice-meta">Up to 30s · Camera &amp; Mic</span>
           </button>
 
-          <button type="button" id="gb-choose-audio" class="gb-choice-card" onclick="startGuestbookCapture('audio')">
-            <span class="gb-choice-icon" aria-hidden="true">🎙️</span>
+          <button type="button" id="gb-choose-audio" class="gb-choice-card gb-choice-audio" onclick="startGuestbookCapture('audio')">
+            <span class="gb-ico-wrap gb-ico-lg gb-ico-mic" aria-hidden="true">
+              <span class="gb-halo gb-halo-1"></span>
+              <span class="gb-halo gb-halo-2"></span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>
+            </span>
             <strong class="gb-choice-title" data-i18n="gb.audioTitle">Record Audio Greeting</strong>
             <span class="gb-choice-sub" data-i18n="gb.audioSub">Microphone voice note</span>
             <span id="gb-audio-limit-label" class="gb-choice-meta">Up to 30s · Voice Note</span>
@@ -567,7 +608,7 @@
         </div>
 
         <div class="gb-prompt-footer">
-          <button type="button" class="btn-secondary gb-skip-btn" onclick="skipGuestbookToQr()" data-i18n="gb.skip">No thanks, continue to QR</button>
+          <button type="button" id="gb-skip-btn" class="btn-secondary gb-skip-btn" onclick="skipGuestbookToQr()" data-i18n="gb.skip">No thanks, continue to QR</button>
         </div>
       </div>
 
@@ -575,6 +616,7 @@
       <div id="gb-stage-record" class="gb-stage" hidden>
         <div class="gb-stage-head">
           <span id="gb-rec-indicator" class="gb-rec-indicator">
+            <span id="gb-stage-icon" class="gb-stage-icon" aria-hidden="true"></span>
             <span class="gb-rec-dot" aria-hidden="true"></span>
             <span id="gb-record-title">Record Greeting</span>
           </span>
@@ -587,11 +629,22 @@
 
         <div id="gb-video-stage" class="gb-video-stage">
           <video id="gb-live-video" autoplay playsinline muted></video>
+          <span id="gb-video-rec-pill" class="gb-video-rec-pill" aria-hidden="true" hidden>
+            <span class="gb-rec-pill-dot"></span> REC
+          </span>
         </div>
 
         <div id="gb-audio-stage" class="gb-audio-stage" hidden>
+          <div id="gb-audio-mic-hero" class="gb-audio-mic-hero" aria-hidden="true">
+            <span class="gb-halo gb-halo-1"></span>
+            <span class="gb-halo gb-halo-2"></span>
+            <span class="gb-halo gb-halo-3"></span>
+            <span class="gb-audio-mic-core">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>
+            </span>
+          </div>
           <div class="gb-audio-mic-label">Speak comfortably toward the tablet</div>
-          <canvas id="gb-audio-wave" width="640" height="160"></canvas>
+          <canvas id="gb-audio-wave" width="640" height="140"></canvas>
         </div>
 
         <div class="gb-mic-meter" aria-label="Microphone input level">
@@ -606,7 +659,7 @@
           <div class="gb-perm-actions">
             <button type="button" class="btn-secondary" onclick="retryGuestbookPermissions()" data-i18n="gb.retryPerm">Retry Permission</button>
             <button type="button" id="gb-perm-audio-fallback" class="btn-secondary" hidden onclick="startGuestbookCapture('audio')">Switch to Audio Only</button>
-            <button type="button" class="btn-secondary" onclick="skipGuestbookToQr()">Skip to QR</button>
+            <button type="button" id="gb-perm-exit-btn" class="btn-secondary" onclick="skipGuestbookToQr()">Skip to QR</button>
           </div>
         </div>
 
@@ -614,7 +667,7 @@
 
         <div class="gb-controls">
           <button type="button" id="gb-back-choice-btn" class="btn-secondary" onclick="cancelGuestbookRecording()" data-i18n="gb.backChoices">Change Option</button>
-          <button type="button" class="btn-secondary" onclick="skipGuestbookToQr()" data-i18n="gb.cancel">Cancel</button>
+          <button type="button" id="gb-record-cancel-btn" class="btn-secondary" onclick="skipGuestbookToQr()" data-i18n="gb.cancel">Cancel</button>
           <button type="button" id="gb-record-btn" class="btn-primary gb-record-btn" onclick="beginGuestbookRecording()" data-i18n="gb.startRecord">Start Recording</button>
           <button type="button" id="gb-stop-btn" class="btn-danger gb-stop-btn" hidden onclick="stopGuestbookRecording()" data-i18n="gb.stopRecord">Stop &amp; Preview</button>
         </div>
@@ -635,9 +688,11 @@
           <audio id="gb-preview-audio" controls></audio>
         </div>
 
+        <p id="gb-save-status" class="gb-save-status" role="status" aria-live="polite" hidden></p>
+
         <div class="gb-controls">
-          <button type="button" class="btn-secondary" onclick="skipGuestbookToQr()" data-i18n="gb.cancel">Cancel</button>
-          <button type="button" class="btn-secondary" onclick="retakeGuestbookRecording()" data-i18n="gb.retake">Retake</button>
+          <button type="button" id="gb-preview-cancel-btn" class="btn-secondary" onclick="skipGuestbookToQr()" data-i18n="gb.cancel">Cancel</button>
+          <button type="button" id="gb-retake-btn" class="btn-secondary" onclick="retakeGuestbookRecording()" data-i18n="gb.retake">Retake</button>
           <button type="button" id="gb-save-btn" class="btn-primary" onclick="saveGuestbookRecording()" data-i18n="gb.save">Save Greeting</button>
         </div>
       </div>
@@ -700,10 +755,6 @@
           <span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></span>
           <span>Devices</span>
         </button>
-        <button type="button" class="admin-tab" data-section="events" aria-pressed="false" onclick="switchAdminSection('events')">
-          <span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
-          <span>Events</span>
-        </button>
         <button type="button" class="admin-tab" data-section="appearance" aria-pressed="false" onclick="switchAdminSection('appearance')">
           <span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg></span>
           <span>Appearance</span>
@@ -739,8 +790,9 @@
         <button type="button" class="admin-subtab" data-section="appearance" data-tab="branding" aria-pressed="false" hidden onclick="switchAdminTab('branding')">Branding</button>
         <button type="button" class="admin-subtab" data-section="appearance" data-tab="display" aria-pressed="false" hidden onclick="switchAdminTab('display')">Display</button>
 
-        <button type="button" class="admin-subtab" data-section="layouts" data-tab="designs" aria-pressed="false" hidden onclick="switchAdminTab('designs')">Layout Designs</button>
-        <button type="button" class="admin-subtab" data-section="layouts" data-tab="builder" aria-pressed="false" hidden onclick="switchAdminTab('builder')">Create Layout</button>
+        <button type="button" class="admin-subtab" data-section="layouts" data-tab="designs" aria-pressed="false" hidden onclick="switchAdminTab('designs')">Layout Library</button>
+        <button type="button" class="admin-subtab" data-section="layouts" data-tab="builder" aria-pressed="false" hidden onclick="switchAdminTab('builder')">Create Layout Studio</button>
+        <button type="button" class="admin-subtab" data-section="layouts" data-tab="events" aria-pressed="false" hidden onclick="switchAdminTab('events')">Event Presets</button>
 
         <button type="button" class="admin-subtab" data-section="business" data-tab="payments" aria-pressed="false" hidden onclick="switchAdminTab('payments')">Payments &amp; Vouchers</button>
         <button type="button" class="admin-subtab" data-section="business" data-tab="stats" aria-pressed="false" hidden onclick="switchAdminTab('stats')">Stats</button>
@@ -748,8 +800,6 @@
     </div>
 
     <div class="admin-grid" id="admin-grid">
-      <!-- EVENT DESIGN PRESET MANAGER -->
-      <div id="event-preset-manager-root" class="admin-card evt-root-shell" data-group="events" hidden></div>
 
       <!-- BLUETOOTH PRINTER MANAGEMENT PANEL -->
       <div class="admin-card printer-top-bar" data-group="printer">
@@ -786,7 +836,7 @@
           <label>Active 4 × 6 Printer Model</label>
           <div class="printer-profile-switch" role="group" aria-label="4 by 6 color photo printer model">
             <button type="button" class="printer-profile-btn active" data-printer-profile="canon_selphy" aria-pressed="true" onclick="setPhotoPrinterProfile('canon_selphy')">Canon SELPHY CP1500</button>
-            <button type="button" class="printer-profile-btn" data-printer-profile="epson_l8050" aria-pressed="false" onclick="setPhotoPrinterProfile('epson_l8050')">Epson EcoTank L8050</button>
+            <button type="button" class="printer-profile-btn" data-printer-profile="epson_l8050" aria-pressed="false" onclick="setPhotoPrinterProfile('epson_l8050')">Borderless 4 × 6 (All Printers)</button>
           </div>
         </div>
         <p class="hint" id="admin-photo-printer-hint">Colour photos print through Apple AirPrint over Wi-Fi. Keep the printer and iPad on the same Wi-Fi network.</p>
@@ -806,13 +856,13 @@
           <p class="hint">Canon SELPHY 4 × 6 postcard paper has tear-off tabs at the top &amp; bottom ends and overscans slightly when printing. Exact 4 × 6 Fit fills the full width edge-to-edge while keeping ink cleanly inside the top and bottom cutting lines.</p>
         </div>
         <div class="form-group" id="epson-margin-group" hidden>
-          <label for="cfg-epson-border-margin">Epson L8050 4 × 6 Paper Fit</label>
+          <label for="cfg-epson-border-margin">Borderless 4 × 6 Paper Fit</label>
           <select id="cfg-epson-border-margin">
             <option value="0">True Borderless 4 × 6 (0% — full edge-to-edge bleed)</option>
             <option value="1.5">AirPrint Anti-Crop Guard (1.5% — prevents slight edge trim)</option>
             <option value="4">Framed White Border (4% — clean symmetric gallery margin)</option>
           </select>
-          <p class="hint">Epson EcoTank L8050 prints directly onto borderless 4 × 6 (10 × 15 cm) glossy photo paper with no tear-off tabs. Use True Borderless 4 × 6 for edge-to-edge output.</p>
+          <p class="hint">For any borderless 4 × 6 (10 × 15 cm) photo printer using plain glossy paper with no tear-off tabs (e.g. Epson EcoTank L8050, Canon PIXMA, HP, or Brother). Use True Borderless 4 × 6 for edge-to-edge output.</p>
         </div>
         <div class="form-group" id="android-photo4r-discovery-box" hidden>
           <label>USB &amp; Wi-Fi 4 × 6 Printer Discovery (Android)</label>
@@ -957,6 +1007,66 @@
           <label class="check-row"><input type="checkbox" id="cfg-enable-receipt-strip" checked /> 🧾 Receipt Strip (thermal)</label>
         </div>
         <button class="btn-primary" style="width: 100%;" onclick="saveAdminSettings()">💾 Save Style Settings</button>
+      </div>
+
+      <!-- GUESTBOOK EXPERIENCE (inside existing Appearance -> Style tab) -->
+      <div class="admin-card" data-group="style">
+        <h3>🎙️ Guestbook Experience</h3>
+        <p class="hint">Control Audio and Video Guestbook independently. Guests can leave a greeting after printing, or from the Style Selection screen right after tapping Begin Session.</p>
+        <div class="form-group">
+          <label class="check-row"><input type="checkbox" id="cfg-gb-audio-enabled" checked onchange="onGuestbookStyleControlChange()" /> Audio Guestbook</label>
+          <label class="check-row"><input type="checkbox" id="cfg-gb-video-enabled" checked onchange="onGuestbookStyleControlChange()" /> Video Guestbook</label>
+          <label class="check-row"><input type="checkbox" id="cfg-gb-standalone-enabled" checked onchange="onGuestbookStyleControlChange()" /> Standalone Guestbook on Style Screen (no photos required)</label>
+          <label class="check-row"><input type="checkbox" id="cfg-gb-animations-enabled" checked onchange="onGuestbookStyleControlChange()" /> Guestbook Animations</label>
+        </div>
+        <p id="gb-style-event-note" class="hint" hidden style="padding:8px 10px; border-radius:6px; border:1px solid var(--border-color); background:var(--panel-bg, var(--bg-subtle)); margin-bottom:10px;"></p>
+        <button type="button" class="btn-primary" style="width: 100%;" onclick="saveGuestbookExperienceFromStyle()">💾 Save Guestbook Experience</button>
+      </div>
+
+      <!-- GUESTBOOK ANIMATION SETTINGS (inside existing Appearance -> Style tab) -->
+      <div class="admin-card" data-group="style">
+        <h3>✨ Guestbook Animation Settings</h3>
+        <p class="hint">Fine-tune entrance transitions, icon motion, and recording feedback for both Audio and Video Guestbook. Automatically respects device reduced-motion settings.</p>
+        <div class="form-group">
+          <label for="cfg-gb-anim-style">Animation Style</label>
+          <select id="cfg-gb-anim-style" onchange="onGuestbookStyleControlChange()">
+            <option value="editorial-luxury">Editorial Luxury — Elegant &amp; Sophisticated</option>
+            <option value="modern-minimal">Modern Minimal — Clean &amp; Subtle</option>
+            <option value="playful">Playful — Expressive &amp; Friendly</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="cfg-gb-anim-speed">Animation Speed</label>
+          <select id="cfg-gb-anim-speed" onchange="onGuestbookStyleControlChange()">
+            <option value="slow">Slow</option>
+            <option value="normal" selected>Normal</option>
+          </select>
+        </div>
+        <div id="gb-anim-preview-stage" class="gb-anim-preview-stage" data-gb-anim="on" data-gb-anim-style="editorial-luxury" data-gb-anim-speed="normal" aria-label="Guestbook animation preview">
+          <div class="gb-anim-preview-item">
+            <span class="gb-ico-wrap gb-ico-mic" aria-hidden="true">
+              <span class="gb-halo gb-halo-1"></span>
+              <span class="gb-halo gb-halo-2"></span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>
+            </span>
+            <span class="gb-anim-preview-label">Audio</span>
+          </div>
+          <div class="gb-anim-preview-item">
+            <span class="gb-ico-wrap gb-ico-cam" aria-hidden="true">
+              <span class="gb-cam-ring"></span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10l5-3v10l-5-3z"/><circle cx="7.5" cy="10" r="1" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span class="gb-anim-preview-label">Video</span>
+          </div>
+          <div class="gb-anim-preview-rec">
+            <span class="gb-rec-pill-dot" aria-hidden="true"></span>
+            <span id="gb-anim-preview-tag">Editorial Luxury</span>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+          <button type="button" class="btn-secondary" style="flex:1;" onclick="previewGuestbookAnimation()">▶ Preview Animation</button>
+          <button type="button" class="btn-primary" style="flex:1;" onclick="saveGuestbookExperienceFromStyle()">💾 Save Settings</button>
+        </div>
       </div>
 
       <!-- PRINT QUALITY -->
@@ -1247,32 +1357,12 @@
         </div>
       </div>
 
-      <!-- LAYOUT VISIBILITY & ORDER MANAGER -->
+      <!-- DISPLAY & PICKER STYLE (Visibility & Ordering consolidated in Layouts -> Layout Library) -->
       <div class="admin-card" data-group="display">
-        <h3>🎛️ Layout Visibility &amp; Order</h3>
-        <p class="hint" style="margin-bottom: 12px;">Choose which layouts guests can pick and arrange the display order (#1 shows first).</p>
-        <div class="layout-subtabs" role="tablist" aria-label="Layout type">
-          <button type="button" class="layout-subtab active" data-layout-tab="color" onclick="switchLayoutTab('color')">🌈 Coloured (4R)</button>
-          <button type="button" class="layout-subtab" data-layout-tab="bw" onclick="switchLayoutTab('bw')">⚫ Black &amp; White (Receipt)</button>
-        </div>
-        <div id="layout-tab-color" class="layout-tab-panel">
-          <p class="hint">Drag rows or use <b>Top / ↑ / ↓</b> to arrange which 4R layouts show first to guests. Layouts A–B and L–S print as two 2 × 6 inch strips on one 4 × 6 sheet; C–E print 4 × 6 portrait; F–K print 4 × 6 landscape.</p>
-          <div class="layout-order-toolbar">
-            <button type="button" class="btn-secondary" onclick="pinDefault4RFirst()">⭐ Default 1st</button>
-            <button type="button" class="btn-secondary" onclick="moveCustom4RFirst()">✨ Custom 1st</button>
-            <button type="button" class="btn-secondary" onclick="toggleAll4RVisibility(true)">☑️ Show All</button>
-            <button type="button" class="btn-secondary" onclick="reset4ROrder()">↺ Reset Order</button>
-          </div>
-          <div id="layout4r-toggle-grid" class="layout-order-list"></div>
-        </div>
-        <div id="layout-tab-bw" class="layout-tab-panel" hidden>
-          <p class="hint">Drag rows or use <b>Top / ↑ / ↓</b> to arrange which receipt layouts show first to guests. Each prints on the thermal roll.</p>
-          <div class="layout-order-toolbar">
-            <button type="button" class="btn-secondary" onclick="moveCustomReceiptFirst()">✨ Custom 1st</button>
-            <button type="button" class="btn-secondary" onclick="toggleAllReceiptVisibility(true)">☑️ Show All</button>
-            <button type="button" class="btn-secondary" onclick="resetReceiptOrder()">↺ Reset Order</button>
-          </div>
-          <div id="layout-toggle-grid" class="layout-order-list"></div>
+        <h3>🎛️ Display &amp; Picker Style</h3>
+        <p class="hint" style="margin-bottom: 12px;">Choose how the guest layout picker looks. To show, hide, reorder, or set default layouts for guests, open <b>Layouts → Layout Library</b>.</p>
+        <div style="margin-bottom: 12px;">
+          <button type="button" class="btn-secondary" style="width: 100%;" onclick="if (typeof switchAdminTab === 'function') switchAdminTab('designs', true);">Open Layout Library (Visibility &amp; Order)</button>
         </div>
         <div class="form-group">
           <label>Guest Layout Picker Style</label>
@@ -1297,7 +1387,7 @@
           <select id="cfg-frame-override"></select>
           <span style="font-size: 11px; color: var(--text-muted);">Only affects Receiptify, Newspaper, Classic Booth and Life in Grid. The other layouts have their own built-in frames.</span>
         </div>
-        <button class="btn-primary" style="width: 100%;" onclick="saveAdminSettings()">💾 Save Layout Settings</button>
+        <button class="btn-primary" style="width: 100%;" onclick="saveAdminSettings()">💾 Save Display Style</button>
       </div>
 
       <!-- GUEST DISPLAY OPTIONS -->
@@ -1643,9 +1733,15 @@
               </div>
 
               <div class="theme-section-box">
-                <div class="form-group">
-                  <label for="cfg-event-title">Event Name / Studio Title</label>
-                  <input type="text" id="cfg-event-title" value="Memory Tab" />
+                <div class="theme-options-2col">
+                  <div class="form-group">
+                    <label for="cfg-event-title">Event Name / Studio Title</label>
+                    <input type="text" id="cfg-event-title" value="Memory Tab" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-header-title">Header Brand Title (Top Bar)</label>
+                    <input type="text" id="cfg-header-title" value="Memory Tab" maxlength="40" placeholder="Memory Tab" oninput="onHeaderTitleInput()" />
+                  </div>
                 </div>
 
                 <div class="theme-options-2col">
@@ -1749,22 +1845,68 @@
         </div>
       </div>
 
-      <!-- CUSTOM ARTWORK & BACKGROUND STUDIO FOR 4R LAYOUTS -->
+      <!-- ADMIN LAYOUT LIBRARY & BACKGROUND STUDIO -->
       <div class="admin-card design-studio-card" data-group="designs">
         <div class="design-studio-header">
           <div>
-            <h3>🖼️ 4R Background &amp; Design Studio</h3>
-            <p class="hint" style="margin-bottom:0;">Pick a built-in theme below or upload your own Canva PNG/JPG. Switch between <b>Behind Photos</b> (backdrop) and <b>PNG Overlay on Top</b> for transparent frames.</p>
+            <h3>🖼️ Layout Library &amp; Design Studio</h3>
+            <p class="hint" style="margin-bottom:0;">Browse every Signature, Classic 4R, Thermal Receipt, and custom layout regardless of event status. Upload Canva PNG/JPG backdrops or transparent frame overlays for 4R layouts, or open any layout in Layout Studio.</p>
           </div>
           <button type="button" class="btn-secondary" style="white-space:nowrap; flex-shrink:0;" onclick="clearAllLayoutDesigns()">Reset All Designs</button>
         </div>
 
-        <div class="design-filter-tabs" id="design-filter-tabs" role="tablist" aria-label="Filter 4R layouts by size">
-          <button type="button" class="design-ftab active" data-filter="all" onclick="setDesignFilterTab('all')">All Templates</button>
-          <button type="button" class="design-ftab" data-filter="2x6" onclick="setDesignFilterTab('2x6')">2×6 Strip (×2)</button>
-          <button type="button" class="design-ftab" data-filter="4x6" onclick="setDesignFilterTab('4x6')">4×6 Portrait</button>
-          <button type="button" class="design-ftab" data-filter="4x6l" onclick="setDesignFilterTab('4x6l')">4×6 Landscape</button>
-          <button type="button" class="design-ftab" data-filter="custom" onclick="setDesignFilterTab('custom')">Custom</button>
+        <div class="layout-lib-toolbar" id="design-lib-toolbar">
+          <div class="layout-lib-top-row">
+            <div class="layout-lib-search-wrap">
+              <input type="search" id="design-search-input" class="layout-lib-search" placeholder="Search by name, collection, format, or photo count…" oninput="setDesignSearch(this.value)" aria-label="Search layouts" />
+            </div>
+            <select id="design-count-filter" class="studio-mini-select layout-lib-count-select" onchange="setDesignCountFilter(this.value)" aria-label="Filter by photo count" title="Filter by photo count">
+              <option value="all">All Photo Counts</option>
+              <option value="1">1 Photo</option>
+              <option value="2">2 Photos</option>
+              <option value="3">3 Photos</option>
+              <option value="4">4 Photos</option>
+              <option value="6">6 Photos</option>
+              <option value="9">9 Photos</option>
+            </select>
+            <span class="layout-lib-results" id="design-filter-count-badge">Showing 0 of 0 layouts</span>
+            <button type="button" class="btn-secondary layout-lib-reset-btn" id="design-filter-reset-btn" onclick="resetDesignFilters()" hidden>Clear Filters</button>
+          </div>
+
+          <div class="design-filter-tabs" id="design-filter-tabs" role="tablist" aria-label="Filter layouts by format">
+            <button type="button" class="design-ftab active" data-filter="all" data-format="all" onclick="setDesignFormatFilter('all')">All Layouts</button>
+            <button type="button" class="design-ftab" data-filter="4x6" data-format="4x6" onclick="setDesignFormatFilter('4x6')">4R Portrait</button>
+            <button type="button" class="design-ftab" data-filter="4x6l" data-format="4x6l" onclick="setDesignFormatFilter('4x6l')">4R Landscape</button>
+            <button type="button" class="design-ftab" data-filter="2x6" data-format="2x6" onclick="setDesignFormatFilter('2x6')">2×6 Double Strip</button>
+            <button type="button" class="design-ftab" data-filter="receipt" data-format="receipt" onclick="setDesignFormatFilter('receipt')">Thermal Receipt</button>
+          </div>
+
+          <div class="layout-lib-chips" id="design-collection-tabs" role="tablist" aria-label="Filter layouts by collection">
+            <button type="button" class="layout-lib-chip active" data-collection="all" onclick="setDesignCollectionFilter('all')">All Collections</button>
+            <button type="button" class="layout-lib-chip" data-collection="sage_botanical" onclick="setDesignCollectionFilter('sage_botanical')">Sage &amp; Botanical</button>
+            <button type="button" class="layout-lib-chip" data-collection="soft_picnic" onclick="setDesignCollectionFilter('soft_picnic')">Soft Picnic</button>
+            <button type="button" class="layout-lib-chip" data-collection="editorial_bw" onclick="setDesignCollectionFilter('editorial_bw')">Editorial Black &amp; White</button>
+            <button type="button" class="layout-lib-chip" data-collection="seoul_four_cut" onclick="setDesignCollectionFilter('seoul_four_cut')">Seoul Four Cut</button>
+            <button type="button" class="layout-lib-chip" data-collection="champagne_wedding" onclick="setDesignCollectionFilter('champagne_wedding')">Champagne Wedding</button>
+            <button type="button" class="layout-lib-chip" data-collection="film_35mm" onclick="setDesignCollectionFilter('film_35mm')">35mm Film</button>
+            <button type="button" class="layout-lib-chip" data-collection="existing" onclick="setDesignCollectionFilter('existing')">Classic Templates</button>
+            <button type="button" class="layout-lib-chip" data-collection="custom" onclick="setDesignCollectionFilter('custom')">Customer-Created Layouts</button>
+          </div>
+
+          <div class="layout-lib-guest-bar" id="design-guest-vis-bar">
+            <div class="layout-lib-guest-summary" id="design-guest-vis-summary">Guest visibility &amp; order: loading…</div>
+            <div class="layout-lib-guest-actions">
+              <button type="button" class="btn-secondary layout-lib-guest-btn" id="design-bulk-show-btn" onclick="bulkSetGuestVisibility(true)">Show All</button>
+              <button type="button" class="btn-secondary layout-lib-guest-btn" id="design-bulk-hide-btn" onclick="bulkSetGuestVisibility(false)">Hide All</button>
+              <button type="button" class="btn-secondary layout-lib-guest-btn" id="design-reset-order-btn" onclick="resetGuestLayoutOrder()">Reset Order</button>
+              <button type="button" class="btn-secondary layout-lib-guest-btn" id="design-set-default-btn" onclick="setGuestDefaultLayout(selectedDesignId)">Set Default</button>
+              <button type="button" class="btn-secondary layout-lib-guest-btn" id="design-clear-default-btn" onclick="clearGuestDefaultLayout()">Clear Default</button>
+              <button type="button" class="btn-primary layout-lib-guest-btn" id="design-save-guest-btn" onclick="saveGuestVisibilityPreferences()">Save Changes</button>
+            </div>
+          </div>
+          <div class="layout-lib-order-hint" id="design-order-hint">Drag cards by the <b>⋮⋮</b> handle (or use <b>↑ / ↓</b>) to set the exact guest display order within 4R or Thermal Receipt layouts.</div>
+
+          <div class="design-event-priority-note" id="design-event-priority-note" hidden></div>
         </div>
 
         <div class="design-studio-split">
@@ -1776,46 +1918,55 @@
             <div class="design-inspector-head">
               <div>
                 <div class="design-insp-title" id="design-insp-title">D · Classic Single</div>
-                <div class="design-insp-meta" id="design-insp-meta">4×6 Portrait · 1200 × 1800 px</div>
+                <div class="design-insp-meta" id="design-insp-meta">4R Portrait · 1200 × 1800 px</div>
               </div>
-              <button type="button" class="btn-secondary" style="padding:6px 10px; font-size:12px;" onclick="downloadCanvaBlank(selectedDesignId)">Canva Blank</button>
+              <button type="button" class="btn-secondary" id="design-insp-canva-btn" style="padding:6px 10px; font-size:12px;" onclick="downloadCanvaBlank(selectedDesignId)">Canva Blank</button>
             </div>
 
             <div class="design-insp-preview-wrap">
               <canvas id="design-inspector-canvas"></canvas>
+              <img id="design-inspector-img" alt="Thermal receipt preview" hidden />
             </div>
 
-            <div class="form-group" style="margin-bottom:12px;">
-              <label>Built-in Theme Preset</label>
-              <div class="design-preset-grid" id="design-preset-grid"></div>
-              <div class="design-color-row" id="design-color-row" hidden>
-                <label for="design-custom-color" style="margin:0;">Custom Color:</label>
-                <input type="color" id="design-custom-color" value="#f5ebe0" oninput="setDesignCustomColor(this.value)" />
-                <span class="hint" id="design-color-hex" style="margin:0;">#f5ebe0</span>
+            <div id="design-inspector-rcpt-note" class="design-rcpt-note" hidden>
+              <p class="hint" style="margin:0 0 10px;">Thermal Receipt layouts print in crisp black &amp; white on 80 mm / 58 mm paper. Open this layout in Layout Studio to edit text, borders, and elements on a copy without modifying the master template.</p>
+              <button type="button" class="btn-primary" style="width:100%;" onclick="openDesignInLayoutStudio(selectedDesignId)">Open in Layout Studio</button>
+            </div>
+
+            <div id="design-inspector-4r-controls">
+              <div class="form-group" style="margin-bottom:12px;">
+                <label>Built-in Theme Preset</label>
+                <div class="design-preset-grid" id="design-preset-grid"></div>
+                <div class="design-color-row" id="design-color-row" hidden>
+                  <label for="design-custom-color" style="margin:0;">Custom Color:</label>
+                  <input type="color" id="design-custom-color" value="#f5ebe0" oninput="setDesignCustomColor(this.value)" />
+                  <span class="hint" id="design-color-hex" style="margin:0;">#f5ebe0</span>
+                </div>
               </div>
-            </div>
 
-            <div class="form-group" style="margin-bottom:12px;">
-              <label>Custom Image Layering</label>
-              <div class="design-layer-bar" id="design-layer-bar" role="group" aria-label="Custom image layer">
-                <button type="button" class="design-layer-btn active" data-layer="backdrop" onclick="setDesignLayerMode('backdrop')">Behind Photos</button>
-                <button type="button" class="design-layer-btn" data-layer="overlay" onclick="setDesignLayerMode('overlay')">PNG Overlay on Top</button>
+              <div class="form-group" style="margin-bottom:12px;">
+                <label>Custom Image Layering</label>
+                <div class="design-layer-bar" id="design-layer-bar" role="group" aria-label="Custom image layer">
+                  <button type="button" class="design-layer-btn active" data-layer="backdrop" onclick="setDesignLayerMode('backdrop')">Behind Photos</button>
+                  <button type="button" class="design-layer-btn" data-layer="overlay" onclick="setDesignLayerMode('overlay')">PNG Overlay on Top</button>
+                </div>
+                <span class="hint" id="design-layer-hint">Artwork sits behind photo boxes. Switch to PNG Overlay for transparent Canva frames.</span>
               </div>
-              <span class="hint" id="design-layer-hint">Artwork sits behind photo boxes. Switch to PNG Overlay for transparent Canva frames.</span>
-            </div>
 
-            <div class="form-group" style="margin-bottom:12px;">
-              <label>Custom Canva PNG / JPG</label>
-              <input type="file" id="design-inspector-file" accept="image/*" hidden onchange="handleInspectorFileUpload(event)" />
-              <div class="design-upload-drop" id="design-upload-drop">
-                <button type="button" class="btn-secondary" style="flex:1;" onclick="triggerDesignUpload()">📁 Upload PNG / JPG</button>
-                <button type="button" class="btn-secondary" id="design-clear-img-btn" onclick="clearLayoutDesignImage(selectedDesignId)">Remove Image</button>
+              <div class="form-group" style="margin-bottom:12px;">
+                <label>Custom Canva PNG / JPG</label>
+                <input type="file" id="design-inspector-file" accept="image/*" hidden onchange="handleInspectorFileUpload(event)" />
+                <div class="design-upload-drop" id="design-upload-drop">
+                  <button type="button" class="btn-secondary" style="flex:1;" onclick="triggerDesignUpload()">📁 Upload PNG / JPG</button>
+                  <button type="button" class="btn-secondary" id="design-clear-img-btn" onclick="clearLayoutDesignImage(selectedDesignId)">Remove Image</button>
+                </div>
               </div>
-            </div>
 
-            <div class="design-insp-actions">
-              <button type="button" class="btn-primary" id="design-batch-btn" onclick="applyDesignToMatchingSize()">Apply to All Matching Sizes</button>
-              <button type="button" class="btn-secondary" onclick="clearLayoutDesign(selectedDesignId)">Reset This Layout</button>
+              <div class="design-insp-actions">
+                <button type="button" class="btn-primary" id="design-batch-btn" onclick="applyDesignToMatchingSize()">Apply to All Matching Sizes</button>
+                <button type="button" class="btn-secondary" onclick="openDesignInLayoutStudio(selectedDesignId)">Edit in Layout Studio</button>
+                <button type="button" class="btn-secondary" onclick="clearLayoutDesign(selectedDesignId)">Reset This Layout</button>
+              </div>
             </div>
           </aside>
         </div>
@@ -1823,6 +1974,19 @@
 
       <!-- INTERACTIVE LAYOUT STUDIO -->
       <div class="admin-card builder-card studio-shell" data-group="builder">
+        <div id="builder-event-banner" class="studio-event-banner" hidden>
+          <div class="studio-event-banner-copy">
+            <span class="studio-eyebrow">EVENT LAYOUT DESIGNER · ISOLATED COPY</span>
+            <h4 id="builder-event-title">Customizing Event Layout</h4>
+            <p id="builder-event-meta" class="hint">Edits apply only to this event. Original master templates stay untouched.</p>
+          </div>
+          <div class="studio-event-banner-actions">
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-event-reset-btn" onclick="builderResetEventDraft()">Reset to Original</button>
+            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderFinishEventSession(false)">Cancel</button>
+            <button type="button" class="btn-primary studio-btn-sm" onclick="builderFinishEventSession(true)">Save &amp; Return to Event</button>
+          </div>
+        </div>
+
         <div class="builder-header-row">
           <div class="studio-title-block">
             <span class="studio-eyebrow">MEMORY TAB · LAYOUT STUDIO</span>
@@ -1862,6 +2026,41 @@
         <div class="builder-saved-bar">
           <span class="builder-saved-label">Saved Layouts</span>
           <div id="builder-saved-list" class="builder-saved-list"></div>
+        </div>
+
+        <div id="builder-sig-library" class="studio-sig-library">
+          <div class="studio-sig-head">
+            <div>
+              <span class="studio-eyebrow">COMPLETE TEMPLATE LIBRARY</span>
+              <h4>All Collections, Classic &amp; Custom Templates</h4>
+            </div>
+            <div class="studio-sig-controls">
+              <input type="search" id="builder-sig-search" class="layout-lib-search studio-sig-search" placeholder="Search templates…" oninput="builderSetSigFilter('search', this.value)" aria-label="Search template library" />
+              <select id="builder-sig-format" class="studio-mini-select" onchange="builderSetSigFilter('format', this.value)" title="Filter by print format">
+                <option value="all">All Formats</option>
+                <option value="4x6">4R Portrait</option>
+                <option value="4x6l">4R Landscape</option>
+                <option value="2x6">2×6 Double Strip</option>
+                <option value="receipt">Thermal Receipt</option>
+              </select>
+              <select id="builder-sig-count" class="studio-mini-select" onchange="builderSetSigFilter('count', this.value)" title="Filter by photo count">
+                <option value="all">All Photo Counts</option>
+                <option value="1">1 Photo</option>
+                <option value="2">2 Photos</option>
+                <option value="3">3 Photos</option>
+                <option value="4">4 Photos</option>
+                <option value="6">6 Photos</option>
+                <option value="9">9 Photos</option>
+              </select>
+              <span id="builder-sig-results" class="layout-lib-results"></span>
+              <button type="button" id="builder-sig-reset-btn" class="btn-secondary studio-btn-sm" onclick="builderResetSigFilters()" hidden>Clear</button>
+              <button type="button" id="builder-sig-toggle-btn" class="btn-secondary studio-btn-sm" onclick="builderToggleSigLibrary()">Hide Library</button>
+            </div>
+          </div>
+          <div id="builder-sig-tabs" class="studio-sig-tabs" role="tablist" aria-label="Template Collections"></div>
+          <div id="builder-sig-grid-wrap" class="studio-sig-grid-wrap">
+            <div id="builder-sig-grid" class="studio-sig-grid"></div>
+          </div>
         </div>
 
         <div class="builder-meta-grid studio-meta-grid">
@@ -1947,6 +2146,31 @@
           </div>
         </div>
 
+        <!-- Classic Template Text & Overlay Controls (shown when editing a classic template in Event Mode) -->
+        <div class="studio-classic-bar" id="builder-classic-controls" hidden>
+          <div class="studio-classic-head">
+            <span class="studio-variation-label">Classic Base Artwork + Canva Layers</span>
+            <label class="builder-snap-toggle" id="builder-classic-hide-hf-wrap">
+              <input type="checkbox" id="builder-classic-hide-hf" onchange="builderUpdateClassicControls()" />
+              Hide default classic header &amp; footer
+            </label>
+          </div>
+          <div class="studio-classic-fields" id="builder-classic-text-fields">
+            <div class="form-group">
+              <label for="builder-classic-title">Header Title (supports {eventName})</label>
+              <input type="text" id="builder-classic-title" maxlength="60" placeholder="{eventName}" oninput="builderUpdateClassicControls()" />
+            </div>
+            <div class="form-group">
+              <label for="builder-classic-sub">Date / Subtitle (supports {date})</label>
+              <input type="text" id="builder-classic-sub" maxlength="60" placeholder="{date}" oninput="builderUpdateClassicControls()" />
+            </div>
+            <div class="form-group">
+              <label for="builder-classic-note">Footer Note (supports {note})</label>
+              <input type="text" id="builder-classic-note" maxlength="90" placeholder="{note}" oninput="builderUpdateClassicControls()" />
+            </div>
+          </div>
+        </div>
+
         <!-- Primary Studio Toolbar -->
         <div class="builder-toolbar studio-toolbar">
           <div class="studio-tool-group" aria-label="Insert elements">
@@ -2015,9 +2239,9 @@
             <button type="button" class="btn-secondary studio-btn-sm" onclick="builderOpenPrintPreview()">Print Preview</button>
             <button type="button" class="btn-secondary studio-btn-sm" onclick="builderExportHighResPng()">Export PNG</button>
             <button type="button" class="btn-secondary studio-btn-sm" id="builder-duplicate-layout-btn" onclick="builderDuplicateLayout()" hidden>Duplicate</button>
-            <button type="button" class="btn-secondary studio-btn-sm" onclick="builderSaveAsNewLayout()" title="Save a new copy with a new ID">Save As New</button>
+            <button type="button" class="btn-secondary studio-btn-sm" id="builder-save-new-layout-btn" onclick="builderSaveAsNewLayout()" title="Save a new copy with a new ID">Save As New</button>
             <button type="button" class="btn-danger studio-btn-sm" id="builder-delete-layout-btn" onclick="builderDeleteLayout()" hidden>Delete</button>
-            <button type="button" class="btn-primary studio-btn-sm" onclick="builderSaveLayout()">Save Layout</button>
+            <button type="button" class="btn-primary studio-btn-sm" id="builder-save-layout-btn" onclick="builderSaveLayout()">Save Layout</button>
           </div>
         </div>
 
@@ -2092,6 +2316,9 @@
           </div>
         </div>
       </div>
+
+      <!-- EVENT DESIGN PRESET MANAGER (Layouts -> Event Presets) -->
+      <div id="event-preset-manager-root" class="admin-card evt-root-shell" data-group="events" hidden></div>
 
       <!-- AUDIO & VIDEO GUESTBOOK SETTINGS -->
       <div class="admin-card" data-group="guestbook">
@@ -2996,6 +3223,7 @@
   <script src="js/audio.js"></script>
   <script src="js/templates.js"></script>
   <script src="js/photo4r.js"></script>
+  <script src="js/signature-collections.js"></script>
   <script src="js/layout-builder.js"></script>
   <script src="js/layout-import.js"></script>
   <script>
@@ -3031,7 +3259,7 @@
   <script src="js/event-presets.js"></script>
   <script src="js/app.js"></script>
 <script>
-/* Hidden admin access: hold the title (header or the big MEMORY TAB title) for 2 seconds to open the password prompt.
+/* Hidden admin access: hold the title (header or the big start-page title across Classic/Editorial/Strip) for 2 seconds to open the password prompt.
    The Settings button stays hidden from guests until someone does this. */
 (function () {
   // A long press must not also count as a tap that starts a guest session.
@@ -3040,7 +3268,7 @@
     if (suppressNextClick) { e.stopPropagation(); e.preventDefault(); suppressNextClick = false; }
   }, true);
 
-  ['brand-hotspot', 'display-event-title'].forEach(function (id) {
+  ['brand-hotspot', 'display-event-title', 'ed-title'].forEach(function (id) {
     var el = document.getElementById(id);
     if (!el) return;
     var timer = null;
