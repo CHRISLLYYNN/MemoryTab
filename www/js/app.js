@@ -3889,6 +3889,9 @@ function buildLayoutFilterBar(photoMode, allItems) {
 }
 
 let layoutThumbQueueRaf = 0;
+let layoutThumbQueueState = null;
+let layoutThumbQueuePriorityPage = -1;
+let layoutThumbFailedIds = new Set();
 
 function getLayoutThumbFast(photoMode, id, forceCompute) {
   if (photoMode) {
@@ -3910,45 +3913,136 @@ function cancelLayoutThumbQueue() {
     cancelAnimationFrame(layoutThumbQueueRaf);
     layoutThumbQueueRaf = 0;
   }
+  layoutThumbQueuePriorityPage = -1;
 }
 
-function scheduleLayoutThumbQueue(photoMode, items) {
+function layoutPageHasMissingThumbs(pageIndex) {
+  const grid = document.getElementById('layout-grid');
+  const pageEl = grid && grid.children && grid.children[pageIndex];
+  if (!pageEl) return false;
+  const imgs = pageEl.querySelectorAll('img.tile-thumb');
+  for (let i = 0; i < imgs.length; i++) {
+    if (imgs[i].getAttribute('src')) continue;
+    const tile = imgs[i].closest('.layout-tile');
+    const id = tile && tile.dataset && tile.dataset.layoutId;
+    if (id && layoutThumbFailedIds.has(id)) continue;
+    return true;
+  }
+  return false;
+}
+
+function applyLayoutThumbToTile(photoMode, item, src) {
+  if (!item || !src) return;
+  item.thumb = src;
+  const tile = document.getElementById('tile-' + item.id);
+  const img = tile && tile.querySelector('img.tile-thumb');
+  if (img && !img.getAttribute('src')) img.src = src;
+  const chosenId = photoMode ? selected4RStyle : selectedLayout;
+  if (item.id === chosenId) {
+    const stImg = document.getElementById('layout-stage-img');
+    if (stImg && !stImg.getAttribute('src')) stImg.src = src;
+  }
+}
+
+function isLayoutStepVisible() {
+  if (typeof isAdminOpen !== 'undefined' && isAdminOpen) return false;
+  const pageLayout = document.getElementById('page-layout');
+  if (pageLayout && pageLayout.classList && typeof pageLayout.classList.contains === 'function'
+      && currentStep !== 'layout' && !pageLayout.classList.contains('active')) {
+    return false;
+  }
+  return true;
+}
+
+function scheduleLayoutThumbQueue(photoMode, items, priorityPage) {
   cancelLayoutThumbQueue();
-  const pending = (items || []).filter(item => !item.thumb);
-  if (!pending.length) return;
-  let cursor = 0;
-  const pump = () => {
-    layoutThumbQueueRaf = 0;
-    const grid = document.getElementById('layout-grid');
-    if (!grid || !document.body.contains(grid)) return;
-    if (typeof isAdminOpen !== 'undefined' && isAdminOpen) return;
-    const pageLayout = document.getElementById('page-layout');
-    if (pageLayout && pageLayout.classList && typeof pageLayout.classList.contains === 'function'
-        && currentStep !== 'layout' && !pageLayout.classList.contains('active')) {
+  const list = Array.isArray(items) ? items : [];
+  layoutThumbQueueState = { photoMode: !!photoMode, items: list };
+  if (!list.length) return;
+  if (!isLayoutStepVisible()) return;
+
+  const grid = document.getElementById('layout-grid');
+  if (!grid || !document.body.contains(grid)) return;
+
+  const perPage = Math.max(1, (typeof layoutsPerView === 'function') ? layoutsPerView() : 4);
+  const activePage = (typeof priorityPage === 'number' && isFinite(priorityPage))
+    ? Math.max(0, Math.floor(priorityPage))
+    : ((typeof layoutPageCursor === 'number' && isFinite(layoutPageCursor)) ? Math.max(0, layoutPageCursor) : 0);
+
+  const pending = [];
+  list.forEach((item, idx) => {
+    if (!item || !item.id || layoutThumbFailedIds.has(item.id)) return;
+    const tile = document.getElementById('tile-' + item.id);
+    if (!tile) return;
+    const img = tile.querySelector('img.tile-thumb');
+    const missingDom = img && !img.getAttribute('src');
+    if (item.thumb && missingDom) {
+      img.src = item.thumb;
       return;
     }
+    if (!item.thumb || missingDom) {
+      const tilePage = Number(tile.dataset && tile.dataset.pageIndex);
+      const pageIdx = isFinite(tilePage) ? tilePage : Math.floor(idx / perPage);
+      pending.push({ item, pageIdx, dist: Math.abs(pageIdx - activePage), idx });
+    }
+  });
+  if (!pending.length) return;
+
+  pending.sort((a, b) => (a.dist - b.dist) || (a.idx - b.idx));
+  layoutThumbQueuePriorityPage = activePage;
+
+  let cursor = 0;
+  let firstTick = true;
+  const pump = () => {
+    layoutThumbQueueRaf = 0;
+    const g = document.getElementById('layout-grid');
+    if (!g || !document.body.contains(g)) return;
+    if (!isLayoutStepVisible()) return;
+
+    const batchLimit = firstTick ? Math.max(2, perPage) : 2;
+    firstTick = false;
     let built = 0;
-    while (cursor < pending.length && built < 2) {
-      const item = pending[cursor++];
-      const src = getLayoutThumbFast(photoMode, item.id, true);
-      if (src) {
-        item.thumb = src;
-        const tile = document.getElementById('tile-' + item.id);
-        const img = tile && tile.querySelector('img.tile-thumb');
-        if (img && !img.src) img.src = src;
-        const chosenId = photoMode ? selected4RStyle : selectedLayout;
-        if (item.id === chosenId) {
-          const stImg = document.getElementById('layout-stage-img');
-          if (stImg && !stImg.src) stImg.src = src;
+    while (cursor < pending.length && built < batchLimit) {
+      const entry = pending[cursor++];
+      let src = '';
+      try {
+        src = getLayoutThumbFast(photoMode, entry.item.id, true);
+      } catch (err) {
+        layoutThumbFailedIds.add(entry.item.id);
+        if (typeof console !== 'undefined' && console.warn) {
+          console.warn('Layout preview failed for ' + entry.item.id, err);
         }
       }
+      if (src) applyLayoutThumbToTile(photoMode, entry.item, src);
       built++;
     }
     if (cursor < pending.length) {
       layoutThumbQueueRaf = requestAnimationFrame(pump);
+    } else {
+      layoutThumbQueuePriorityPage = -1;
     }
   };
   layoutThumbQueueRaf = requestAnimationFrame(pump);
+}
+
+function ensureLayoutThumbQueue(priorityPage) {
+  if (!isLayoutStepVisible()) return;
+  const grid = document.getElementById('layout-grid');
+  if (!grid || !document.body.contains(grid)) return;
+  const photoMode = (layoutThumbQueueState && typeof layoutThumbQueueState.photoMode === 'boolean')
+    ? layoutThumbQueueState.photoMode
+    : isPhoto4RMode();
+  const items = (layoutThumbQueueState && Array.isArray(layoutThumbQueueState.items) && layoutThumbQueueState.items.length)
+    ? layoutThumbQueueState.items
+    : (Array.isArray(layoutTileCatalog) ? layoutTileCatalog : []);
+  if (!items.length) return;
+  const targetPage = (typeof priorityPage === 'number' && isFinite(priorityPage))
+    ? Math.max(0, Math.floor(priorityPage))
+    : ((typeof layoutPageCursor === 'number' && isFinite(layoutPageCursor)) ? Math.max(0, layoutPageCursor) : 0);
+  const pageMissing = layoutPageHasMissingThumbs(targetPage);
+  if (!layoutThumbQueueRaf || (pageMissing && layoutThumbQueuePriorityPage !== targetPage)) {
+    scheduleLayoutThumbQueue(photoMode, items, targetPage);
+  }
 }
 
 function updateLayoutConfirmBar() {
@@ -3977,7 +4071,15 @@ function updateLayoutConfirmBar() {
     }
     return;
   }
-  if (!item.thumb) item.thumb = getLayoutThumbFast(photoMode, item.id, true);
+  if (!item.thumb) {
+    try {
+      item.thumb = getLayoutThumbFast(photoMode, item.id, true);
+    } catch (err) {
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn('Layout preview failed for ' + item.id, err);
+      }
+    }
+  }
   if (nameEl) nameEl.textContent = item.name;
   if (metaEl) metaEl.textContent = `${item.formatLabel} · ${item.count} photo${item.count > 1 ? 's' : ''}`;
   if (goBtn) goBtn.disabled = false;
@@ -3986,7 +4088,10 @@ function updateLayoutConfirmBar() {
     const stName = document.getElementById('layout-stage-name');
     const stMeta = document.getElementById('layout-stage-meta');
     const stGoBtn = document.getElementById('layout-stage-go-btn');
-    if (stImg) stImg.src = item.thumb;
+    if (stImg) {
+      if (item.thumb) stImg.src = item.thumb;
+      else stImg.removeAttribute('src');
+    }
     if (stName) stName.textContent = item.name;
     if (stMeta) stMeta.textContent = `${item.formatLabel} · ${item.count} photo${item.count > 1 ? 's' : ''}`;
     if (stGoBtn) stGoBtn.disabled = false;
@@ -4192,7 +4297,11 @@ function buildLayoutTiles() {
   lastLayoutsPerView = perPage;
   updateLayoutGridSizing();
   updateLayoutConfirmBar();
-  scheduleLayoutThumbQueue(photoMode, items);
+  const chosenIdx = Math.max(0, items.findIndex(x => x.id === chosenIdNow));
+  if (typeof layoutThumbFailedIds !== 'undefined' && layoutThumbFailedIds) layoutThumbFailedIds.clear();
+  if (typeof scheduleLayoutThumbQueue === 'function') {
+    scheduleLayoutThumbQueue(photoMode, items, Math.floor(chosenIdx / perPage));
+  }
 }
 
 // Spotlight mode shows 1 hero item centered per step; grid & stage show 4 per page.
@@ -4294,6 +4403,7 @@ function scrollLayoutsToPage(i) {
   // Paint the counter/arrows for the target page right away; the scroll
   // listener keeps them in sync while the smooth scroll animates.
   updateLayoutCarousel(page);
+  if (typeof ensureLayoutThumbQueue === 'function') ensureLayoutThumbQueue(page);
 }
 
 function scrollLayouts(dir) {
@@ -4321,6 +4431,9 @@ function updateLayoutCarousel(targetPage) {
   if (counter && !counter.hidden) counter.textContent = `${page + 1} / ${lastPage + 1}`;
   document.getElementById('layout-prev').disabled = page <= 0;
   document.getElementById('layout-next').disabled = atEnd;
+  if (!forced && currentStep === 'layout' && typeof layoutPageHasMissingThumbs === 'function' && layoutPageHasMissingThumbs(page)) {
+    if (typeof ensureLayoutThumbQueue === 'function') ensureLayoutThumbQueue(page);
+  }
 }
 
 let suppressLayoutSwipeClickUntil = 0;
@@ -4752,6 +4865,7 @@ function showStep(step) {
   document.getElementById('admin-btn-label').innerText = "Admin Panel";
   document.getElementById('header-subtitle').innerText = STEP_SUBTITLES[step] || '';
   updateStepper(step);
+  if (step === 'layout') ensureLayoutThumbQueue();
 }
 
 function getPhotoCount() {
@@ -5118,7 +5232,8 @@ function goToLayoutPage() {
   clearGuestStickers(true);
   resetGuestPhotoPolish(true);
   resetSessionAssets();
-  if (lastBuiltPrintMode !== config.printMode || layoutFilterKey !== 'all' || layoutFilterFormat !== 'all' || layoutFilterCount !== 'all' || layoutFilterCollection !== 'all' || lastLayoutsPerView !== layoutsPerView() || lastBuiltLayoutPickerStyle !== getLayoutPickerStyle()) {
+  const gridEl = document.getElementById('layout-grid');
+  if (lastBuiltPrintMode !== config.printMode || !gridEl || !gridEl.children.length || layoutFilterKey !== 'all' || layoutFilterFormat !== 'all' || layoutFilterCount !== 'all' || layoutFilterCollection !== 'all' || lastLayoutsPerView !== layoutsPerView() || lastBuiltLayoutPickerStyle !== getLayoutPickerStyle()) {
     resetGuestLayoutFilters();
     buildLayoutTiles();
     lastBuiltPrintMode = config.printMode;
@@ -5141,6 +5256,7 @@ function goToLayoutPage() {
   layoutPageCursor = pageIndex;
   document.getElementById('layout-grid').scrollTo({ left: layoutPageLeft(pageIndex), behavior: 'instant' });
   updateLayoutCarousel(pageIndex);
+  ensureLayoutThumbQueue(pageIndex);
 }
 
 function mirrorCanvas(src) {
@@ -7947,6 +8063,8 @@ window.onload = async () => {
 
 window.addEventListener('boothMemoryWarning', () => {
   if (typeof cancelLayoutThumbQueue === 'function') cancelLayoutThumbQueue();
+  layoutThumbQueueState = null;
+  layoutThumbFailedIds.clear();
   if (typeof cancelDesignPreviewQueue === 'function') cancelDesignPreviewQueue();
   if (typeof clear4RThumbCache === 'function') clear4RThumbCache();
   if (typeof clearReceiptThumbCache === 'function') clearReceiptThumbCache();

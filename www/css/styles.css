@@ -1895,6 +1895,11 @@ body.arrow-style-circle #page-layout .carousel-arrow {
   -webkit-user-drag: none;
   user-select: none;
   pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+.tile-thumb:not([src]),
+.tile-thumb[src=""] {
+  opacity: 0;
 }
 
 .tile-meta {
