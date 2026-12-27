@@ -1372,7 +1372,10 @@ function renderWelcomeThemeDecor(resolved) {
 
   const customIllust = (typeof config !== 'undefined' && config.startIllustrationData) ? config.startIllustrationData : '';
   const svgPair = customIllust ? null : buildWelcomeThemeDecorSvg(presetId, pal);
-  const sceneLayers = buildWelcomeSceneLayers(sceneType, presetId, pal, customIllust);
+  const customImgCleanMode = hasCustomWelcomeImage();
+  const sceneLayers = customImgCleanMode
+    ? { backdropHtml: '', cardOverlayHtml: '' }
+    : buildWelcomeSceneLayers(sceneType, presetId, pal, customIllust);
 
   const sceneStage = document.getElementById('start-scene-stage');
   if (sceneStage) {
@@ -1795,8 +1798,13 @@ function renderWelcomePreviewStage(activeResolved) {
   const shouldAnimate = themePreviewPlaying && ps.motion !== 'none';
   stage.classList.toggle('is-playing', shouldAnimate);
   stage.classList.toggle('is-paused', !shouldAnimate);
-  const startLayout = (typeof config !== 'undefined' && config.startLayout) ? config.startLayout : 'classic';
+  const layoutSelEl = document.getElementById('cfg-start-layout');
+  const startLayout = (layoutSelEl && layoutSelEl.value)
+    ? layoutSelEl.value
+    : ((typeof config !== 'undefined' && config.startLayout) ? config.startLayout : 'classic');
+  stage.setAttribute('data-start-layout', startLayout);
   stage.classList.toggle('is-editorial-preview', startLayout === 'editorial' || startLayout === 'strip');
+  stage.classList.toggle('is-showcase-preview', isShowcaseLayoutId(startLayout));
 
   const titleEl = document.getElementById('twp-title');
   if (titleEl) {
@@ -1865,6 +1873,24 @@ function renderWelcomePreviewStage(activeResolved) {
     backdropEl.innerHTML = sceneLayers.backdropHtml;
   }
 
+  let twpShowcaseEl = document.getElementById('twp-showcase');
+  if (isShowcaseLayoutId(startLayout)) {
+    if (!twpShowcaseEl && typeof document.createElement === 'function') {
+      twpShowcaseEl = document.createElement('div');
+      twpShowcaseEl.id = 'twp-showcase';
+      twpShowcaseEl.className = 'start-showcase twp-showcase';
+      if (typeof stage.appendChild === 'function') stage.appendChild(twpShowcaseEl);
+    }
+    if (twpShowcaseEl) {
+      twpShowcaseEl.hidden = false;
+      twpShowcaseEl.setAttribute('data-showcase-layout', startLayout);
+      twpShowcaseEl.innerHTML = buildStartShowcaseMarkup(startLayout, pr, { isPreview: true });
+    }
+  } else if (twpShowcaseEl) {
+    twpShowcaseEl.hidden = true;
+    twpShowcaseEl.innerHTML = '';
+  }
+
   const cardDecorEl = document.getElementById('twp-card-decor');
   if (cardDecorEl) {
     cardDecorEl.setAttribute('data-scene', sceneType);
@@ -1893,7 +1919,10 @@ function renderWelcomePreviewStage(activeResolved) {
 
   const sceneLabelEl = document.getElementById('theme-preview-scene-label');
   if (sceneLabelEl) {
-    sceneLabelEl.textContent = `${sceneMeta.tag} · ${sceneMeta.animLabel}`;
+    const scMeta = SHOWCASE_START_LAYOUTS[startLayout];
+    sceneLabelEl.textContent = scMeta
+      ? `${scMeta.name} · ${pr.presetName}`
+      : `${sceneMeta.tag} · ${sceneMeta.animLabel}`;
   }
 
   const statusEl = document.getElementById('theme-preview-status');
@@ -2265,4 +2294,228 @@ function resetThemeToDefault() {
   config.themePreset = DEFAULT_THEME_SETTINGS.presetId;
   applyThemeAndSyncUI({ persist: true });
   if (typeof showToast === 'function') showToast('Theme reset to Editorial Luxury default.');
+}
+
+/* =========================================================
+   SHOWCASE START SCREEN LAYOUTS (Admin > Start Screen Layout)
+   - editorial-reveal
+   - photo-strip-unfold
+   - colorful-shape-play
+   ========================================================= */
+
+const SHOWCASE_START_LAYOUTS = {
+  'editorial-reveal': {
+    id: 'editorial-reveal',
+    name: 'Editorial Reveal'
+  },
+  'photo-strip-unfold': {
+    id: 'photo-strip-unfold',
+    name: 'Photo Strip Unfold'
+  },
+  'colorful-shape-play': {
+    id: 'colorful-shape-play',
+    name: 'Colorful Shape Play'
+  }
+};
+
+function isShowcaseLayoutId(id) {
+  return !!Object.prototype.hasOwnProperty.call(SHOWCASE_START_LAYOUTS, id);
+}
+
+function hasCustomWelcomeImage() {
+  if (typeof config === 'undefined' || !config) return false;
+  return !!(
+    (config.startPhotoData && String(config.startPhotoData).trim())
+    || (config.startBgLandscape && String(config.startBgLandscape).trim())
+    || (config.startBgPortrait && String(config.startBgPortrait).trim())
+  );
+}
+
+function buildColorfulPlayPalette(pal) {
+  const p = pal || {};
+  const accent = themeNormalizeHex(p.accent || '#28231F', '#28231F');
+  const alt = themeNormalizeHex(p.accentAlt || themeMixHex(accent, '#E8735A', 0.45), '#E8735A');
+  const gold = themeNormalizeHex(p.accentGold || '#E8B85B', '#E8B85B');
+  const isDark = themeLuminance(p.bg || '#F5F2EB') < 0.35;
+  const rgb = themeHexToRgb(accent);
+  const isWarm = rgb.r >= rgb.b;
+  const popCool = isWarm
+    ? themeMixHex(accent, isDark ? '#5CE1CF' : '#3E9C94', 0.62)
+    : themeMixHex(accent, isDark ? '#FF9A76' : '#E07A5F', 0.62);
+  const popSoft = isWarm
+    ? themeMixHex(alt, isDark ? '#8AB4FF' : '#7B9CE2', 0.48)
+    : themeMixHex(alt, isDark ? '#FFD166' : '#F2B866', 0.48);
+  return { c1: accent, c2: alt, c3: gold, c4: popCool, c5: popSoft };
+}
+
+function getShowcaseBrandParts() {
+  const rawTitle = (typeof config !== 'undefined' && config && config.eventTitle)
+    ? String(config.eventTitle).trim()
+    : 'Memory Tab';
+  const title = rawTitle || 'Memory Tab';
+  const logoSrc = (typeof config !== 'undefined' && config && config.brandLogoData)
+    ? String(config.brandLogoData).trim()
+    : '';
+  const photoSrc = (typeof config !== 'undefined' && config && config.startPhotoData)
+    ? String(config.startPhotoData).trim()
+    : '';
+  const words = title.split(/\s+/).filter(Boolean);
+  const monogram = words.length >= 2
+    ? (words[0][0] + words[1][0]).toUpperCase()
+    : title.slice(0, 2).toUpperCase();
+  const ctaText = (typeof config !== 'undefined' && config && config.ctaText)
+    ? String(config.ctaText).trim()
+    : 'BEGIN SESSION';
+  return {
+    title,
+    logoSrc,
+    photoSrc,
+    words: words.length ? words : [title],
+    monogram: monogram || 'MT',
+    ctaText: ctaText || 'BEGIN SESSION'
+  };
+}
+
+function buildStartShowcaseMarkup(layoutId, resolved, opts) {
+  const o = opts || {};
+  const r = resolved || resolveThemePalette(ensureThemeConfigState());
+  const pal = r.palette;
+  const brand = getShowcaseBrandParts();
+  const safeTitle = escapeHtmlAttr(brand.title);
+  const safeMonogram = escapeHtmlAttr(brand.monogram);
+  const safeCta = escapeHtmlAttr(brand.ctaText);
+  const ctaAttr = o.isPreview ? 'aria-hidden="true"' : 'id="showcase-cta-btn"';
+
+  // Custom uploaded welcome image displays cleanly without extra overlays or animation
+  if (brand.photoSrc && !o.ignoreCustomPhoto) {
+    return (
+      `<div class="sc-scene sc-custom-image">` +
+        `<img src="${escapeHtmlAttr(brand.photoSrc)}" alt="${safeTitle}" class="sc-custom-photo" />` +
+        `<div class="sc-custom-cta-wrap">` +
+          `<div class="cta-btn cta-pill sc-cta" ${ctaAttr}>${safeCta}</div>` +
+        `</div>` +
+      `</div>`
+    );
+  }
+
+  if (layoutId === 'editorial-reveal') {
+    const logoHtml = brand.logoSrc
+      ? `<img src="${escapeHtmlAttr(brand.logoSrc)}" alt="${safeTitle}" class="sc-er-logo-img" />`
+      : `<span class="sc-er-monogram" aria-hidden="true">${safeMonogram}</span>`;
+    return (
+      `<div class="sc-scene sc-editorial-reveal">` +
+        `<div class="sc-er-grain" aria-hidden="true"></div>` +
+        `<span class="sc-er-rule is-top" aria-hidden="true"></span>` +
+        `<span class="sc-er-rule is-bottom" aria-hidden="true"></span>` +
+        `<span class="sc-er-rule is-left" aria-hidden="true"></span>` +
+        `<span class="sc-er-rule is-right" aria-hidden="true"></span>` +
+        `<div class="sc-er-content">` +
+          `<div class="sc-er-logo-wrap">${logoHtml}</div>` +
+          `<span class="sc-er-kicker">FINE ART PHOTOBOOTH STUDIO</span>` +
+          `<h2 class="sc-er-title">${safeTitle}</h2>` +
+          `<span class="sc-er-divider" aria-hidden="true"></span>` +
+          `<div class="cta-btn cta-pill sc-cta sc-er-cta" ${ctaAttr}>${safeCta}</div>` +
+          `<span class="sc-er-sub">CAPTURE &middot; PRINT &middot; KEEP FOREVER</span>` +
+        `</div>` +
+      `</div>`
+    );
+  }
+
+  if (layoutId === 'photo-strip-unfold') {
+    const frames = ['01', '02', '03', '04'].map((num, idx) =>
+      `<div class="sc-ps-frame f${idx + 1}">` +
+        `<span class="sc-ps-frame-art a${idx + 1}" aria-hidden="true"></span>` +
+        `<span class="sc-ps-frame-num">${num}</span>` +
+      `</div>`
+    ).join('');
+    return (
+      `<div class="sc-scene sc-photo-strip-unfold">` +
+        `<div class="sc-ps-stage">` +
+          `<div class="sc-ps-strip-wrap">` +
+            `<div class="sc-ps-strip" aria-hidden="true">` +
+              `<div class="sc-ps-strip-head"><span>${safeTitle}</span><span>4-CUT</span></div>` +
+              `<div class="sc-ps-frames">${frames}</div>` +
+              `<div class="sc-ps-strip-foot"><span>SERIES 2026</span><span>STUDIO</span></div>` +
+            `</div>` +
+          `</div>` +
+          `<div class="sc-ps-copy">` +
+            `<span class="sc-ps-kicker">INSTANT KEEPSAKE STRIP</span>` +
+            `<h2 class="sc-ps-title">${safeTitle}</h2>` +
+            `<div class="cta-btn cta-pill sc-cta sc-ps-cta" ${ctaAttr}>${safeCta}</div>` +
+          `</div>` +
+        `</div>` +
+      `</div>`
+    );
+  }
+
+  if (layoutId === 'colorful-shape-play') {
+    const csp = buildColorfulPlayPalette(pal);
+    const wordSpans = brand.words.slice(0, 4).map((w, idx) =>
+      `<span class="sc-cs-word w${idx + 1}">${escapeHtmlAttr(w)}</span>`
+    ).join(' ');
+    const styleVars = `--csp-c1:${csp.c1};--csp-c2:${csp.c2};--csp-c3:${csp.c3};--csp-c4:${csp.c4};--csp-c5:${csp.c5};`;
+    return (
+      `<div class="sc-scene sc-colorful-shape-play" style="${styleVars}">` +
+        `<div class="sc-cs-shapes" aria-hidden="true">` +
+          `<span class="sc-cs-shape s-arch"></span>` +
+          `<span class="sc-cs-shape s-pill"></span>` +
+          `<span class="sc-cs-shape s-circle"></span>` +
+          `<span class="sc-cs-shape s-square"></span>` +
+          `<span class="sc-cs-shape s-diamond"></span>` +
+          `<span class="sc-cs-shape s-ring"></span>` +
+        `</div>` +
+        `<div class="sc-cs-copy">` +
+          `<span class="sc-cs-kicker">SMILE &middot; STRIKE A POSE</span>` +
+          `<h2 class="sc-cs-title">${wordSpans}</h2>` +
+          `<span class="sc-cs-dot-row" aria-hidden="true"><span></span><span></span><span></span></span>` +
+          `<div class="cta-btn cta-pill sc-cta sc-cs-cta" ${ctaAttr}>${safeCta}</div>` +
+        `</div>` +
+      `</div>`
+    );
+  }
+
+  return '';
+}
+
+function syncStartShowcase(layoutId, replay) {
+  if (typeof document === 'undefined') return;
+  const host = document.getElementById('start-showcase');
+  if (!host) return;
+  const activeId = layoutId || (typeof config !== 'undefined' && config.startLayout) || 'classic';
+  if (!isShowcaseLayoutId(activeId)) {
+    host.hidden = true;
+    host.classList.remove('is-playing');
+    host.removeAttribute('data-showcase-layout');
+    host.innerHTML = '';
+    return;
+  }
+  const resolved = resolveThemePalette(ensureThemeConfigState());
+  if (replay || host.getAttribute('data-showcase-layout') !== activeId || !host.innerHTML) {
+    host.innerHTML = buildStartShowcaseMarkup(activeId, resolved, { isPreview: false });
+  } else {
+    host.innerHTML = buildStartShowcaseMarkup(activeId, resolved, { isPreview: false });
+  }
+  host.setAttribute('data-showcase-layout', activeId);
+  host.hidden = false;
+  host.classList.remove('is-playing');
+  void host.offsetWidth;
+  host.classList.add('is-playing');
+  if (typeof styleCtaElement === 'function' && typeof config !== 'undefined') {
+    const btn = document.getElementById('showcase-cta-btn');
+    if (btn) {
+      styleCtaElement(btn, config.ctaText, {
+        style: config.ctaStyle,
+        anim: config.ctaAnim,
+        font: config.ctaFont,
+        color: config.ctaColor,
+        theme: {
+          accent: resolved.palette.accent,
+          alt: resolved.palette.accentAlt,
+          text: resolved.palette.text,
+          onAccent: resolved.palette.onAccent
+        }
+      });
+      btn.classList.add('sc-cta');
+    }
+  }
 }

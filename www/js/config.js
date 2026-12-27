@@ -887,7 +887,7 @@ let config = {
   ctaText: "BEGIN SESSION",
   ctaStyle: "pill",
   ctaAnim: "none",
-  startLayout: "classic",   // "classic" | "editorial" (Admin > Start Screen Layout)
+  startLayout: "classic",   // "classic" | "editorial" | "strip" | "editorial-reveal" | "photo-strip-unfold" | "colorful-shape-play" (Admin > Start Screen Layout)
   layoutPickerStyle: "grid", // "grid" | "stage" | "spotlight" (Admin > Guest Layout Picker Style)
   layoutArrowStyle: "pill",  // "pill" | "rail" | "circle" (Admin > Layout Navigation Arrows)
   ctaFont: "",     // "" = the style's own font

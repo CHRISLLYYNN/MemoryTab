@@ -147,12 +147,30 @@
     }
   }
 
-  // Admin dropdown preview: flip the layout class and sync camera immediately.
+  const SHOWCASE_LAYOUTS = ['editorial-reveal', 'photo-strip-unfold', 'colorful-shape-play'];
+
+  window.isShowcaseStartLayout = function (v) {
+    return SHOWCASE_LAYOUTS.indexOf(v) !== -1;
+  };
+
+  window.applyStartLayoutClasses = function (v) {
+    const val = v || 'classic';
+    const isEd = val === 'editorial' || val === 'strip';
+    const isShowcase = SHOWCASE_LAYOUTS.indexOf(val) !== -1;
+    document.body.classList.toggle('layout-editorial', isEd);
+    document.body.classList.toggle('layout-strip', val === 'strip');
+    document.body.classList.toggle('layout-showcase', isShowcase);
+    SHOWCASE_LAYOUTS.forEach(function (id) {
+      document.body.classList.toggle('layout-' + id, val === id);
+    });
+  };
+
+  // Admin dropdown preview: flip the layout class and sync camera/showcase immediately.
   window.previewStartLayout = function () {
     const sel = document.getElementById('cfg-start-layout');
     const v = sel ? sel.value : 'classic';
-    document.body.classList.toggle('layout-editorial', v === 'editorial' || v === 'strip');
-    document.body.classList.toggle('layout-strip', v === 'strip');
+    window.applyStartLayoutClasses(v);
+    if (typeof syncStartShowcase === 'function') syncStartShowcase(v, true);
     sync();
     if (typeof renderWelcomePreviewStage === 'function') renderWelcomePreviewStage();
   };

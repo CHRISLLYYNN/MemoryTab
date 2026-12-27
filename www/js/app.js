@@ -2165,8 +2165,12 @@ function applyAdminSettings() {
   document.getElementById('display-event-title').innerText = config.eventTitle;
   const brandWordmark = document.getElementById('brand-wordmark') || document.querySelector('#brand-hotspot .brand-wordmark');
   if (brandWordmark) brandWordmark.textContent = (config.headerTitle || '').trim() || 'Memory Tab';
-  document.body.classList.toggle('layout-editorial', config.startLayout === 'editorial' || config.startLayout === 'strip');
-  document.body.classList.toggle('layout-strip', config.startLayout === 'strip');
+  if (typeof applyStartLayoutClasses === 'function') {
+    applyStartLayoutClasses(config.startLayout || 'classic');
+  } else {
+    document.body.classList.toggle('layout-editorial', config.startLayout === 'editorial' || config.startLayout === 'strip');
+    document.body.classList.toggle('layout-strip', config.startLayout === 'strip');
+  }
   const pickerStyle = getLayoutPickerStyle();
   document.body.classList.toggle('layout-picker-grid', pickerStyle === 'grid');
   document.body.classList.toggle('layout-picker-stage', pickerStyle === 'stage');
@@ -2247,6 +2251,7 @@ function applyAdminSettings() {
   }
 
   applyStartBackground();
+  if (typeof syncStartShowcase === 'function') syncStartShowcase(config.startLayout || 'classic', false);
   updatePrintModeUI();
   updatePrintStyleUI();
   if (typeof thumb4RCache !== 'undefined') Object.keys(thumb4RCache).forEach(k => delete thumb4RCache[k]);
@@ -2370,6 +2375,7 @@ function applyStartBackground() {
   if (land) root.style.setProperty('--bg-landscape', `url("${land}")`); else root.style.removeProperty('--bg-landscape');
   if (port) root.style.setProperty('--bg-portrait', `url("${port}")`); else root.style.removeProperty('--bg-portrait');
   document.getElementById('start-bg').classList.toggle('has-bg', !!(land || port));
+  if (typeof syncStartShowcase === 'function') syncStartShowcase(config.startLayout || 'classic', false);
 }
 
 async function setStartBackground(kind, event) {
@@ -4866,6 +4872,7 @@ function showStep(step) {
   document.getElementById('header-subtitle').innerText = STEP_SUBTITLES[step] || '';
   updateStepper(step);
   if (step === 'layout') ensureLayoutThumbQueue();
+  if (step === 'start' && typeof syncStartShowcase === 'function') syncStartShowcase(config.startLayout || 'classic', true);
 }
 
 function getPhotoCount() {
@@ -8051,7 +8058,9 @@ window.onload = async () => {
   // once the canvas fonts are really loaded, mark font readiness cleanly
   await preloadCanvasFonts();
   // First launch: guide the buyer through branding, security and delivery.
-  if (config.setupComplete !== true) openSetupWizard(true);
+  if (config.setupComplete !== true) {
+    openSetupWizard(true);
+  }
   if (typeof initMemoryTabLicense === 'function') await initMemoryTabLicense();
   if (typeof loadVoiceRecordingManifest === 'function') {
     loadVoiceRecordingManifest().then(() => {
